@@ -14,12 +14,15 @@ export interface AuthContextValue {
   session: UserSession | null
   isAuthenticated: boolean
   isLoading: boolean
-  isMockAuth: boolean
+  isConfigured: boolean
+  configError: string | null
+  isPasswordRecovery: boolean
   rememberedEmail: string | null
   login: (credentials: LoginCredentials) => Promise<UserSession>
   logout: () => Promise<void>
   requestPasswordReset: (email: string) => Promise<AuthActionResult>
   resetPassword: (payload: ResetPasswordPayload) => Promise<AuthActionResult>
+  clearPasswordRecovery: () => void
   hasRole: (roles: AuthRole | AuthRole[]) => boolean
   hasPermission: (permission: AuthPermission) => boolean
 }

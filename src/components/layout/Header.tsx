@@ -25,6 +25,9 @@ import {
 import { initialCompanies, currentUser } from "@/config/site"
 import type { Company } from "@/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useModules } from "@/hooks/use-modules"
+import { useNotifications } from "@/hooks/use-notifications"
+import { useSecurity } from "@/hooks/use-security"
 import { toast } from "@/hooks/use-toast"
 
 interface HeaderProps {
@@ -39,7 +42,21 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectCompany,
 }) => {
   const { user, logout } = useAuth()
+  const { isModuleEnabled } = useModules()
+  const { recordLoginEvent } = useSecurity()
+  const {
+    getCompanyNotifications,
+    getUnreadCount,
+    markAsRead,
+    markAllAsRead,
+  } = useNotifications()
   const navigate = useNavigate()
+  const notificationsEnabled = isModuleEnabled(
+    activeCompany.id,
+    "notifications"
+  )
+  const companyNotifications = getCompanyNotifications(activeCompany.id)
+  const unreadCount = getUnreadCount(activeCompany.id)
 
   const displayName = user?.name ?? currentUser.name
   const displayEmail = user?.email ?? currentUser.email
@@ -47,9 +64,19 @@ export const Header: React.FC<HeaderProps> = ({
   const displayInitials = user?.initials ?? "AV"
 
   const handleSignOut = async () => {
+    if (user) {
+      recordLoginEvent({
+        companyId: activeCompany.id,
+        companyName: activeCompany.name,
+        userId: user.id,
+        userName: user.name,
+        email: user.email,
+        eventStatus: "Logout",
+      })
+    }
     await logout()
     toast.info("Signed out", {
-      description: "Your temporary mock session has been cleared.",
+      description: "You have been signed out of Business ERP.",
     })
     navigate("/login", { replace: true })
   }
@@ -134,41 +161,83 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right: Actions, Notifications, User */}
       <div className="flex items-center gap-2">
-        {/* Notifications */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative text-muted-foreground hover:text-foreground"
-              aria-label="Notifications"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-primary" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80 p-2">
-            <div className="flex items-center justify-between px-2 py-1.5">
-              <span className="text-sm font-semibold">Notifications</span>
-              <Badge variant="info">3 New</Badge>
-            </div>
-            <DropdownMenuSeparator />
-            <div className="space-y-1 py-1">
-              <div className="rounded-md p-2 hover:bg-muted/50 cursor-pointer">
-                <p className="text-xs font-medium">Q4 Consolidation Ready</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Apex Holdings auto-consolidation prepared for review.
-                </p>
+        {/* Notifications (gated by Notifications module) */}
+        {notificationsEnabled && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative text-muted-foreground hover:text-foreground"
+                aria-label="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-80 p-2">
+              <div className="flex items-center justify-between px-2 py-1.5">
+                <span className="text-sm font-semibold">Notifications</span>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant={unreadCount > 0 ? "info" : "outline"}>
+                    {unreadCount} Unread
+                  </Badge>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => markAllAsRead(activeCompany.id)}
+                      className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                    >
+                      Mark all
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="rounded-md p-2 hover:bg-muted/50 cursor-pointer">
-                <p className="text-xs font-medium">New Entity Onboarding</p>
-                <p className="text-[11px] text-muted-foreground">
-                  Apex Digital Solutions tax credentials verified.
-                </p>
+              <DropdownMenuSeparator />
+              <div className="max-h-72 space-y-1 overflow-y-auto py-1">
+                {companyNotifications.length === 0 ? (
+                  <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+                    No notifications for {activeCompany.code}.
+                  </p>
+                ) : (
+                  companyNotifications.slice(0, 5).map((notif) => (
+                    <div
+                      key={notif.id}
+                      onClick={() => {
+                        markAsRead(notif.id)
+                        if (notif.actionRoute) navigate(notif.actionRoute)
+                      }}
+                      className={`rounded-md p-2 hover:bg-muted/60 cursor-pointer ${
+                        !notif.isRead ? "bg-primary/5" : ""
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium">{notif.title}</p>
+                        {!notif.isRead && (
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                        )}
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                        {notif.message}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="cursor-pointer justify-center text-xs font-semibold text-primary"
+                onClick={() => navigate("/notifications")}
+              >
+                Open Notification Centre
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
 
         {/* User Menu */}
         <DropdownMenu>
@@ -204,7 +273,7 @@ export const Header: React.FC<HeaderProps> = ({
             <DropdownMenuItem
               className="cursor-pointer"
               onClick={() =>
-                toast.info("Mock Profile", {
+                toast.info("User Profile", {
                   description: `${displayName} (${displayRole})`,
                 })
               }

@@ -1,0 +1,7 @@
+export { DocumentCentrePage } from "./pages/DocumentCentrePage"
+export { CompanyDriveSettingsPage } from "./pages/CompanyDriveSettingsPage"
+export { ClientDocumentsPage } from "./pages/ClientDocumentsPage"
+export { ProjectDocumentsPage } from "./pages/ProjectDocumentsPage"
+export { TaskAttachmentsPage } from "./pages/TaskAttachmentsPage"
+export { EmployeeDocumentsPage } from "./pages/EmployeeDocumentsPage"
+export { FinanceDocumentsPage } from "./pages/FinanceDocumentsPage"

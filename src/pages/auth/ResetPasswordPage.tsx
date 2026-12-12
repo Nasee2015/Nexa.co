@@ -1,6 +1,7 @@
 import * as React from "react"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Eye,
@@ -24,8 +25,10 @@ import { useAuth } from "@/hooks/use-auth"
 import { useToast } from "@/hooks/use-toast"
 
 export const ResetPasswordPage: React.FC = () => {
-  const { resetPassword } = useAuth()
+  const { resetPassword, isAuthenticated, isConfigured, configError } =
+    useAuth()
   const { success, error: toastError } = useToast()
+  const navigate = useNavigate()
 
   const [newPassword, setNewPassword] = React.useState("")
   const [confirmPassword, setConfirmPassword] = React.useState("")
@@ -75,10 +78,10 @@ export const ResetPasswordPage: React.FC = () => {
         setIsResetComplete(true)
         setNewPassword("")
         setConfirmPassword("")
-        success("Password Reset Validated (UI Demo)", result.message)
+        success("Password updated", result.message)
       } else {
         setErrors({ form: result.message })
-        toastError("Reset failed", result.message)
+        toastError("Password reset failed", result.message)
       }
     } finally {
       setIsSubmitting(false)
@@ -92,23 +95,44 @@ export const ResetPasswordPage: React.FC = () => {
           Reset Password
         </CardTitle>
         <CardDescription>
-          Choose a strong password for your account (UI simulation only).
+          Choose a strong password for your Business ERP account.
         </CardDescription>
       </CardHeader>
 
       <form onSubmit={handleSubmit} noValidate>
         <CardContent className="space-y-4">
+          {!isConfigured && configError && (
+            <div
+              role="alert"
+              className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{configError}</span>
+            </div>
+          )}
+
           {isResetComplete && (
             <div
               role="status"
               className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2.5"
             >
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold">Password validation complete (Demo)</p>
+              <div className="space-y-2">
+                <p className="font-semibold">Password updated successfully</p>
                 <p className="leading-relaxed">
-                  In production, your password will be updated via Supabase Auth. You may now return to sign in.
+                  Your account credentials have been updated.
                 </p>
+                {isAuthenticated && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate("/", { replace: true })}
+                    className="h-7 text-xs"
+                  >
+                    Continue to Dashboard
+                  </Button>
+                )}
               </div>
             </div>
           )}

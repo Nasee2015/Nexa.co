@@ -2,6 +2,7 @@ import type {
   AuthActionResult,
   AuthPermission,
   AuthRole,
+  AuthStateChangeCallback,
   LoginCredentials,
   ResetPasswordPayload,
   UserSession,
@@ -71,6 +72,18 @@ export class MockAuthService implements IAuthService {
   readonly providerName = "mock-ui-auth"
   readonly isMock = true
 
+  isConfigured(): boolean {
+    return true
+  }
+
+  getConfigError(): string | null {
+    return null
+  }
+
+  onAuthStateChange(_callback: AuthStateChangeCallback): () => void {
+    return () => {}
+  }
+
   async getSession(): Promise<UserSession | null> {
     const rawSession =
       window.sessionStorage.getItem(MOCK_SESSION_KEY) ??
@@ -115,7 +128,7 @@ export class MockAuthService implements IAuthService {
       throw new Error("Password must be at least 6 characters.")
     }
 
-    const role: AuthRole = credentials.demoRole ?? "Super Admin"
+    const role: AuthRole = "Super Admin"
     const { name, initials } = deriveNameFromEmail(email)
     const now = Date.now()
     const rememberMe = Boolean(credentials.rememberMe)
@@ -124,6 +137,7 @@ export class MockAuthService implements IAuthService {
     // Note: password is NEVER included in the stored session object.
     const session: UserSession = {
       sessionId: `mock-sess-${now}`,
+      provider: "mock",
       isMock: true,
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + ttlMs).toISOString(),

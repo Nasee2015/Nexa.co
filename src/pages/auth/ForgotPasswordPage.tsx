@@ -1,6 +1,12 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { ArrowLeft, CheckCircle2, Loader2, MailCheck } from "lucide-react"
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Loader2,
+  MailCheck,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -15,7 +21,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useToast } from "@/hooks/use-toast"
 
 export const ForgotPasswordPage: React.FC = () => {
-  const { requestPasswordReset } = useAuth()
+  const { requestPasswordReset, isConfigured, configError } = useAuth()
   const { success, error: toastError } = useToast()
 
   const [email, setEmail] = React.useState("")
@@ -46,10 +52,10 @@ export const ForgotPasswordPage: React.FC = () => {
       const result = await requestPasswordReset(email)
       if (result.success) {
         setFeedback({ type: "success", message: result.message })
-        success("Reset Request Recorded (Mock)", result.message)
+        success("Reset email requested", result.message)
       } else {
         setFeedback({ type: "error", message: result.message })
-        toastError("Invalid request", result.message)
+        toastError("Password reset error", result.message)
       }
     } finally {
       setIsSubmitting(false)
@@ -63,12 +69,22 @@ export const ForgotPasswordPage: React.FC = () => {
           Forgot your password?
         </CardTitle>
         <CardDescription>
-          Enter your work email address to preview the password recovery request flow.
+          Enter your work email address and we will send password recovery instructions.
         </CardDescription>
       </CardHeader>
 
       <form onSubmit={handleSubmit} noValidate>
         <CardContent className="space-y-4">
+          {!isConfigured && configError && (
+            <div
+              role="alert"
+              className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{configError}</span>
+            </div>
+          )}
+
           {feedback && (
             <div
               role="status"
@@ -81,17 +97,7 @@ export const ForgotPasswordPage: React.FC = () => {
               {feedback.type === "success" && (
                 <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
               )}
-              <div className="space-y-1.5">
-                <p className="leading-relaxed">{feedback.message}</p>
-                {feedback.type === "success" && (
-                  <Link
-                    to="/reset-password"
-                    className="inline-block font-semibold underline hover:opacity-80"
-                  >
-                    Preview Reset Password Page &rarr;
-                  </Link>
-                )}
-              </div>
+              <p className="leading-relaxed">{feedback.message}</p>
             </div>
           )}
 

@@ -21,6 +21,7 @@ export const AppLayout: React.FC = () => {
     <div className="flex min-h-screen w-full bg-background text-foreground">
       {/* Sidebar */}
       <Sidebar
+        activeCompanyId={activeCompany.id}
         isMobileOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         isCollapsed={isSidebarCollapsed}

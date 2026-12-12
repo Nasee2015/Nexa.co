@@ -12,15 +12,21 @@ export interface ProtectedRouteProps {
 
 /**
  * Route guard for authenticated pages.
- * NOTE: Client-side route guards provide UX flow control only; real security
- * and tenant data authorization must be enforced server-side (e.g., Supabase RLS).
+ * NOTE: Frontend route guards provide UX navigation control only.
+ * Real authorization and tenant data security are enforced by Supabase RLS.
  */
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   allowedRoles,
   requiredPermission,
   children,
 }) => {
-  const { isAuthenticated, isLoading, hasRole, hasPermission } = useAuth()
+  const {
+    isAuthenticated,
+    isLoading,
+    isPasswordRecovery,
+    hasRole,
+    hasPermission,
+  } = useAuth()
   const location = useLocation()
 
   if (isLoading) {
@@ -30,6 +36,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         <p className="text-xs font-medium">Verifying session...</p>
       </div>
     )
+  }
+
+  if (isPasswordRecovery) {
+    return <Navigate to="/reset-password" replace />
   }
 
   if (!isAuthenticated) {

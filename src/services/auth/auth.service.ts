@@ -1,5 +1,6 @@
 import type {
   AuthActionResult,
+  AuthStateChangeCallback,
   LoginCredentials,
   ResetPasswordPayload,
   UserSession,
@@ -7,17 +8,16 @@ import type {
 
 /**
  * Provider-agnostic Authentication Service Contract.
- *
- * Step 15.5 uses MockAuthService for UI testing.
- * In the Supabase integration phase, implement this interface with
- * `supabase.auth` without modifying UI components or AuthContext consumers.
  */
 export interface IAuthService {
   readonly providerName: string
   readonly isMock: boolean
 
+  isConfigured(): boolean
+  getConfigError(): string | null
   getSession(): Promise<UserSession | null>
   getRememberedEmail(): string | null
+  onAuthStateChange(callback: AuthStateChangeCallback): () => void
   login(credentials: LoginCredentials): Promise<UserSession>
   logout(): Promise<void>
   requestPasswordReset(email: string): Promise<AuthActionResult>

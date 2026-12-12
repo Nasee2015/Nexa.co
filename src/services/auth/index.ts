@@ -1,11 +1,13 @@
 import type { IAuthService } from "./auth.service"
-import { mockAuthService } from "./mock-auth.service"
+import { supabaseAuthService } from "./supabase-auth.service"
 
 /**
- * Active Authentication Service binding.
- * Replace `mockAuthService` with `supabaseAuthService` during Supabase integration.
+ * Active Authentication Service binding (Supabase Auth).
  */
-export const authService: IAuthService = mockAuthService
+export const authService: IAuthService = supabaseAuthService
 
 export type { IAuthService } from "./auth.service"
-export { MockAuthService, mockAuthService } from "./mock-auth.service"
+export {
+  SupabaseAuthService,
+  supabaseAuthService,
+} from "./supabase-auth.service"

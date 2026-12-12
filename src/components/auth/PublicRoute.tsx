@@ -19,7 +19,7 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({
   redirectTo = "/",
   children,
 }) => {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, isPasswordRecovery, user } = useAuth()
   const location = useLocation()
 
   if (isLoading) {
@@ -31,13 +31,24 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({
     )
   }
 
+  if (isPasswordRecovery) {
+    return <Navigate to="/reset-password" replace />
+  }
+
   if (isAuthenticated) {
     const state = location.state as LocationStateWithFrom | null
     const fromPath = state?.from?.pathname
+    const defaultRoute =
+      user?.role === "Super Admin" ? "/admin/overview" : redirectTo
     const target =
-      fromPath && fromPath !== "/login" && fromPath !== "/unauthorized"
+      fromPath &&
+      fromPath !== "/" &&
+      fromPath !== "/login" &&
+      fromPath !== "/forgot-password" &&
+      fromPath !== "/reset-password" &&
+      fromPath !== "/unauthorized"
         ? `${fromPath}${state?.from?.search ?? ""}`
-        : redirectTo
+        : defaultRoute
 
     return <Navigate to={target} replace />
   }

@@ -1,6 +1,6 @@
 import * as React from "react"
-import { Link, useNavigate } from "react-router-dom"
-import { ArrowLeft, LogOut, ShieldAlert } from "lucide-react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { ArrowLeft, Ban, LogOut, ShieldAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -14,14 +14,24 @@ import {
 import { useAuth } from "@/hooks/use-auth"
 import { useToast } from "@/hooks/use-toast"
 
+interface UnauthorizedLocationState {
+  reason?: "module_disabled" | "unauthorized"
+  moduleKey?: string
+  companyName?: string
+}
+
 export const UnauthorizedPage: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth()
   const { info } = useToast()
   const navigate = useNavigate()
+  const location = useLocation()
+
+  const state = (location.state as UnauthorizedLocationState | null) ?? null
+  const isModuleDisabled = state?.reason === "module_disabled"
 
   const handleSignOut = async () => {
     await logout()
-    info("Signed out", "Mock session cleared.")
+    info("Signed out", "You have been signed out.")
     navigate("/login", { replace: true })
   }
 
@@ -30,18 +40,26 @@ export const UnauthorizedPage: React.FC = () => {
       <Card className="w-full max-w-md border-border bg-card text-center shadow-sm">
         <CardHeader className="space-y-2 pb-4">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-            <ShieldAlert className="h-6 w-6" />
+            {isModuleDisabled ? (
+              <Ban className="h-6 w-6" />
+            ) : (
+              <ShieldAlert className="h-6 w-6" />
+            )}
           </div>
           <div className="flex justify-center">
             <Badge variant="destructive" className="text-[11px]">
-              403 • Access Denied
+              {isModuleDisabled ? "Module Disabled" : "403 • Access Denied"}
             </Badge>
           </div>
           <CardTitle className="text-xl font-bold">
-            Unauthorized Access
+            {isModuleDisabled
+              ? "Module Unavailable for Company"
+              : "Unauthorized Access"}
           </CardTitle>
           <CardDescription>
-            Your current role does not have permission to view this resource.
+            {isModuleDisabled
+              ? `The "${state?.moduleKey}" module is currently disabled for ${state?.companyName ?? "the active company"}.`
+              : "Your current role does not have permission to view this resource."}
           </CardDescription>
         </CardHeader>
 
@@ -56,7 +74,9 @@ export const UnauthorizedPage: React.FC = () => {
             </div>
           )}
           <p className="leading-relaxed">
-            If you believe you should have access, contact your Group Super Administrator or switch to an authorized role.
+            {isModuleDisabled
+              ? "Disabled modules cannot be accessed via direct routes. Contact a Platform Super Admin or submit a Feature Request to enable this module."
+              : "If you believe you should have access, contact your Group Super Administrator or switch to an authorized role."}
           </p>
         </CardContent>
 
@@ -67,7 +87,12 @@ export const UnauthorizedPage: React.FC = () => {
               Return to Dashboard
             </Link>
           </Button>
-          {isAuthenticated && (
+          {isModuleDisabled && (
+            <Button asChild variant="outline" className="w-full sm:w-auto">
+              <Link to="/feature-requests">Request Module</Link>
+            </Button>
+          )}
+          {isAuthenticated && !isModuleDisabled && (
             <Button
               type="button"
               variant="outline"

@@ -17,12 +17,17 @@ export interface AuthProviderProps {
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [session, setSession] = React.useState<UserSession | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
+  const [isPasswordRecovery, setIsPasswordRecovery] = React.useState(false)
   const [rememberedEmail, setRememberedEmail] = React.useState<string | null>(
     () => authService.getRememberedEmail()
   )
 
+  const isConfigured = authService.isConfigured()
+  const configError = authService.getConfigError()
+
   React.useEffect(() => {
     let isMounted = true
+
     const initSession = async () => {
       try {
         const existing = await authService.getSession()
@@ -35,15 +40,31 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         }
       }
     }
+
     void initSession()
+
+    const unsubscribe = authService.onAuthStateChange((event, nextSession) => {
+      if (!isMounted) return
+
+      setSession(nextSession)
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true)
+      } else if (event === "SIGNED_OUT") {
+        setIsPasswordRecovery(false)
+      }
+      setIsLoading(false)
+    })
+
     return () => {
       isMounted = false
+      unsubscribe()
     }
   }, [])
 
   const login = React.useCallback(async (credentials: LoginCredentials) => {
     const newSession = await authService.login(credentials)
     setSession(newSession)
+    setIsPasswordRecovery(false)
     setRememberedEmail(authService.getRememberedEmail())
     return newSession
   }, [])
@@ -51,6 +72,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = React.useCallback(async () => {
     await authService.logout()
     setSession(null)
+    setIsPasswordRecovery(false)
   }, [])
 
   const requestPasswordReset = React.useCallback(
@@ -62,10 +84,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const resetPassword = React.useCallback(
     async (payload: ResetPasswordPayload): Promise<AuthActionResult> => {
-      return authService.resetPassword(payload)
+      const result = await authService.resetPassword(payload)
+      if (result.success) {
+        setIsPasswordRecovery(false)
+      }
+      return result
     },
     []
   )
+
+  const clearPasswordRecovery = React.useCallback(() => {
+    setIsPasswordRecovery(false)
+  }, [])
 
   const hasRole = React.useCallback(
     (roles: AuthRole | AuthRole[]) => {
@@ -90,23 +120,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       session,
       isAuthenticated: Boolean(session),
       isLoading,
-      isMockAuth: authService.isMock,
+      isConfigured,
+      configError,
+      isPasswordRecovery,
       rememberedEmail,
       login,
       logout,
       requestPasswordReset,
       resetPassword,
+      clearPasswordRecovery,
       hasRole,
       hasPermission,
     }),
     [
       session,
       isLoading,
+      isConfigured,
+      configError,
+      isPasswordRecovery,
       rememberedEmail,
       login,
       logout,
       requestPasswordReset,
       resetPassword,
+      clearPasswordRecovery,
       hasRole,
       hasPermission,
     ]

@@ -2,17 +2,23 @@ import * as React from "react"
 import { NavLink } from "react-router-dom"
 import {
   BarChart3,
+  Bell,
+  Blocks,
+  Building2,
   CalendarCheck,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  DatabaseBackup,
   DollarSign,
+  FilePlus2,
   Files,
   FolderKanban,
   LayoutDashboard,
   Palette,
   Receipt,
   Settings,
+  ShieldCheck,
   Target,
   TrendingUp,
   UserCheck,
@@ -22,6 +28,8 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { useAuth } from "@/hooks/use-auth"
+import { useModules } from "@/hooks/use-modules"
 import { cn } from "@/lib/utils"
 import type { NavSection } from "@/types"
 
@@ -33,6 +41,7 @@ const navigationSections: NavSection[] = [
         title: "Dashboard",
         href: "/",
         icon: LayoutDashboard,
+        moduleKey: "dashboard",
       },
     ],
   },
@@ -43,28 +52,33 @@ const navigationSections: NavSection[] = [
         title: "CRM",
         href: "/crm",
         icon: Target,
+        moduleKey: "crm",
         badge: "Demo",
       },
       {
         title: "Clients",
         href: "/clients",
         icon: Users,
+        moduleKey: "clients",
       },
       {
         title: "Projects",
         href: "/projects",
         icon: FolderKanban,
+        moduleKey: "projects",
         badge: "38",
       },
       {
         title: "Services",
         href: "/services",
         icon: Wrench,
+        moduleKey: "services",
       },
       {
         title: "Tasks",
         href: "/tasks",
         icon: CheckSquare,
+        moduleKey: "tasks",
         badge: "14 Due",
       },
     ],
@@ -76,16 +90,19 @@ const navigationSections: NavSection[] = [
         title: "Employees",
         href: "/employees",
         icon: UserCheck,
+        moduleKey: "employees",
       },
       {
         title: "HR & Attendance",
         href: "/hr",
         icon: CalendarCheck,
+        moduleKey: "hr",
       },
       {
         title: "Performance",
         href: "/performance",
         icon: TrendingUp,
+        moduleKey: "performance",
       },
     ],
   },
@@ -96,21 +113,31 @@ const navigationSections: NavSection[] = [
         title: "Finance",
         href: "/finance",
         icon: DollarSign,
+        moduleKey: "finance",
       },
       {
         title: "Payroll",
         href: "/payroll",
         icon: Receipt,
+        moduleKey: "payroll",
       },
       {
         title: "Reports",
         href: "/reports",
         icon: BarChart3,
+        moduleKey: "reports",
       },
       {
         title: "Documents",
         href: "/documents",
         icon: Files,
+        moduleKey: "documents",
+      },
+      {
+        title: "Notifications",
+        href: "/notifications",
+        icon: Bell,
+        moduleKey: "notifications",
       },
     ],
   },
@@ -118,9 +145,37 @@ const navigationSections: NavSection[] = [
     title: "Administration",
     items: [
       {
+        title: "Platform Overview",
+        href: "/admin/overview",
+        icon: Building2,
+        badge: "Super Admin",
+      },
+      {
+        title: "Module Management",
+        href: "/admin/modules",
+        icon: Blocks,
+        badge: "Super Admin",
+      },
+      {
+        title: "Feature Requests",
+        href: "/feature-requests",
+        icon: FilePlus2,
+      },
+      {
+        title: "Data & Backups",
+        href: "/data/import",
+        icon: DatabaseBackup,
+      },
+      {
+        title: "Security & Audit",
+        href: "/security",
+        icon: ShieldCheck,
+      },
+      {
         title: "Settings",
         href: "/settings",
         icon: Settings,
+        moduleKey: "settings",
       },
       {
         title: "UI Foundation",
@@ -133,6 +188,7 @@ const navigationSections: NavSection[] = [
 ]
 
 interface SidebarProps {
+  activeCompanyId: string
   isMobileOpen: boolean
   onCloseMobile: () => void
   isCollapsed: boolean
@@ -140,11 +196,42 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
+  activeCompanyId,
   isMobileOpen,
   onCloseMobile,
   isCollapsed,
   onToggleCollapse,
 }) => {
+  const { isModuleEnabled } = useModules()
+  const { hasRole, hasPermission } = useAuth()
+
+  const visibleSections = React.useMemo(() => {
+    return navigationSections
+      .map((section) => ({
+        ...section,
+        items: section.items.filter((item) => {
+          if (
+            (item.href === "/admin/modules" || item.href === "/admin/overview") &&
+            !hasRole(["Super Admin"])
+          ) {
+            return false
+          }
+          if (
+            (item.href === "/feature-requests" || item.href === "/security") &&
+            !hasRole(["Super Admin", "Administrator"]) &&
+            !hasPermission("settings:manage")
+          ) {
+            return false
+          }
+          if (item.moduleKey) {
+            return isModuleEnabled(activeCompanyId, item.moduleKey)
+          }
+          return true
+        }),
+      }))
+      .filter((section) => section.items.length > 0)
+  }, [activeCompanyId, hasPermission, hasRole, isModuleEnabled])
+
   return (
     <>
       {/* Mobile Backdrop */}
@@ -160,9 +247,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <aside
         className={cn(
           "fixed top-0 bottom-0 left-0 z-50 flex flex-col border-r border-sidebar-border bg-sidebar transition-all duration-300 ease-in-out lg:static",
-          // Mobile state
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
-          // Desktop collapsed state
           isCollapsed ? "lg:w-16" : "lg:w-64",
           "w-64"
         )}
@@ -185,7 +270,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </div>
 
-          {/* Mobile close button */}
           <Button
             variant="ghost"
             size="icon"
@@ -195,7 +279,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <X className="h-4 w-4" />
           </Button>
 
-          {/* Desktop collapse toggle */}
           <Button
             variant="ghost"
             size="icon"
@@ -213,7 +296,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Sections with Scroll */}
         <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
-          {navigationSections.map((section, idx) => (
+          {visibleSections.map((section, idx) => (
             <div key={idx} className="space-y-1">
               {!isCollapsed ? (
                 <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
@@ -268,16 +351,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!isCollapsed ? (
             <div className="rounded-lg bg-background/50 p-2 border border-border/50 text-xs">
               <div className="flex items-center justify-between text-muted-foreground mb-0.5">
-                <span className="font-semibold text-[11px] text-foreground">Step 15.3</span>
-                <span className="text-[10px]">v0.2.0</span>
+                <span className="font-semibold text-[11px] text-foreground">
+                  Step 15.10
+                </span>
+                <span className="text-[10px]">v0.3.0</span>
               </div>
               <p className="text-[10px] text-muted-foreground leading-snug">
-                14 Functional ERP Routes • Demo Mode
+                Dynamic Module Governance Active
               </p>
             </div>
           ) : (
             <div className="flex justify-center text-[10px] text-muted-foreground font-semibold">
-              v0.2
+              v0.3
             </div>
           )}
         </div>

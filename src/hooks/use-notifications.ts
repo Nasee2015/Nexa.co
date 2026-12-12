@@ -1,0 +1,15 @@
+import * as React from "react"
+import {
+  NotificationContext,
+  type NotificationContextValue,
+} from "@/context/notification-context"
+
+export function useNotifications(): NotificationContextValue {
+  const ctx = React.useContext(NotificationContext)
+  if (!ctx) {
+    throw new Error(
+      "useNotifications must be used within a NotificationProvider"
+    )
+  }
+  return ctx
+}

@@ -6,6 +6,7 @@ export interface Company {
   code: string
   taxId?: string
   currency: string
+  timezone?: string
   status: "active" | "inactive" | "pending"
   role: "Owner" | "Administrator" | "Finance Manager" | "Viewer"
 }
@@ -22,6 +23,7 @@ export interface NavItem {
   title: string
   href: string
   icon: LucideIcon
+  moduleKey?: string
   badge?: string
   disabled?: boolean
   description?: string
@@ -92,3 +94,251 @@ export type {
   ResetPasswordPayload,
   UserSession,
 } from "./auth"
+
+export type {
+  PermissionAction,
+  PermissionDeniedReason,
+  PermissionDefinition,
+  PermissionEffect,
+  PermissionEvaluationInput,
+  PermissionEvaluationResult,
+  PermissionScope,
+  RecordAuthorizationContext,
+  RoleDefinition,
+  ScopedRolePermission,
+  UserPermissionOverride,
+} from "./rbac"
+
+export type {
+  CompanyFeatureState,
+  CompanyModuleState,
+  FeatureRequestRecord,
+  FeatureRequestStatus,
+  FeatureRequestType,
+  ModuleAuditEntry,
+  ModuleDefinition,
+  ModuleFeatureDefinition,
+  ModuleReleaseRecord,
+  ModuleReleaseStatus,
+  SubModuleDefinition,
+} from "./modules"
+
+export type {
+  AssignmentStrategy,
+  AssignmentType,
+  ContactRecord,
+  ContactType,
+  ConversionTargetType,
+  CrmStaffMember,
+  DuplicateMatchResult,
+  FollowupStatus,
+  FollowupType,
+  InteractionType,
+  LeadAssignmentRecord,
+  LeadAssignmentRuleRecord,
+  LeadConversionRecord,
+  LeadFollowupRecord,
+  LeadInteractionRecord,
+  LeadPriority,
+  LeadRecord,
+  LeadSourceRecord,
+  LeadStageHistoryRecord,
+  LeadStatus,
+  PipelineRecord,
+  PipelineStageRecord,
+} from "./crm"
+
+export type {
+  ClientRecord,
+  ClientStatus,
+  PricingType,
+  ProjectHistoryEventType,
+  ProjectHistoryRecord,
+  ProjectPriority,
+  ProjectRecord,
+  ProjectServiceRecord,
+  ProjectServiceStatus,
+  ProjectStatus,
+  ServiceRecord,
+} from "./delivery"
+
+export type {
+  ApprovalStatus,
+  DependencyType,
+  ResponsibilityType,
+  RevisionStatus,
+  SubmissionStatus,
+  TaskApprovalRecord,
+  TaskAssignmentHistoryRecord,
+  TaskAssignmentRecord,
+  TaskAssignmentStatus,
+  TaskCommentRecord,
+  TaskDependencyRecord,
+  TaskPriority,
+  TaskRecord,
+  TaskRevisionRecord,
+  TaskStatus,
+  TaskSubmissionFileRecord,
+  TaskSubmissionRecord,
+  TaskType,
+  TaskWorkflowHistoryRecord,
+  TaskWorkflowInstanceRecord,
+  WorkflowInstanceStatus,
+  WorkflowTemplateRecord,
+  WorkflowTemplateStepRecord,
+} from "./tasks"
+
+export type {
+  BonusRecord,
+  BonusRuleRecord,
+  BonusType,
+  CommissionRecord,
+  CommissionRuleRecord,
+  CommissionRuleType,
+  IncentiveApprovalDecision,
+  IncentiveApprovalRecord,
+  IncentiveEntityType,
+  IncentiveStatus,
+  LeaderboardConfigRecord,
+  LeaderboardPeriod,
+  PerformancePeriodType,
+  PerformanceSnapshotRecord,
+  PointRuleRecord,
+  PointTransactionRecord,
+  PointTransactionStatus,
+  PointTransactionType,
+} from "./performance"
+
+export type {
+  AttendanceEditRecord,
+  AttendanceEntryMethod,
+  AttendanceRecord,
+  AttendanceRegularizationRecord,
+  AttendanceSessionRecord,
+  AttendanceStatus,
+  CompanyHolidayRecord,
+  CompanyWorkingDayRecord,
+  EmployeeWorkScheduleRecord,
+  HalfDayPeriod,
+  LeaveBalanceRecord,
+  LeaveBalanceTransactionRecord,
+  LeaveBalanceTxType,
+  LeavePolicyAssignmentRecord,
+  LeavePolicyRecord,
+  LeaveRequestRecord,
+  LeaveRequestStatus,
+  LeaveTypeRecord,
+  RegularizationStatus,
+} from "./hr"
+
+export type {
+  ClientPaymentRecord,
+  DocumentLineItem,
+  ExpenseApprovalRecord,
+  ExpenseApprovalRuleRecord,
+  ExpensePaymentRecord,
+  ExpenseRecord,
+  ExpenseStatus,
+  FinanceCategoryRecord,
+  FinancialAdjustmentRecord,
+  FinancialDirection,
+  FinancialPaymentMethod,
+  FinancialSourceType,
+  FinancialTransactionRecord,
+  FinancialTxType,
+  IncomeRecord,
+  InvoiceRecord,
+  InvoiceStatus,
+  PaymentAccountRecord,
+  PaymentAccountType,
+  PaymentAllocationRecord,
+  PayrollComponentRecord,
+  PayrollItemRecord,
+  PayrollRunRecord,
+  PayrollRunStatus,
+  QuotationRecord,
+  QuotationStatus,
+  SalaryPaymentRecord,
+  SalaryStructureRecord,
+  SalaryType,
+} from "./finance"
+
+export type {
+  AnalyticsFilterState,
+  CeoDashboardMetrics,
+  CrmAnalyticsReport,
+  DateRangePreset,
+  EmployeePerformanceAnalyticsRow,
+  ExportFormat,
+  ExportJobRecord,
+  FinancialAnalyticsReport,
+  HrAnalyticsReport,
+  ProjectServiceAnalyticsReport,
+  ProjectServiceAnalyticsRow,
+  ReportActivityLogRecord,
+  SuperAdminCompanyRow,
+  SuperAdminPlatformOverview,
+} from "./reports"
+
+export type {
+  AutomationActionType,
+  AutomationAuditRecord,
+  AutomationExecutionLogRecord,
+  AutomationRuleActionRecord,
+  AutomationRuleRecord,
+  AutomationTriggerKey,
+  NotificationCatalogItem,
+  NotificationCategory,
+  NotificationEventType,
+  NotificationPreferenceRecord,
+  NotificationRecord,
+  ReminderConfigRecord,
+  ReminderKey,
+} from "./notifications"
+
+export type {
+  CompanyStorageSummary,
+  DriveConnectionStatus,
+  DriveFolderCategory,
+  DriveFolderRecord,
+  FileAccessLevel,
+  FileAccessPermissionRecord,
+  FileActivityLogRecord,
+  FileCategory,
+  FileRecord,
+  GoogleDriveConnectionRecord,
+  SupportedDocumentExt,
+  SupportedDocumentMimeType,
+} from "./documents"
+
+export type {
+  BackupAuditRecord,
+  BackupRecord,
+  BackupScheduleRecord,
+  BackupScope,
+  BackupStatus,
+  BackupType,
+  BackupVerificationRecord,
+  ExportEntityType,
+  ImportEntityType,
+  ImportErrorRecord,
+  ImportFieldDef,
+  ImportFileFormat,
+  ImportJobRecord,
+  RestoreRecord,
+  ValidatedImportRow,
+} from "./data-ops"
+
+export type {
+  AnomalyDetectionInput,
+  AuditLogFilterOptions,
+  AuditLogRecord,
+  AuditModuleKey,
+  DetectedSecurityAnomaly,
+  LoginEventRecord,
+  LoginEventStatus,
+  SecurityEventRecord,
+  SecurityEventSeverity,
+  SecurityEventStatus,
+  SecurityEventType,
+} from "./security"

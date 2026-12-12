@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router-dom"
-import { Eye, EyeOff, Loader2, Lock, LogIn } from "lucide-react"
+import { AlertTriangle, Eye, EyeOff, Loader2, Lock, LogIn } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -11,33 +11,20 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  CheckboxInput,
-  EmailInput,
-  FormField,
-  SelectInput,
-} from "@/components/forms"
+import { CheckboxInput, EmailInput, FormField } from "@/components/forms"
 import { useAuth } from "@/hooks/use-auth"
+import { useSecurity } from "@/hooks/use-security"
 import { useToast } from "@/hooks/use-toast"
-import type { AuthRole } from "@/types/auth"
-
-const DEMO_ROLES: AuthRole[] = [
-  "Super Admin",
-  "Administrator",
-  "Finance Manager",
-  "HR Manager",
-  "Viewer",
-]
 
 export const LoginPage: React.FC = () => {
-  const { login, rememberedEmail } = useAuth()
+  const { login, rememberedEmail, isConfigured, configError } = useAuth()
+  const { recordLoginEvent } = useSecurity()
   const { success, error: toastError } = useToast()
 
   const [email, setEmail] = React.useState(rememberedEmail ?? "")
   const [password, setPassword] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
   const [rememberMe, setRememberMe] = React.useState(Boolean(rememberedEmail))
-  const [demoRole, setDemoRole] = React.useState<AuthRole>("Super Admin")
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   const [errors, setErrors] = React.useState<{
@@ -57,8 +44,6 @@ export const LoginPage: React.FC = () => {
 
     if (!password) {
       nextErrors.password = "Password is required."
-    } else if (password.length < 6) {
-      nextErrors.password = "Password must be at least 6 characters."
     }
 
     setErrors(nextErrors)
@@ -69,6 +54,15 @@ export const LoginPage: React.FC = () => {
     e.preventDefault()
     if (!validate()) return
 
+    if (!isConfigured) {
+      const msg =
+        configError ??
+        "Authentication service is not configured. Please check environment settings."
+      setErrors({ form: msg })
+      toastError("Configuration required", msg)
+      return
+    }
+
     setIsSubmitting(true)
     setErrors({})
 
@@ -77,15 +71,22 @@ export const LoginPage: React.FC = () => {
         email,
         password,
         rememberMe,
-        demoRole,
       })
-      success(
-        "Signed in (Mock Session)",
-        `Welcome, ${session.user.name} (${session.user.role}).`
-      )
+      recordLoginEvent({
+        userId: session.user.id,
+        userName: session.user.name,
+        email: session.user.email,
+        eventStatus: "Login Success",
+      })
+      success("Signed in", `Welcome back, ${session.user.name}.`)
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Unable to sign in. Please retry."
+      recordLoginEvent({
+        email: email.trim(),
+        eventStatus: "Failed Login",
+        failureReason: message,
+      })
       setErrors({ form: message })
       toastError("Sign-in failed", message)
     } finally {
@@ -100,12 +101,22 @@ export const LoginPage: React.FC = () => {
           Sign in to Business ERP
         </CardTitle>
         <CardDescription>
-          Enter any valid email and a 6+ character password to start a temporary mock session.
+          Sign in with your organization account credentials. Public registration is disabled.
         </CardDescription>
       </CardHeader>
 
       <form onSubmit={handleSubmit} noValidate>
         <CardContent className="space-y-4">
+          {!isConfigured && configError && (
+            <div
+              role="alert"
+              className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{configError}</span>
+            </div>
+          )}
+
           {errors.form && (
             <div
               role="alert"
@@ -144,7 +155,7 @@ export const LoginPage: React.FC = () => {
                 id="login-password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
-                placeholder="Enter password"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value)
@@ -185,15 +196,6 @@ export const LoginPage: React.FC = () => {
               Forgot password?
             </Link>
           </div>
-
-          <SelectInput
-            label="Mock Session Role (UI Testing Only)"
-            value={demoRole}
-            onChange={(e) => setDemoRole(e.target.value as AuthRole)}
-            disabled={isSubmitting}
-            helperText="Select 'Viewer' to test permission-denied routing on /settings."
-            options={DEMO_ROLES.map((r) => ({ label: r, value: r }))}
-          />
         </CardContent>
 
         <CardFooter className="flex flex-col gap-3 border-t border-border bg-muted/20 pt-4">
@@ -215,7 +217,7 @@ export const LoginPage: React.FC = () => {
             )}
           </Button>
           <p className="text-center text-[11px] text-muted-foreground">
-            Passwords are never stored or transmitted in mock authentication mode.
+            New accounts are provisioned exclusively through administrator invitations.
           </p>
         </CardFooter>
       </form>
