@@ -1,0 +1,48 @@
+import * as React from "react"
+import { Navigate, Outlet, useLocation } from "react-router-dom"
+import { Loader2 } from "lucide-react"
+import { useAuth } from "@/hooks/use-auth"
+import type { AuthPermission, AuthRole } from "@/types/auth"
+
+export interface ProtectedRouteProps {
+  allowedRoles?: AuthRole[]
+  requiredPermission?: AuthPermission
+  children?: React.ReactNode
+}
+
+/**
+ * Route guard for authenticated pages.
+ * NOTE: Client-side route guards provide UX flow control only; real security
+ * and tenant data authorization must be enforced server-side (e.g., Supabase RLS).
+ */
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
+  allowedRoles,
+  requiredPermission,
+  children,
+}) => {
+  const { isAuthenticated, isLoading, hasRole, hasPermission } = useAuth()
+  const location = useLocation()
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background text-muted-foreground">
+        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+        <p className="text-xs font-medium">Verifying session...</p>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />
+  }
+
+  if (allowedRoles && allowedRoles.length > 0 && !hasRole(allowedRoles)) {
+    return <Navigate to="/unauthorized" state={{ from: location }} replace />
+  }
+
+  if (requiredPermission && !hasPermission(requiredPermission)) {
+    return <Navigate to="/unauthorized" state={{ from: location }} replace />
+  }
+
+  return children ? <>{children}</> : <Outlet />
+}
