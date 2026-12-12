@@ -36,6 +36,7 @@ export interface LoginCredentials {
   email: string
   password: string
   rememberMe?: boolean
+  expectedRole?: AuthRole
 }
 
 export interface ResetPasswordPayload {

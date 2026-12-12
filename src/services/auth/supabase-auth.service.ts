@@ -77,6 +77,22 @@ export function resolveUserRole(user: User): AuthRole {
   return "Viewer"
 }
 
+export function validateExpectedRole(
+  actualRole: AuthRole,
+  expectedRole?: AuthRole
+): { valid: boolean; message?: string } {
+  if (!expectedRole) {
+    return { valid: true }
+  }
+  if (actualRole !== expectedRole) {
+    return {
+      valid: false,
+      message: `Your account is assigned '${actualRole}', not '${expectedRole}'. Select your authorized role or 'Auto (Assigned Role)'.`,
+    }
+  }
+  return { valid: true }
+}
+
 function mapSupabaseUser(user: User): AuthUserProfile {
   const email = user.email ?? ""
   const role = resolveUserRole(user)
@@ -296,6 +312,16 @@ export class SupabaseAuthService implements IAuthService {
       )
     }
 
+    const mappedSession = mapSupabaseSession(data.session)
+    const roleCheck = validateExpectedRole(
+      mappedSession.user.role,
+      credentials.expectedRole
+    )
+    if (!roleCheck.valid) {
+      await client.auth.signOut().catch(() => undefined)
+      throw new Error(roleCheck.message)
+    }
+
     // Store only email if Remember Me is enabled; never store password
     try {
       if (credentials.rememberMe) {
@@ -307,7 +333,7 @@ export class SupabaseAuthService implements IAuthService {
       // Ignore storage quota / privacy mode failures
     }
 
-    return mapSupabaseSession(data.session)
+    return mappedSession
   }
 
   async logout(): Promise<void> {

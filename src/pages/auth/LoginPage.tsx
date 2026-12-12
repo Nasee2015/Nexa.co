@@ -11,18 +11,32 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { CheckboxInput, EmailInput, FormField } from "@/components/forms"
+import { CheckboxInput, EmailInput, FormField, SelectInput } from "@/components/forms"
 import { useAuth } from "@/hooks/use-auth"
 import { useSecurity } from "@/hooks/use-security"
 import { useToast } from "@/hooks/use-toast"
+import type { AuthRole } from "@/types/auth"
+
+type LoginRoleChoice = "auto" | AuthRole
+
+const LOGIN_ROLE_OPTIONS: Array<{ value: LoginRoleChoice; label: string }> = [
+  { value: "auto", label: "Auto (Use Server Assigned Role)" },
+  { value: "Super Admin", label: "Super Admin (Platform Overview)" },
+  { value: "Administrator", label: "Company CEO / Administrator" },
+  { value: "Finance Manager", label: "Finance Manager" },
+  { value: "HR Manager", label: "HR Manager" },
+  { value: "Viewer", label: "Employee / Viewer" },
+]
 
 export const LoginPage: React.FC = () => {
   const { login, rememberedEmail, isConfigured, configError } = useAuth()
-  const { recordLoginEvent } = useSecurity()
+  const { recordLoginEvent, raiseSecurityEvent } = useSecurity()
   const { success, error: toastError } = useToast()
 
   const [email, setEmail] = React.useState(rememberedEmail ?? "")
   const [password, setPassword] = React.useState("")
+  const [selectedRole, setSelectedRole] =
+    React.useState<LoginRoleChoice>("auto")
   const [showPassword, setShowPassword] = React.useState(false)
   const [rememberMe, setRememberMe] = React.useState(Boolean(rememberedEmail))
   const [isSubmitting, setIsSubmitting] = React.useState(false)
@@ -71,6 +85,7 @@ export const LoginPage: React.FC = () => {
         email,
         password,
         rememberMe,
+        expectedRole: selectedRole === "auto" ? undefined : selectedRole,
       })
       recordLoginEvent({
         userId: session.user.id,
@@ -87,6 +102,21 @@ export const LoginPage: React.FC = () => {
         eventStatus: "Failed Login",
         failureReason: message,
       })
+      if (selectedRole !== "auto" && message.includes("is assigned")) {
+        raiseSecurityEvent({
+          companyId: null,
+          companyName: "Platform",
+          eventType: "Unauthorized Access Attempt",
+          severity: "Medium",
+          sourceModule: "auth",
+          targetResource: `login-role:${selectedRole}`,
+          attemptCount: 1,
+          details: {
+            email: email.trim(),
+            requestedRole: selectedRole,
+          },
+        })
+      }
       setErrors({ form: message })
       toastError("Sign-in failed", message)
     } finally {
@@ -125,6 +155,17 @@ export const LoginPage: React.FC = () => {
               {errors.form}
             </div>
           )}
+
+          <SelectInput
+            label="Sign-in Role Portal"
+            value={selectedRole}
+            onChange={(e) =>
+              setSelectedRole(e.target.value as LoginRoleChoice)
+            }
+            options={LOGIN_ROLE_OPTIONS}
+            helperText="Verified against your Supabase server role; selecting a role never elevates permissions."
+            disabled={isSubmitting}
+          />
 
           <EmailInput
             label="Email address"
