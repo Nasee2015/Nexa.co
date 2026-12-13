@@ -46,7 +46,21 @@ export const AppRoutes: React.FC = () => {
         <Route path="/marketing/staff-comparison" element={<MarketingManagerDashboardPage section="staff-comparison" />} />
         <Route path="/marketing/leaderboard" element={<MarketingManagerDashboardPage section="leaderboard" />} />
         <Route path="/marketing/profile" element={<MarketingManagerDashboardPage section="profile" />} />
-        <Route path="/dashboard/counsellor" element={<CounsellorDashboardPage />} />
+        <Route path="/dashboard/counsellor" element={<CounsellorDashboardPage section="overview" />} />
+        <Route path="/counsellor/my-leads" element={<CounsellorDashboardPage section="my-leads" />} />
+        <Route path="/counsellor/grab-leads" element={<CounsellorDashboardPage section="grab-leads" />} />
+        <Route path="/counsellor/available-leads" element={<CounsellorDashboardPage section="available-leads" />} />
+        <Route path="/counsellor/add-lead" element={<CounsellorDashboardPage section="add-lead" />} />
+        <Route path="/counsellor/to-call" element={<CounsellorDashboardPage section="to-call" />} />
+        <Route path="/counsellor/follow-ups" element={<CounsellorDashboardPage section="follow-ups" />} />
+        <Route path="/counsellor/demos" element={<CounsellorDashboardPage section="demos" />} />
+        <Route path="/counsellor/admissions" element={<CounsellorDashboardPage section="admissions" />} />
+        <Route path="/counsellor/reports" element={<CounsellorDashboardPage section="reports" />} />
+        <Route path="/counsellor/points" element={<CounsellorDashboardPage section="points" />} />
+        <Route path="/counsellor/scoreboard" element={<CounsellorDashboardPage section="scoreboard" />} />
+        <Route path="/counsellor/faq-search" element={<CounsellorDashboardPage section="faq-search" />} />
+        <Route path="/counsellor/ask-question" element={<CounsellorDashboardPage section="ask-question" />} />
+        <Route path="/counsellor/profile" element={<CounsellorDashboardPage section="profile" />} />
         <Route path="/dashboard/mentor" element={<DemoMentorDashboardPage section="overview" />} />
         <Route path="/mentor/demos" element={<DemoMentorDashboardPage section="students" />} />
         <Route path="/mentor/schedule" element={<DemoMentorDashboardPage section="schedule" />} />

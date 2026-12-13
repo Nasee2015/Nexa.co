@@ -322,7 +322,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     supabase
       .from("leads")
       .select(
-        "id, company_id, lead_name, contact_id, student_id, email, phone, normalized_phone, source_id, pipeline_id, stage_id, assigned_to, loss_reason_id, priority, status, course_interested, enquiry_date, next_followup_date, next_followup_time, notes, created_at, updated_at, contacts(id, contact_name, phone, whatsapp_number, email, address, place), students(id, student_name, grade_class, age, gender)",
+        "id, company_id, lead_name, contact_id, student_id, email, phone, normalized_phone, source_id, pipeline_id, stage_id, assigned_to, loss_reason_id, priority, status, course_interested, enquiry_date, next_followup_date, next_followup_time, last_contacted_at, notes, created_at, updated_at, contacts(id, contact_name, phone, whatsapp_number, email, address, place), students(id, student_name, grade_class, age, gender)",
       )
       .eq("company_id", companyId)
       .order("created_at", { ascending: false }),
@@ -428,6 +428,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       enquiryDate: asString(row.enquiry_date),
       nextFollowupDate: asString(row.next_followup_date),
       nextFollowupTime: asString(row.next_followup_time),
+      lastContactedAt: asString(row.last_contacted_at) || null,
       notes: asString(row.notes),
       lossReasonId: asString(row.loss_reason_id) || null,
       lossReasonName: reasonById.get(asString(row.loss_reason_id)) ?? "",

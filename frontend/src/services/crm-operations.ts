@@ -1,5 +1,8 @@
 import type {
   AuthenticatedStaffSession,
+  CrmAdmissionPaymentMode,
+  CrmAdmissionRecord,
+  CrmAvailableUnassignedLead,
   CrmCallLogRecord,
   CrmDemoBookingRecord,
   CrmDemoMentorLeaderboardEntry,
@@ -7,9 +10,12 @@ import type {
   CrmDemoReportRecord,
   CrmDemoStatusHistoryRecord,
   CrmEmployeeOption,
+  CrmFaqQuestionRecord,
   CrmFaqRecord,
   CrmLeadCounsellorRecord,
   CrmLeaderboardEntry,
+  CrmLeadPriority,
+  CrmPackageOption,
   CrmPointTransactionRecord,
   CrmTeamMemberRecord,
   CrmWorkAssignmentRecord,
@@ -796,4 +802,324 @@ export async function fetchCrmCallLogs(
     outcome: row.outcome ?? "",
     notes: row.notes ?? "",
   }));
+}
+
+export async function fetchAvailableUnassignedLeads(
+  companyId: string,
+  limit = 100,
+): Promise<CrmAvailableUnassignedLead[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_available_unassigned_leads", {
+    p_company_id: companyId,
+    p_limit: limit,
+  });
+
+  if (error || !Array.isArray(data)) return [];
+
+  return data.map((row) => ({
+    leadId: String(row.lead_id),
+    leadName: String(row.lead_name ?? ""),
+    parentName: String(row.parent_name ?? ""),
+    phone: String(row.phone ?? ""),
+    studentName: String(row.student_name ?? ""),
+    gradeClass: String(row.grade_class ?? ""),
+    courseInterested: String(row.course_interested ?? ""),
+    sourceName: String(row.source_name ?? "Direct"),
+    stageName: String(row.stage_name ?? "New Enquiry"),
+    priority: String(row.priority ?? "NORMAL"),
+    notes: String(row.notes ?? ""),
+    createdAt: String(row.created_at ?? ""),
+  }));
+}
+
+export async function grabNextUnassignedLeads(
+  companyId: string,
+  count = 10,
+): Promise<Array<{ leadId: string; leadName: string }>> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("grab_next_unassigned_leads", {
+    p_company_id: companyId,
+    p_limit: count,
+  });
+
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data)) return [];
+
+  return data.map((row) => ({
+    leadId: String(row.assigned_lead_id),
+    leadName: String(row.lead_name ?? "Lead"),
+  }));
+}
+
+export async function selfAssignAvailableLead(
+  companyId: string,
+  leadId: string,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { error } = await supabase.rpc("self_assign_available_lead", {
+    p_company_id: companyId,
+    p_lead_id: leadId,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function submitCounsellorCallReport(input: {
+  companyId: string;
+  leadId: string;
+  callResult: string;
+  parentResponse: string;
+  studentRequirement: string;
+  courseDiscussed: string;
+  notes: string;
+  followupRequired: boolean;
+  nextFollowupDate: string | null;
+  nextFollowupTime: string;
+}): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("submit_counsellor_call_report", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_call_result: input.callResult,
+    p_parent_response: input.parentResponse,
+    p_student_requirement: input.studentRequirement,
+    p_course_discussed: input.courseDiscussed,
+    p_notes: input.notes,
+    p_followup_required: input.followupRequired,
+    p_next_followup_date: input.nextFollowupDate || null,
+    p_next_followup_time: input.nextFollowupTime,
+  });
+
+  if (error) throw new Error(error.message);
+  return String(data ?? "");
+}
+
+export async function scheduleCounsellorDemoBooking(input: {
+  companyId: string;
+  leadId: string;
+  studentName: string;
+  parentName: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  preferredTimeSlot: string;
+  mentorId: string;
+  priority: CrmLeadPriority;
+  notes?: string;
+}): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("schedule_counsellor_demo_booking", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_student_name: input.studentName,
+    p_parent_name: input.parentName,
+    p_scheduled_date: input.scheduledDate,
+    p_scheduled_time: input.scheduledTime,
+    p_preferred_time_slot: input.preferredTimeSlot,
+    p_mentor_id: input.mentorId,
+    p_priority: input.priority,
+    p_notes: input.notes ?? "",
+  });
+
+  if (error) throw new Error(error.message);
+  return String(data ?? "");
+}
+
+export async function updateLeadPriorityValue(
+  companyId: string,
+  leadId: string,
+  priority: CrmLeadPriority,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { error } = await supabase
+    .from("leads")
+    .update({ priority })
+    .eq("id", leadId)
+    .eq("company_id", companyId);
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchCrmPackages(companyId: string): Promise<CrmPackageOption[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_packages")
+    .select("id, name, default_amount, description")
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .order("name", { ascending: true });
+
+  if (error || !data) return [];
+
+  return data.map((r) => ({
+    id: r.id,
+    name: r.name,
+    defaultAmount: Number(r.default_amount ?? 0),
+    description: r.description ?? "",
+  }));
+}
+
+export async function fetchCrmAdmissionRecords(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[],
+): Promise<CrmAdmissionRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_admission_records")
+    .select(
+      "id, lead_id, counsellor_id, student_name, parent_name, package_name, package_amount, paid_amount, balance_amount, payment_date, payment_mode, transaction_reference, admission_notes, confirmed_at",
+    )
+    .eq("company_id", companyId)
+    .order("confirmed_at", { ascending: false });
+
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((r) => ({
+    id: r.id,
+    leadId: r.lead_id,
+    counsellorId: r.counsellor_id ?? null,
+    counsellorName: r.counsellor_id ? nameMap.get(r.counsellor_id) ?? "Counsellor" : "—",
+    studentName: r.student_name ?? "",
+    parentName: r.parent_name ?? "",
+    packageName: r.package_name ?? "",
+    packageAmount: Number(r.package_amount ?? 0),
+    paidAmount: Number(r.paid_amount ?? 0),
+    balanceAmount: Number(r.balance_amount ?? 0),
+    paymentDate: r.payment_date ?? "",
+    paymentMode: r.payment_mode as CrmAdmissionPaymentMode,
+    transactionReference: r.transaction_reference ?? "",
+    admissionNotes: r.admission_notes ?? "",
+    confirmedAt: r.confirmed_at ?? "",
+  }));
+}
+
+export async function confirmCounsellorAdmission(input: {
+  companyId: string;
+  leadId: string;
+  studentName: string;
+  parentName: string;
+  packageId: string | null;
+  packageName: string;
+  packageAmount: number;
+  paidAmount: number;
+  paymentDate: string;
+  paymentMode: CrmAdmissionPaymentMode;
+  transactionReference?: string;
+  admissionNotes?: string;
+}): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("confirm_counsellor_admission", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_student_name: input.studentName,
+    p_parent_name: input.parentName,
+    p_package_id: input.packageId,
+    p_package_name: input.packageName,
+    p_package_amount: input.packageAmount,
+    p_paid_amount: input.paidAmount,
+    p_payment_date: input.paymentDate,
+    p_payment_mode: input.paymentMode,
+    p_transaction_reference: input.transactionReference ?? "",
+    p_admission_notes: input.admissionNotes ?? "",
+  });
+
+  if (error) throw new Error(error.message);
+  return String(data ?? "");
+}
+
+export async function fetchCrmFaqQuestions(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[],
+): Promise<CrmFaqQuestionRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_faq_questions")
+    .select(
+      "id, asked_by, category, question, details, status, answer_text, answered_by, answered_at, created_at, updated_at",
+    )
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false });
+
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((r) => ({
+    id: r.id,
+    askedBy: r.asked_by,
+    askedByName: nameMap.get(r.asked_by) ?? "Counsellor",
+    category: r.category,
+    question: r.question,
+    details: r.details ?? "",
+    status: r.status as CrmFaqQuestionRecord["status"],
+    answerText: r.answer_text ?? "",
+    answeredBy: r.answered_by ?? null,
+    answeredAt: r.answered_at ?? null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function submitCrmFaqQuestion(input: {
+  companyId: string;
+  category: string;
+  question: string;
+  details: string;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) throw new Error("Active session required to submit FAQ question.");
+
+  const { error } = await supabase.from("crm_faq_questions").insert({
+    company_id: input.companyId,
+    asked_by: userData.user.id,
+    category: input.category.trim(),
+    question: input.question.trim(),
+    details: input.details.trim(),
+    status: "Submitted",
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+export async function answerCrmFaqQuestion(input: {
+  companyId: string;
+  questionId: string;
+  status: CrmFaqQuestionRecord["status"];
+  answerText: string;
+  publishToFaqs?: { category: string; question: string } | null;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data: userData } = await supabase.auth.getUser();
+
+  const { error } = await supabase
+    .from("crm_faq_questions")
+    .update({
+      status: input.status,
+      answer_text: input.answerText.trim(),
+      answered_by: userData.user?.id ?? null,
+      answered_at:
+        input.status === "Answered" || input.status === "Closed"
+          ? new Date().toISOString()
+          : null,
+    })
+    .eq("id", input.questionId)
+    .eq("company_id", input.companyId);
+
+  if (error) throw new Error(error.message);
+
+  if (input.publishToFaqs && input.answerText.trim()) {
+    await saveCrmFaq({
+      companyId: input.companyId,
+      category: input.publishToFaqs.category,
+      question: input.publishToFaqs.question,
+      answer: input.answerText.trim(),
+    });
+  }
 }

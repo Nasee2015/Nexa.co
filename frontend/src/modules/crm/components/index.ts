@@ -1,3 +1,15 @@
+export {
+  ConfirmAdmissionModal,
+  CounsellorAddLeadModal,
+  CounsellorCallReportModal,
+  GrabNext10Modal,
+  ScheduleDemoModal,
+  type ConfirmAdmissionModalProps,
+  type CounsellorAddLeadModalProps,
+  type CounsellorCallReportModalProps,
+  type GrabNext10ModalProps,
+  type ScheduleDemoModalProps,
+} from "./CounsellorModals";
 export { CrmHeaderBar, type CrmHeaderActionsProps } from "./CrmHeaderBar";
 export { CrmReportsSection, type CrmReportsSectionProps } from "./CrmReportsSection";
 export { DemoReportModal, type DemoReportModalProps } from "./DemoReportModal";

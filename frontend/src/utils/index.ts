@@ -13,6 +13,7 @@ export {
   buildCsvDocument,
   buildImportErrorCsv,
   buildLeadImportTemplateXlsx,
+  buildXlsxWorkbook,
   computeFileIdempotencyKey,
   CRM_IMPORT_TARGET_FIELDS,
   CRM_TEMPLATE_HEADERS,

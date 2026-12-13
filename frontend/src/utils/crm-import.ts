@@ -587,17 +587,10 @@ function columnLetters(index: number): string {
 }
 
 /**
- * Generates a downloadable .xlsx Excel template with Phone Number as the only required column.
- * Blank by default (headers only) so sample illustrations are never accidentally imported.
+ * Builds a valid single-sheet .xlsx workbook byte array from string rows.
  */
-export function buildLeadImportTemplateXlsx(
-  options: { includeSampleRow?: boolean } = {},
-): Uint8Array {
-  const sheetRows: string[][] = [
-    [...CRM_TEMPLATE_HEADERS],
-    ...(options.includeSampleRow ? [[...CRM_TEMPLATE_SAMPLE_ILLUSTRATION]] : []),
-  ];
-
+export function buildXlsxWorkbook(sheetName: string, sheetRows: string[][]): Uint8Array {
+  const safeSheetName = sheetName.replace(/[\\/*?:[\]]/g, " ").slice(0, 31) || "Report";
   const rowsXml = sheetRows
     .map((cells, rowIdx) => {
       const rowNum = rowIdx + 1;
@@ -619,7 +612,7 @@ export function buildLeadImportTemplateXlsx(
       '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     ),
     "xl/workbook.xml": strToU8(
-      '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Waytone Leads Template" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${escapeXml(safeSheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     ),
     "xl/_rels/workbook.xml.rels": strToU8(
       '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
@@ -628,4 +621,19 @@ export function buildLeadImportTemplateXlsx(
       `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`,
     ),
   });
+}
+
+/**
+ * Generates a downloadable .xlsx Excel template with Phone Number as the only required column.
+ * Blank by default (headers only) so sample illustrations are never accidentally imported.
+ */
+export function buildLeadImportTemplateXlsx(
+  options: { includeSampleRow?: boolean } = {},
+): Uint8Array {
+  const sheetRows: string[][] = [
+    [...CRM_TEMPLATE_HEADERS],
+    ...(options.includeSampleRow ? [[...CRM_TEMPLATE_SAMPLE_ILLUSTRATION]] : []),
+  ];
+
+  return buildXlsxWorkbook("Waytone Leads Template", sheetRows);
 }

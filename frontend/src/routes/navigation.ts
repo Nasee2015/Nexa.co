@@ -13,10 +13,14 @@ import {
   HelpCircle,
   LayoutDashboard,
   ListFilter,
+  MessageSquarePlus,
   Palette,
   PhoneCall,
+  Plus,
+  Search,
   ShieldCheck,
   Sliders,
+  Sparkles,
   TrendingUp,
   Trophy,
   UserCheck,
@@ -335,6 +339,114 @@ export const DEMO_MENTOR_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
+export const COUNSELLOR_NAV_ITEMS: NavItemConfig[] = [
+  {
+    key: "ac-dashboard",
+    label: "Dashboard",
+    path: "/dashboard/counsellor",
+    icon: LayoutDashboard,
+    description: "Personalized Admission Counsellor KPI cards and daily overview.",
+  },
+  {
+    key: "ac-my-leads",
+    label: "My Leads",
+    path: "/counsellor/my-leads",
+    icon: Users,
+    description: "Manage assigned enquiries, statuses, priorities, and follow-ups.",
+  },
+  {
+    key: "ac-grab-leads",
+    label: "Grab Next 10 Leads",
+    path: "/counsellor/grab-leads",
+    icon: Sparkles,
+    description: "Preview and atomically grab the next 10 unassigned leads (FIFO).",
+  },
+  {
+    key: "ac-available-leads",
+    label: "Available Leads",
+    path: "/counsellor/available-leads",
+    icon: ListFilter,
+    description: "Browse unassigned eligible leads and individually self-assign.",
+  },
+  {
+    key: "ac-add-lead",
+    label: "Add Lead",
+    path: "/counsellor/add-lead",
+    icon: Plus,
+    description: "Create a new enquiry assigned directly to your workspace.",
+  },
+  {
+    key: "ac-to-call",
+    label: "To Call",
+    path: "/counsellor/to-call",
+    icon: PhoneCall,
+    description: "Prioritized lead call queue with call reporting and follow-up scheduling.",
+  },
+  {
+    key: "ac-followups",
+    label: "Follow-ups",
+    path: "/counsellor/follow-ups",
+    icon: Clock,
+    description: "Scheduled, completed (+2 pts), and pending callback follow-ups.",
+  },
+  {
+    key: "ac-demos",
+    label: "Demo Bookings",
+    path: "/counsellor/demos",
+    icon: CalendarCheck,
+    description: "Scheduled demos and completed demos returned with mentor feedback.",
+  },
+  {
+    key: "ac-admissions",
+    label: "Admission Won",
+    path: "/counsellor/admissions",
+    icon: CheckCircle2,
+    description: "Confirmed admissions with package, paid amount, and balance due.",
+  },
+  {
+    key: "ac-reports",
+    label: "My Reports",
+    path: "/counsellor/reports",
+    icon: BarChart3,
+    description: "Date-filtered personal call, demo, and conversion reports with CSV/Excel export.",
+  },
+  {
+    key: "ac-points",
+    label: "My Points",
+    path: "/counsellor/points",
+    icon: Award,
+    description: "Today's, weekly, monthly, total points, and point ledger.",
+  },
+  {
+    key: "ac-scoreboard",
+    label: "Scoreboard",
+    path: "/counsellor/scoreboard",
+    icon: Trophy,
+    description: "Authorized sales team ranking and leaderboard.",
+  },
+  {
+    key: "ac-faq-search",
+    label: "FAQ Search",
+    path: "/counsellor/faq-search",
+    icon: Search,
+    description: "Search active course, fee, schedule, and admission FAQs.",
+  },
+  {
+    key: "ac-ask-question",
+    label: "Ask a Question",
+    path: "/counsellor/ask-question",
+    icon: MessageSquarePlus,
+    description: "Submit missing FAQ questions to Marketing Head and track responses.",
+  },
+  {
+    key: "ac-profile",
+    label: "My Profile",
+    path: "/counsellor/profile",
+    icon: UserCircle2,
+    description: "Verified Admission Counsellor account and access scope.",
+  },
+];
+
 export function filterNavigationForRole(
   role: WaytoneAuthRole | undefined,
 ): NavItemConfig[] {
@@ -344,6 +456,9 @@ export function filterNavigationForRole(
   }
   if (role === "demo_mentor") {
     return DEMO_MENTOR_NAV_ITEMS;
+  }
+  if (role === "academic_counsellor") {
+    return COUNSELLOR_NAV_ITEMS;
   }
   const dashboardPath = WAYTONE_ROLE_HOME_PATH[role];
 
@@ -415,8 +530,22 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   }
   if (pathname === "/dashboard/counsellor") {
     return {
-      title: "Counsellor Dashboard",
-      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Counsellor Dashboard" }],
+      title: "Admission Counsellor Dashboard",
+      breadcrumbs: [
+        { label: "Admission Counsellor", href: "/dashboard/counsellor" },
+        { label: "Dashboard" },
+      ],
+    };
+  }
+  const acMatch = COUNSELLOR_NAV_ITEMS.find((item) => item.path === pathname);
+  if (acMatch) {
+    return {
+      title: acMatch.label,
+      breadcrumbs: [
+        { label: "Admission Counsellor", href: "/dashboard/counsellor" },
+        { label: acMatch.label },
+      ],
+      description: acMatch.description,
     };
   }
   if (pathname === "/dashboard/mentor") {

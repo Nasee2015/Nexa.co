@@ -507,6 +507,29 @@ try {
       hooksMod.resolveMarketingDateBounds("custom", "2026-12-13", "2026-12-05", "2026-12-10"),
       { startIso: "2026-12-05", endIso: "2026-12-10" },
     )
+
+    assert.equal(
+      utilsMod.buildXlsxWorkbook("Test", [["Metric", "Val"], ["Calls", "5"]]).byteLength > 100,
+      true,
+    )
+
+    assert.deepEqual(counsellorNavLabels, [
+      "Dashboard",
+      "My Leads",
+      "Grab Next 10 Leads",
+      "Available Leads",
+      "Add Lead",
+      "To Call",
+      "Follow-ups",
+      "Demo Bookings",
+      "Admission Won",
+      "My Reports",
+      "My Points",
+      "Scoreboard",
+      "FAQ Search",
+      "Ask a Question",
+      "My Profile",
+    ])
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

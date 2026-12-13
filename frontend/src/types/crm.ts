@@ -11,7 +11,15 @@ export const WAYTONE_CRM_STAGE_NAMES = [
 
 export type WaytoneCrmStageName = (typeof WAYTONE_CRM_STAGE_NAMES)[number];
 
-export type CrmLeadPriority = "Low" | "Medium" | "High" | "Urgent";
+export type CrmLeadPriority =
+  | "HOT"
+  | "WARM"
+  | "NORMAL"
+  | "COLD"
+  | "Low"
+  | "Medium"
+  | "High"
+  | "Urgent";
 export type CrmLeadStatus = "Open" | "Won" | "Lost" | "Converted" | "Archived";
 export type CrmFollowupType = "Call" | "WhatsApp" | "Meeting" | "Other";
 export type CrmFollowupStatus =
@@ -102,6 +110,7 @@ export interface CrmLeadRecord {
   readonly enquiryDate: string;
   readonly nextFollowupDate: string;
   readonly nextFollowupTime: string;
+  readonly lastContactedAt?: string | null;
   readonly notes: string;
   readonly lossReasonId: string | null;
   readonly lossReasonName: string;

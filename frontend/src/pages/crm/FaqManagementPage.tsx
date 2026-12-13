@@ -1,29 +1,40 @@
 import * as React from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { MessageSquare, Plus, Trash2 } from "lucide-react";
 import {
   AdvancedFilterPanel,
   Badge,
   Button,
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
   CategoryFilter,
+  Checkbox,
+  DataTable,
   DeleteConfirmationDialog,
   EmptyState,
   LoadingState,
   PageHeader,
   RecordFormModal,
+  SelectField,
   StatusBadge,
   Switch,
   TableSearch,
   TextareaField,
   TextInputField,
+  type DataTableColumn,
 } from "@/components";
 import { toast, useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
-import { deleteCrmFaq, saveCrmFaq, toggleCrmFaqActive } from "@/services";
-import type { CrmFaqRecord } from "@/types";
-import { hasAuthRolePermission, normalizeErrorMessage, validateRequired } from "@/utils";
+import {
+  answerCrmFaqQuestion,
+  deleteCrmFaq,
+  fetchCrmFaqQuestions,
+  saveCrmFaq,
+  toggleCrmFaqActive,
+} from "@/services";
+import type { CrmFaqQuestionRecord, CrmFaqRecord } from "@/types";
+import { formatDateTime, hasAuthRolePermission, normalizeErrorMessage, validateRequired } from "@/utils";
 
 export const FaqManagementPage: React.FC = () => {
   const { session } = useAuth();
@@ -42,6 +53,69 @@ export const FaqManagementPage: React.FC = () => {
   const [answerInput, setAnswerInput] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<CrmFaqRecord | null>(null);
+
+  const [questionsQueue, setQuestionsQueue] = React.useState<CrmFaqQuestionRecord[]>([]);
+  const [answeringQuestion, setAnsweringQuestion] = React.useState<CrmFaqQuestionRecord | null>(null);
+  const [answerText, setAnswerText] = React.useState("");
+  const [answerStatus, setAnswerStatus] = React.useState<CrmFaqQuestionRecord["status"]>("Answered");
+  const [publishToFaq, setPublishToFaq] = React.useState(true);
+
+  React.useEffect(() => {
+    if (!workspace.companyId) return;
+    let cancelled = false;
+    fetchCrmFaqQuestions(workspace.companyId, workspace.employees)
+      .then((rows) => {
+        if (!cancelled) setQuestionsQueue(rows);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace.companyId, workspace.employees]);
+
+  const refreshQuestionsQueue = () => {
+    if (!workspace.companyId) return;
+    void fetchCrmFaqQuestions(workspace.companyId, workspace.employees).then(setQuestionsQueue);
+  };
+
+  const questionColumns: DataTableColumn<CrmFaqQuestionRecord>[] = [
+    { key: "askedByName", header: "Counsellor", cell: (r) => r.askedByName },
+    { key: "category", header: "Category", cell: (r) => <Badge variant="outline">{r.category}</Badge> },
+    {
+      key: "question",
+      header: "Question",
+      cell: (r) => (
+        <div>
+          <p className="font-medium text-foreground">{r.question}</p>
+          {r.details ? <p className="text-xs text-muted-foreground">{r.details}</p> : null}
+        </div>
+      ),
+    },
+    { key: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
+    { key: "createdAt", header: "Submitted", cell: (r) => formatDateTime(r.createdAt) },
+    {
+      key: "action",
+      header: "Review",
+      cell: (row) =>
+        canManageFaqs ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setAnsweringQuestion(row);
+              setAnswerText(row.answerText || "");
+              setAnswerStatus(row.status === "Submitted" ? "Answered" : row.status);
+              setPublishToFaq(true);
+            }}
+          >
+            Answer
+          </Button>
+        ) : (
+          <span className="text-xs text-muted-foreground">{row.answerText || "Pending"}</span>
+        ),
+    },
+  ];
 
   const categories = React.useMemo(
     () => Array.from(new Set(roleOps.faqs.map((f) => f.category))).sort(),
@@ -278,6 +352,86 @@ export const FaqManagementPage: React.FC = () => {
             .catch((e) => toast.error(normalizeErrorMessage(e)));
         }}
       />
+
+      <Card className="border-border bg-card shadow-xs">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
+            Counsellor Questions Queue ({questionsQueue.length})
+          </CardTitle>
+          <CardDescription>
+            Review submitted FAQ questions from Admission Counsellors, answer them, and optionally publish to the live FAQ library.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            data={questionsQueue}
+            columns={questionColumns}
+            getRowKey={(r) => r.id}
+            emptyTitle="No Counsellor Questions Submitted"
+            emptyDescription="Questions submitted via Ask a Question on the Counsellor Dashboard appear here."
+          />
+        </CardContent>
+      </Card>
+
+      <RecordFormModal
+        open={answeringQuestion !== null}
+        onOpenChange={(open) => {
+          if (!open) setAnsweringQuestion(null);
+        }}
+        mode="edit"
+        title="Answer Counsellor Question"
+        description={answeringQuestion?.question}
+        submitLabel="Save Response"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!workspace.companyId || !answeringQuestion) return;
+          void answerCrmFaqQuestion({
+            companyId: workspace.companyId,
+            questionId: answeringQuestion.id,
+            status: answerStatus,
+            answerText,
+            publishToFaqs: publishToFaq
+              ? { category: answeringQuestion.category, question: answeringQuestion.question }
+              : null,
+          })
+            .then(() => {
+              toast.success("Response saved cleanly");
+              setAnsweringQuestion(null);
+              refreshQuestionsQueue();
+              roleOps.refresh();
+            })
+            .catch((err) => toast.error(normalizeErrorMessage(err)));
+        }}
+      >
+        <SelectField
+          label="Question Status"
+          required
+          value={answerStatus}
+          onChange={(val) => setAnswerStatus(val as CrmFaqQuestionRecord["status"])}
+          options={[
+            { value: "Submitted", label: "Submitted" },
+            { value: "Under Review", label: "Under Review" },
+            { value: "Answered", label: "Answered" },
+            { value: "Closed", label: "Closed" },
+          ]}
+        />
+        <TextareaField
+          label="Answer"
+          required
+          rows={4}
+          value={answerText}
+          onChange={setAnswerText}
+          placeholder="Write verified response for the counselling team..."
+        />
+        <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+          <Checkbox
+            checked={publishToFaq}
+            onCheckedChange={(checked) => setPublishToFaq(Boolean(checked))}
+          />
+          <span>Also publish this Q&amp;A as an active FAQ in the Knowledge Base</span>
+        </label>
+      </RecordFormModal>
     </div>
   );
 };

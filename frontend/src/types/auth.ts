@@ -203,3 +203,60 @@ export interface CrmCallLogRecord {
   readonly outcome: string;
   readonly notes: string;
 }
+
+export interface CrmAvailableUnassignedLead {
+  readonly leadId: string;
+  readonly leadName: string;
+  readonly parentName: string;
+  readonly phone: string;
+  readonly studentName: string;
+  readonly gradeClass: string;
+  readonly courseInterested: string;
+  readonly sourceName: string;
+  readonly stageName: string;
+  readonly priority: string;
+  readonly notes: string;
+  readonly createdAt: string;
+}
+
+export interface CrmPackageOption {
+  readonly id: string;
+  readonly name: string;
+  readonly defaultAmount: number;
+  readonly description: string;
+}
+
+export type CrmAdmissionPaymentMode = "Cash" | "UPI" | "Bank Transfer" | "Other";
+
+export interface CrmAdmissionRecord {
+  readonly id: string;
+  readonly leadId: string;
+  readonly counsellorId: string | null;
+  readonly counsellorName: string;
+  readonly studentName: string;
+  readonly parentName: string;
+  readonly packageName: string;
+  readonly packageAmount: number;
+  readonly paidAmount: number;
+  readonly balanceAmount: number;
+  readonly paymentDate: string;
+  readonly paymentMode: CrmAdmissionPaymentMode;
+  readonly transactionReference: string;
+  readonly admissionNotes: string;
+  readonly confirmedAt: string;
+}
+
+export interface CrmFaqQuestionRecord {
+  readonly id: string;
+  readonly askedBy: string;
+  readonly askedByName: string;
+  readonly category: string;
+  readonly question: string;
+  readonly details: string;
+  readonly status: "Submitted" | "Under Review" | "Answered" | "Closed";
+  readonly answerText: string;
+  readonly answeredBy: string | null;
+  readonly answeredAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
