@@ -26,18 +26,25 @@ export {
   upsertWaytoneLeadSource,
 } from "./crm";
 export {
+  assignLeadToMultipleCounsellors,
+  createCrmWorkAssignment,
   deleteCrmFaq,
+  fetchCrmCallLogs,
   fetchCrmCallStats,
   fetchCrmFaqs,
   fetchCrmLeaderboard,
   fetchCrmPointTransactions,
   fetchCrmStaffDirectory,
+  fetchCrmWorkAssignments,
+  fetchLeadCounsellors,
+  fetchMarketingTeamMembers,
   fetchRoleScopedDemos,
   invokeAdminStaffManagement,
   saveCrmFaq,
   scheduleCrmDemoBooking,
   submitDemoMentorReport,
   toggleCrmFaqActive,
+  updateCrmWorkAssignmentStatus,
   type CrmCallStatsSummary,
 } from "./crm-operations";
 export {

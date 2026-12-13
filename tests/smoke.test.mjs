@@ -467,6 +467,43 @@ try {
       .find((i) => i.key === "crm")
       ?.children?.map((c) => c.label)
     assert.deepEqual(mentorCrmChildren, ["FAQ Management"])
+
+    // Marketing Head exact 12-item sidebar & date filter math
+    const mhExpectedSidebar = [
+      "Dashboard",
+      "Team Management",
+      "CRM Leads",
+      "Lead Assignment",
+      "Work Assignment",
+      "Call Tracking",
+      "Follow-ups",
+      "Performance Reports",
+      "Staff Comparison",
+      "Points & Leaderboard",
+      "FAQ Management",
+      "My Profile",
+    ]
+    assert.deepEqual(mgrNavLabels, mhExpectedSidebar)
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "view_ceo_dashboard"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "assign_lead"), true)
+
+    const hooksMod = await vite.ssrLoadModule("/frontend/src/hooks/use-marketing-head.ts")
+    assert.deepEqual(hooksMod.resolveMarketingDateBounds("today", "2026-12-13", "", ""), {
+      startIso: "2026-12-13",
+      endIso: "2026-12-13",
+    })
+    assert.deepEqual(hooksMod.resolveMarketingDateBounds("yesterday", "2026-12-13", "", ""), {
+      startIso: "2026-12-12",
+      endIso: "2026-12-12",
+    })
+    assert.deepEqual(hooksMod.resolveMarketingDateBounds("this_month", "2026-12-13", "", ""), {
+      startIso: "2026-12-01",
+      endIso: "2026-12-13",
+    })
+    assert.deepEqual(
+      hooksMod.resolveMarketingDateBounds("custom", "2026-12-13", "2026-12-05", "2026-12-10"),
+      { startIso: "2026-12-05", endIso: "2026-12-10" },
+    )
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

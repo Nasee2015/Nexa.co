@@ -53,9 +53,17 @@ export const MainLayout: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null);
 
+  const isMarketingView =
+    session?.role === "marketing_manager" ||
+    (!session &&
+      (location.pathname === "/dashboard/marketing" ||
+        location.pathname.startsWith("/marketing/")));
+
+  const effectiveRole = session?.role ?? (isMarketingView ? "marketing_manager" : "ceo");
+
   const visibleNavItems = React.useMemo(
-    () => filterNavigationForRole(session?.role ?? "ceo"),
-    [session?.role],
+    () => filterNavigationForRole(effectiveRole),
+    [effectiveRole],
   );
 
   const routeMeta = React.useMemo(
@@ -68,7 +76,8 @@ export const MainLayout: React.FC = () => {
     const flattened = visibleNavItems.flatMap((item) =>
       item.children ? item.children : [item],
     );
-    const pool = [...flattened, DESIGN_SYSTEM_NAV_META];
+    const pool =
+      effectiveRole === "ceo" ? [...flattened, DESIGN_SYSTEM_NAV_META] : flattened;
     if (!trimmed) {
       return pool.slice(0, 7);
     }
@@ -77,7 +86,7 @@ export const MainLayout: React.FC = () => {
         item.label.toLowerCase().includes(trimmed) ||
         item.description.toLowerCase().includes(trimmed),
     );
-  }, [globalQuery, visibleNavItems]);
+  }, [effectiveRole, globalQuery, visibleNavItems]);
 
   React.useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -261,25 +270,27 @@ export const MainLayout: React.FC = () => {
 
           {/* UI Design System + Workspace Profile Footer */}
           <div className="shrink-0 space-y-2 border-t border-border p-3">
-            <NavLink
-              to={DESIGN_SYSTEM_NAV_META.path}
-              onClick={() => setIsMobileOpen(false)}
-              title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isActive
-                    ? "border-primary/40 bg-secondary font-semibold text-primary"
-                    : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
-                  isSidebarCollapsed && "lg:justify-center lg:px-2",
-                )
-              }
-            >
-              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!isSidebarCollapsed ? (
-                <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
-              ) : null}
-            </NavLink>
+            {effectiveRole === "ceo" ? (
+              <NavLink
+                to={DESIGN_SYSTEM_NAV_META.path}
+                onClick={() => setIsMobileOpen(false)}
+                title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isActive
+                      ? "border-primary/40 bg-secondary font-semibold text-primary"
+                      : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    isSidebarCollapsed && "lg:justify-center lg:px-2",
+                  )
+                }
+              >
+                <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!isSidebarCollapsed ? (
+                  <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
+                ) : null}
+              </NavLink>
+            ) : null}
 
             <div
               className={cn(

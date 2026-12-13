@@ -106,3 +106,63 @@ export interface CrmLeaderboardEntry {
   readonly demoMentorPoints: number;
   readonly totalPoints: number;
 }
+
+export type MarketingDateFilterPreset =
+  | "today"
+  | "yesterday"
+  | "this_week"
+  | "this_month"
+  | "custom";
+
+export interface CrmTeamMemberRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly managerUserId: string;
+  readonly memberUserId: string;
+  readonly isActive: boolean;
+}
+
+export interface CrmLeadCounsellorRecord {
+  readonly id: string;
+  readonly leadId: string;
+  readonly counsellorUserId: string;
+  readonly counsellorName: string;
+  readonly assignmentRole: "Primary" | "Supporting";
+  readonly assignedAt: string;
+}
+
+export interface CrmWorkAssignmentAssigneeRecord {
+  readonly id: string;
+  readonly assignmentId: string;
+  readonly assigneeUserId: string;
+  readonly assigneeName: string;
+  readonly progressStatus: "Pending" | "In Progress" | "Completed" | "Reviewed";
+  readonly completionNotes: string;
+  readonly completedAt: string | null;
+}
+
+export interface CrmWorkAssignmentRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly leadId: string | null;
+  readonly title: string;
+  readonly instructions: string;
+  readonly priority: "Low" | "Medium" | "High" | "Urgent";
+  readonly dueDate: string | null;
+  readonly status: "Pending" | "In Progress" | "Completed" | "Reviewed" | "Cancelled";
+  readonly createdBy: string | null;
+  readonly reviewNotes: string;
+  readonly reviewedAt: string | null;
+  readonly createdAt: string;
+  readonly assignees: CrmWorkAssignmentAssigneeRecord[];
+}
+
+export interface CrmCallLogRecord {
+  readonly id: string;
+  readonly leadId: string;
+  readonly employeeId: string;
+  readonly employeeName: string;
+  readonly interactionDate: string;
+  readonly outcome: string;
+  readonly notes: string;
+}

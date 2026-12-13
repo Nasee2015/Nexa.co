@@ -4,17 +4,21 @@ import {
   BarChart3,
   CalendarCheck,
   CheckCircle2,
+  ClipboardList,
   Clock,
   FileUp,
   HelpCircle,
   LayoutDashboard,
   ListFilter,
   Palette,
+  PhoneCall,
   ShieldCheck,
   Sliders,
   TrendingUp,
+  UserCheck,
   UserCircle2,
   UserPlus,
+  Users,
   XCircle,
 } from "lucide-react";
 import type { BreadcrumbItem } from "@/components/common/Breadcrumb";
@@ -181,10 +185,100 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
+export const MARKETING_HEAD_NAV_ITEMS: NavItemConfig[] = [
+  {
+    key: "mh-dashboard",
+    label: "Dashboard",
+    path: "/dashboard/marketing",
+    icon: LayoutDashboard,
+    description: "Marketing Head overview cards, date filters, and team snapshot.",
+  },
+  {
+    key: "mh-team",
+    label: "Team Management",
+    path: "/marketing/team",
+    icon: Users,
+    description: "Sales team counsellors assigned to Marketing Head.",
+  },
+  {
+    key: "mh-leads",
+    label: "CRM Leads",
+    path: "/marketing/leads",
+    icon: ListFilter,
+    description: "Add and monitor enquiries within your sales team.",
+  },
+  {
+    key: "mh-lead-assignment",
+    label: "Lead Assignment",
+    path: "/marketing/lead-assignment",
+    icon: UserCheck,
+    description: "Assign one lead to primary and supporting counsellors.",
+  },
+  {
+    key: "mh-work-assignment",
+    label: "Work Assignment",
+    path: "/marketing/work-assignments",
+    icon: ClipboardList,
+    description: "Create, assign, and review tasks for counsellors.",
+  },
+  {
+    key: "mh-calls",
+    label: "Call Tracking",
+    path: "/marketing/calls",
+    icon: PhoneCall,
+    description: "Team call volume, connected outcomes, and call logs.",
+  },
+  {
+    key: "mh-followups",
+    label: "Follow-ups",
+    path: "/marketing/follow-ups",
+    icon: Clock,
+    description: "Pending, scheduled, and completed follow-ups.",
+  },
+  {
+    key: "mh-reports",
+    label: "Performance Reports",
+    path: "/marketing/reports",
+    icon: TrendingUp,
+    description: "Daily, weekly, and monthly call and conversion analytics.",
+  },
+  {
+    key: "mh-comparison",
+    label: "Staff Comparison",
+    path: "/marketing/staff-comparison",
+    icon: BarChart3,
+    description: "Compare counsellors across leads, calls, demos, and conversions.",
+  },
+  {
+    key: "mh-leaderboard",
+    label: "Points & Leaderboard",
+    path: "/marketing/leaderboard",
+    icon: Award,
+    description: "Team points ranking and counsellor performance scores.",
+  },
+  {
+    key: "mh-faqs",
+    label: "FAQ Management",
+    path: "/crm/faqs",
+    icon: HelpCircle,
+    description: "Create, edit, search, categorize, and toggle CRM FAQs.",
+  },
+  {
+    key: "mh-profile",
+    label: "My Profile",
+    path: "/marketing/profile",
+    icon: UserCircle2,
+    description: "Authenticated account details and role boundaries.",
+  },
+];
+
 export function filterNavigationForRole(
   role: WaytoneAuthRole | undefined,
 ): NavItemConfig[] {
   if (!role) return [];
+  if (role === "marketing_manager") {
+    return MARKETING_HEAD_NAV_ITEMS;
+  }
   const dashboardPath = WAYTONE_ROLE_HOME_PATH[role];
 
   return WAYTONE_NAV_ITEMS.reduce<NavItemConfig[]>((acc, item) => {
@@ -235,11 +329,22 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   }
   if (pathname === "/dashboard/marketing") {
     return {
-      title: "Marketing Manager Dashboard",
+      title: "Marketing Head Dashboard",
       breadcrumbs: [
-        { label: "Waytone CRM", href: "/" },
-        { label: "Marketing Manager Dashboard" },
+        { label: "Waytone CRM", href: "/dashboard/marketing" },
+        { label: "Dashboard" },
       ],
+    };
+  }
+  const mhMatch = MARKETING_HEAD_NAV_ITEMS.find((item) => item.path === pathname);
+  if (mhMatch) {
+    return {
+      title: mhMatch.label,
+      breadcrumbs: [
+        { label: "Marketing Head", href: "/dashboard/marketing" },
+        { label: mhMatch.label },
+      ],
+      description: mhMatch.description,
     };
   }
   if (pathname === "/dashboard/counsellor") {

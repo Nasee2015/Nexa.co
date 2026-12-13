@@ -1,11 +1,15 @@
 import type {
   AuthenticatedStaffSession,
+  CrmCallLogRecord,
   CrmDemoBookingRecord,
   CrmDemoReportInput,
   CrmEmployeeOption,
   CrmFaqRecord,
+  CrmLeadCounsellorRecord,
   CrmLeaderboardEntry,
   CrmPointTransactionRecord,
+  CrmTeamMemberRecord,
+  CrmWorkAssignmentRecord,
   StaffAccountRecord,
   WaytoneAuthRole,
 } from "@/types";
@@ -440,4 +444,240 @@ export async function invokeAdminStaffManagement(payload: {
   if (respError) {
     throw new Error(respError);
   }
+}
+
+export async function fetchMarketingTeamMembers(
+  companyId: string,
+  managerUserId: string | null,
+): Promise<CrmTeamMemberRecord[]> {
+  if (!supabase) return [];
+
+  let query = supabase
+    .from("crm_team_members")
+    .select("id, company_id, manager_user_id, member_user_id, is_active")
+    .eq("company_id", companyId)
+    .eq("is_active", true);
+
+  if (managerUserId) {
+    query = query.eq("manager_user_id", managerUserId);
+  }
+
+  const { data, error } = await query;
+  if (error || !data) return [];
+
+  return data.map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    managerUserId: row.manager_user_id,
+    memberUserId: row.member_user_id,
+    isActive: row.is_active,
+  }));
+}
+
+export async function fetchLeadCounsellors(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[],
+): Promise<CrmLeadCounsellorRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("lead_counsellors")
+    .select("id, lead_id, counsellor_user_id, assignment_role, assigned_at")
+    .eq("company_id", companyId)
+    .eq("is_active", true)
+    .order("assigned_at", { ascending: false });
+
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((row) => ({
+    id: row.id,
+    leadId: row.lead_id,
+    counsellorUserId: row.counsellor_user_id,
+    counsellorName: nameMap.get(row.counsellor_user_id) ?? "Counsellor",
+    assignmentRole: row.assignment_role as "Primary" | "Supporting",
+    assignedAt: row.assigned_at,
+  }));
+}
+
+export async function assignLeadToMultipleCounsellors(input: {
+  companyId: string;
+  leadId: string;
+  primaryUserId: string;
+  supportingUserIds: string[];
+  reason?: string;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { error } = await supabase.rpc("assign_lead_counsellors", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_primary_user_id: input.primaryUserId,
+    p_supporting_user_ids: input.supportingUserIds,
+    p_reason: input.reason ?? "Assigned by Marketing Head",
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function fetchCrmWorkAssignments(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[],
+): Promise<CrmWorkAssignmentRecord[]> {
+  if (!supabase) return [];
+
+  const { data: rows, error } = await supabase
+    .from("crm_work_assignments")
+    .select(
+      "id, company_id, lead_id, title, instructions, priority, due_date, status, created_by, review_notes, reviewed_at, created_at, crm_work_assignment_assignees(id, assignment_id, assignee_user_id, progress_status, completion_notes, completed_at)",
+    )
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error || !rows) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+
+  return rows.map((row) => {
+    const rawAssignees = Array.isArray(row.crm_work_assignment_assignees)
+      ? (row.crm_work_assignment_assignees as Array<{
+          id: string;
+          assignment_id: string;
+          assignee_user_id: string;
+          progress_status: "Pending" | "In Progress" | "Completed" | "Reviewed";
+          completion_notes: string;
+          completed_at: string | null;
+        }>)
+      : [];
+
+    return {
+      id: row.id,
+      companyId: row.company_id,
+      leadId: row.lead_id,
+      title: row.title,
+      instructions: row.instructions ?? "",
+      priority: row.priority as CrmWorkAssignmentRecord["priority"],
+      dueDate: row.due_date,
+      status: row.status as CrmWorkAssignmentRecord["status"],
+      createdBy: row.created_by,
+      reviewNotes: row.review_notes ?? "",
+      reviewedAt: row.reviewed_at,
+      createdAt: row.created_at,
+      assignees: rawAssignees.map((a) => ({
+        id: a.id,
+        assignmentId: a.assignment_id,
+        assigneeUserId: a.assignee_user_id,
+        assigneeName: nameMap.get(a.assignee_user_id) ?? "Counsellor",
+        progressStatus: a.progress_status,
+        completionNotes: a.completion_notes ?? "",
+        completedAt: a.completed_at,
+      })),
+    };
+  });
+}
+
+export async function createCrmWorkAssignment(input: {
+  companyId: string;
+  leadId?: string | null;
+  title: string;
+  instructions: string;
+  priority: "Low" | "Medium" | "High" | "Urgent";
+  dueDate: string | null;
+  assigneeUserIds: string[];
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  if (input.assigneeUserIds.length === 0) {
+    throw new Error("Select at least one counsellor to assign this work.");
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+
+  const { data: created, error: createErr } = await supabase
+    .from("crm_work_assignments")
+    .insert({
+      company_id: input.companyId,
+      lead_id: input.leadId || null,
+      title: input.title.trim(),
+      instructions: input.instructions.trim(),
+      priority: input.priority,
+      due_date: input.dueDate || null,
+      status: "Pending",
+      created_by: userData.user?.id ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (createErr || !created) {
+    throw new Error(createErr?.message ?? "Failed to create work assignment.");
+  }
+
+  const uniqueAssignees = Array.from(new Set(input.assigneeUserIds.filter(Boolean)));
+  const { error: assignErr } = await supabase.from("crm_work_assignment_assignees").insert(
+    uniqueAssignees.map((uid) => ({
+      company_id: input.companyId,
+      assignment_id: created.id,
+      assignee_user_id: uid,
+      progress_status: "Pending",
+    })),
+  );
+
+  if (assignErr) {
+    throw new Error(assignErr.message);
+  }
+}
+
+export async function updateCrmWorkAssignmentStatus(input: {
+  companyId: string;
+  assignmentId: string;
+  status: CrmWorkAssignmentRecord["status"];
+  reviewNotes?: string;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data: userData } = await supabase.auth.getUser();
+
+  const { error } = await supabase
+    .from("crm_work_assignments")
+    .update({
+      status: input.status,
+      review_notes: input.reviewNotes ?? "",
+      reviewed_by: input.status === "Reviewed" ? userData.user?.id ?? null : null,
+      reviewed_at: input.status === "Reviewed" ? new Date().toISOString() : null,
+    })
+    .eq("id", input.assignmentId)
+    .eq("company_id", input.companyId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function fetchCrmCallLogs(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[],
+): Promise<CrmCallLogRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("lead_interactions")
+    .select("id, lead_id, employee_id, interaction_date, outcome, notes")
+    .eq("company_id", companyId)
+    .eq("interaction_type", "Call")
+    .order("interaction_date", { ascending: false })
+    .limit(500);
+
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((row) => ({
+    id: row.id,
+    leadId: row.lead_id,
+    employeeId: row.employee_id ?? "",
+    employeeName: row.employee_id ? nameMap.get(row.employee_id) ?? "Counsellor" : "Staff",
+    interactionDate: row.interaction_date,
+    outcome: row.outcome ?? "",
+    notes: row.notes ?? "",
+  }));
 }

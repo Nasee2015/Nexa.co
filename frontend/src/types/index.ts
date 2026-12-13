@@ -1,10 +1,16 @@
 export type {
   AuthenticatedStaffSession,
+  CrmCallLogRecord,
   CrmDemoBookingRecord,
   CrmDemoReportInput,
   CrmFaqRecord,
+  CrmLeadCounsellorRecord,
   CrmLeaderboardEntry,
   CrmPointTransactionRecord,
+  CrmTeamMemberRecord,
+  CrmWorkAssignmentAssigneeRecord,
+  CrmWorkAssignmentRecord,
+  MarketingDateFilterPreset,
   StaffAccountRecord,
   WaytoneAuthRole,
 } from "./auth";

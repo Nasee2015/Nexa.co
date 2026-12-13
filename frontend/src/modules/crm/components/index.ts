@@ -14,3 +14,11 @@ export {
 export { LeadFormModal, type LeadFormModalProps } from "./LeadFormModal";
 export { LeadKanbanBoard, type LeadKanbanBoardProps } from "./LeadKanbanBoard";
 export { LeaderboardCard, type LeaderboardCardProps } from "./LeaderboardCard";
+export {
+  CounsellorDetailModal,
+  MultiCounsellorAssignModal,
+  WorkAssignmentModal,
+  type CounsellorDetailModalProps,
+  type MultiCounsellorAssignModalProps,
+  type WorkAssignmentModalProps,
+} from "./MarketingHeadModals";
