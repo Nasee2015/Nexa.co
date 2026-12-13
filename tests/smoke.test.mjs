@@ -685,6 +685,56 @@ try {
     assert.equal(walkin.avgCostPerAdmission, null)
   })
 
+  await test("Authentication guards, invalid/missing Supabase env handling, and zero window.alert usage", async () => {
+    assert.equal(typeof uiComponents.ProtectedRoute, "function")
+    assert.equal(typeof uiComponents.PublicRoute, "function")
+    assert.equal(typeof uiComponents.RoleDashboardRedirect, "function")
+
+    const invalidRestUrl = getSupabaseEnvStatus({
+      VITE_SUPABASE_URL: "https://example.supabase.co/rest/v1",
+      VITE_SUPABASE_ANON_KEY: "sb_publishable_valid_example",
+    })
+    assert.equal(invalidRestUrl.isConfigured, false)
+    assert.equal(invalidRestUrl.issue, "invalid_url")
+
+    const malformedUrl = getSupabaseEnvStatus({
+      VITE_SUPABASE_URL: "not-a-valid-url",
+      VITE_SUPABASE_ANON_KEY: "sb_publishable_valid_example",
+    })
+    assert.equal(malformedUrl.isConfigured, false)
+    assert.equal(malformedUrl.issue, "invalid_url")
+
+    const authRolesMod = await vite.ssrLoadModule("/frontend/src/utils/auth-roles.ts")
+    assert.equal(authRolesMod.WAYTONE_ROLE_HOME_PATH.ceo, "/dashboard/ceo")
+    assert.equal(authRolesMod.WAYTONE_ROLE_HOME_PATH.marketing_manager, "/dashboard/marketing")
+    assert.equal(authRolesMod.WAYTONE_ROLE_HOME_PATH.academic_counsellor, "/dashboard/counsellor")
+    assert.equal(authRolesMod.WAYTONE_ROLE_HOME_PATH.demo_mentor, "/dashboard/mentor")
+
+    const fs = await import("node:fs")
+    const path = await import("node:path")
+    function scanDir(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+          scanDir(full)
+        } else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) {
+          const content = fs.readFileSync(full, "utf8")
+          assert.equal(
+            /(^|[^.\w])(window\.)?alert\s*\(/.test(content),
+            false,
+            `Forbidden browser alert() call in ${full}`,
+          )
+          assert.equal(
+            content.includes("Authentication Configuration Pending"),
+            false,
+            `Legacy popup message found in ${full}`,
+          )
+        }
+      }
+    }
+    scanDir(path.resolve("frontend/src"))
+  })
+
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
 } finally {
   await vite.close()
