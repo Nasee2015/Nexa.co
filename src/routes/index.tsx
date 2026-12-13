@@ -99,7 +99,16 @@ import {
 } from "@/modules/security"
 import {
   CompanyWorkspaceDashboardPage,
+  SuperAdminActivityLogsPage,
+  SuperAdminAdminsPage,
+  SuperAdminCompaniesPage,
+  SuperAdminLayout,
+  SuperAdminModuleCatalogPage,
+  SuperAdminPlansPage,
   SuperAdminRealDashboardPage,
+  SuperAdminRequestsPage,
+  SuperAdminSystemSettingsPage,
+  SuperAdminUsersPage,
 } from "@/modules/super-admin"
 import { PlaceholderPage } from "@/pages/PlaceholderPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
@@ -136,6 +145,27 @@ export const AppRoutes: React.FC = () => {
 
       {/* Unauthorized Access Route */}
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
+
+      {/* Dedicated Platform-Level Super Admin Console (Verified platform_admins Only) */}
+      <Route
+        path="/super-admin"
+        element={
+          <ProtectedRoute requirePlatformAdmin>
+            <SuperAdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="/super-admin/dashboard" replace />} />
+        <Route path="dashboard" element={<SuperAdminRealDashboardPage />} />
+        <Route path="companies" element={<SuperAdminCompaniesPage />} />
+        <Route path="users" element={<SuperAdminUsersPage />} />
+        <Route path="admins" element={<SuperAdminAdminsPage />} />
+        <Route path="modules" element={<SuperAdminModuleCatalogPage />} />
+        <Route path="requests" element={<SuperAdminRequestsPage />} />
+        <Route path="plans" element={<SuperAdminPlansPage />} />
+        <Route path="activity" element={<SuperAdminActivityLogsPage />} />
+        <Route path="settings" element={<SuperAdminSystemSettingsPage />} />
+      </Route>
 
       {/* Protected ERP Routes */}
       <Route element={<ProtectedRoute />}>
@@ -576,16 +606,6 @@ export const AppRoutes: React.FC = () => {
             <ModuleGuard moduleKey="documents">
               <FinanceDocumentsPage />
             </ModuleGuard>
-          }
-        />
-
-        {/* Super Admin Real Company Management Dashboard (platform_admins verified) */}
-        <Route
-          path="/super-admin/dashboard"
-          element={
-            <ProtectedRoute requirePlatformAdmin>
-              <SuperAdminRealDashboardPage />
-            </ProtectedRoute>
           }
         />
 

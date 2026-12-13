@@ -3,6 +3,10 @@ import type { Company } from "@/types"
 import type {
   CompanyWorkspaceSummary,
   CreateRealCompanyInput,
+  PlatformActivityRecord,
+  PlatformAdminRecord,
+  PlatformFeatureRequestRecord,
+  PlatformUserRecord,
   RealCompanyRecord,
   RealCompanyStatus,
   SuperAdminDashboardPayload,
@@ -151,6 +155,18 @@ export function computeSuperAdminCompanyStats(
   }
 }
 
+export function buildEmployeeCountMap(
+  rows: Array<{ company_id: string; status: string }>
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const row of rows) {
+    if (row.status === "active") {
+      counts[row.company_id] = (counts[row.company_id] ?? 0) + 1
+    }
+  }
+  return counts
+}
+
 function mapSupabaseDbError(err: { code?: string; message?: string }): string {
   if (err.code === "23505") {
     return "A company with this Company Code or slug already exists."
@@ -184,16 +200,43 @@ export async function fetchAuthorizedCompanies(): Promise<RealCompanyRecord[]> {
   return (data ?? []) as RealCompanyRecord[]
 }
 
+export async function fetchRecentPlatformActivities(
+  limit = 15
+): Promise<PlatformActivityRecord[]> {
+  const client = getSupabaseClient()
+  const { data, error } = await client
+    .from("audit_logs")
+    .select(
+      "id, company_id, user_id, action, module, record_type, record_id, new_values, created_at"
+    )
+    .in("module", ["platform", "user_management"])
+    .order("created_at", { ascending: false })
+    .limit(limit)
+
+  // If audit_logs migration isn't applied yet, return empty list cleanly
+  if (error) {
+    return []
+  }
+
+  return (data ?? []) as PlatformActivityRecord[]
+}
+
 export async function fetchSuperAdminDashboardData(): Promise<SuperAdminDashboardPayload> {
   const client = getSupabaseClient()
 
-  const [companiesRes, usersRes] = await Promise.all([
-    client
-      .from("companies")
-      .select(COMPANY_SELECT_COLUMNS)
-      .order("created_at", { ascending: false }),
-    client.from("user_profiles").select("id", { count: "exact", head: true }),
-  ])
+  const [companiesRes, usersRes, membershipsRes, activities] =
+    await Promise.all([
+      client
+        .from("companies")
+        .select(COMPANY_SELECT_COLUMNS)
+        .order("created_at", { ascending: false }),
+      client.from("user_profiles").select("id", { count: "exact", head: true }),
+      client
+        .from("company_memberships")
+        .select("company_id, status")
+        .eq("status", "active"),
+      fetchRecentPlatformActivities(12),
+    ])
 
   if (companiesRes.error) {
     throw new Error(mapSupabaseDbError(companiesRes.error))
@@ -202,10 +245,117 @@ export async function fetchSuperAdminDashboardData(): Promise<SuperAdminDashboar
     throw new Error(mapSupabaseDbError(usersRes.error))
   }
 
-  const companies = (companiesRes.data ?? []) as RealCompanyRecord[]
+  const employeeCounts = membershipsRes.error
+    ? {}
+    : buildEmployeeCountMap(
+        (membershipsRes.data ?? []) as Array<{
+          company_id: string
+          status: string
+        }>
+      )
+
+  const companies = ((companiesRes.data ?? []) as RealCompanyRecord[]).map(
+    (c) => ({
+      ...c,
+      employeeCount: employeeCounts[c.id] ?? 0,
+    })
+  )
+
   const stats = computeSuperAdminCompanyStats(companies, usersRes.count ?? 0)
 
-  return { companies, stats }
+  return { companies, stats, recentActivities: activities }
+}
+
+export async function fetchPlatformUsers(): Promise<PlatformUserRecord[]> {
+  const client = getSupabaseClient()
+  const [profilesRes, membershipsRes] = await Promise.all([
+    client
+      .from("user_profiles")
+      .select("id, full_name, alternate_phone, address, created_at")
+      .order("created_at", { ascending: false }),
+    client.from("company_memberships").select("user_id, status"),
+  ])
+
+  if (profilesRes.error) {
+    throw new Error(mapSupabaseDbError(profilesRes.error))
+  }
+
+  const countsByUser: Record<string, number> = {}
+  if (!membershipsRes.error && membershipsRes.data) {
+    for (const row of membershipsRes.data as Array<{
+      user_id: string
+      status: string
+    }>) {
+      if (row.status === "active") {
+        countsByUser[row.user_id] = (countsByUser[row.user_id] ?? 0) + 1
+      }
+    }
+  }
+
+  return (
+    (profilesRes.data ?? []) as Array<{
+      id: string
+      full_name: string
+      alternate_phone: string | null
+      address: string | null
+      created_at: string
+    }>
+  ).map((p) => ({
+    ...p,
+    membershipCount: countsByUser[p.id] ?? 0,
+  }))
+}
+
+export async function fetchPlatformAdmins(): Promise<PlatformAdminRecord[]> {
+  const client = getSupabaseClient()
+  const [adminsRes, profilesRes] = await Promise.all([
+    client
+      .from("platform_admins")
+      .select("id, user_id, status, created_at")
+      .order("created_at", { ascending: false }),
+    client.from("user_profiles").select("id, full_name"),
+  ])
+
+  if (adminsRes.error) {
+    throw new Error(mapSupabaseDbError(adminsRes.error))
+  }
+
+  const namesMap = new Map<string, string>()
+  if (!profilesRes.error && profilesRes.data) {
+    for (const row of profilesRes.data as Array<{
+      id: string
+      full_name: string
+    }>) {
+      namesMap.set(row.id, row.full_name)
+    }
+  }
+
+  return (
+    (adminsRes.data ?? []) as Array<{
+      id: string
+      user_id: string
+      status: "active" | "inactive" | "revoked"
+      created_at: string
+    }>
+  ).map((pa) => ({
+    ...pa,
+    full_name: namesMap.get(pa.user_id) ?? null,
+  }))
+}
+
+export async function fetchPlatformFeatureRequests(): Promise<
+  PlatformFeatureRequestRecord[]
+> {
+  const client = getSupabaseClient()
+  const { data, error } = await client
+    .from("feature_requests")
+    .select("id, company_id, title, request_type, description, status, created_at")
+    .order("created_at", { ascending: false })
+
+  if (error) {
+    return []
+  }
+  return (data ?? []) as PlatformFeatureRequestRecord[]
 }
 
 export async function isCompanyCodeUnique(

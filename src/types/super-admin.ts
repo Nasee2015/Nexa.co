@@ -20,6 +20,7 @@ export interface RealCompanyRecord {
   status: "active" | "inactive" | "suspended"
   created_at: string
   updated_at: string
+  employeeCount?: number
 }
 
 export interface CreateRealCompanyInput {
@@ -41,9 +42,49 @@ export interface SuperAdminLiveStats {
   totalPlatformUsers: number
 }
 
+export interface PlatformActivityRecord {
+  id: string
+  company_id: string | null
+  user_id: string | null
+  action: string
+  module: string
+  record_type: string
+  record_id: string | null
+  new_values: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface PlatformUserRecord {
+  id: string
+  full_name: string
+  alternate_phone: string | null
+  address: string | null
+  created_at: string
+  membershipCount: number
+}
+
+export interface PlatformAdminRecord {
+  id: string
+  user_id: string
+  status: "active" | "inactive" | "revoked"
+  created_at: string
+  full_name: string | null
+}
+
+export interface PlatformFeatureRequestRecord {
+  id: string
+  company_id: string
+  title: string
+  request_type: string
+  description: string
+  status: string
+  created_at: string
+}
+
 export interface SuperAdminDashboardPayload {
   companies: RealCompanyRecord[]
   stats: SuperAdminLiveStats
+  recentActivities: PlatformActivityRecord[]
 }
 
 export interface CompanyWorkspaceSummary {
