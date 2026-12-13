@@ -24,6 +24,7 @@ export type {
   DemoLeaderboardPeriod,
   DemoSessionStatus,
   MarketingDateFilterPreset,
+  StaffAccountAuditRecord,
   StaffAccountRecord,
   WaytoneAuthRole,
 } from "./auth";

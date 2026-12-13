@@ -1,8 +1,9 @@
 // Supabase Edge Function: crm-admin-users
 // Purpose: Server-side privileged staff account management for Waytone CRM (Create Staff, Assign Role,
-//          Edit Staff Details, Activate/Deactivate Account, Reset Password).
-// Security: Validates caller JWT against `platform_admins` OR `Company CEO` role in `company_memberships`.
-//           Never trust client-supplied role overrides.
+//          Assign Team & Reporting Manager, Edit Staff Details, Activate/Deactivate Account, Reset Password).
+// Security: Validates caller JWT against `Company CEO` role in `company_memberships`.
+//           Rolls back Auth user automatically if profile/membership provisioning fails so no orphan Auth users exist.
+//           Never trusts client-supplied role overrides or stores plaintext passwords.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -48,7 +49,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const payload = (await req.json()) as {
-    action: "create_staff" | "update_staff" | "toggle_status" | "reset_password";
+    action: "create_staff" | "update_staff" | "toggle_status" | "reset_password" | "set_password";
     companyId: string;
     userId?: string;
     email?: string;
@@ -56,61 +57,52 @@ Deno.serve(async (req: Request) => {
     fullName?: string;
     phone?: string;
     roleName?: "Company CEO" | "Marketing Manager" | "Academic Counsellor" | "Demo Mentor";
+    teamName?: string;
+    reportingManagerId?: string | null;
+    accountStatus?: "active" | "inactive";
     isActive?: boolean;
+    redirectTo?: string;
   };
 
   if (!payload.companyId) {
     return jsonResponse({ error: "companyId is required." }, 400);
   }
 
-  // Verify caller is Platform Admin OR active Company CEO / Company Admin inside companyId
-  const [{ data: adminRow }, { data: membershipRow }] = await Promise.all([
-    adminClient
-      .from("platform_admins")
-      .select("id")
-      .eq("user_id", caller.id)
-      .eq("status", "active")
-      .maybeSingle(),
-    adminClient
-      .from("company_memberships")
-      .select("id, roles(name)")
-      .eq("company_id", payload.companyId)
-      .eq("user_id", caller.id)
-      .eq("status", "active")
-      .maybeSingle(),
-  ]);
+  // Verify caller holds active Company CEO / Company Admin role inside companyId
+  const { data: membershipRow } = await adminClient
+    .from("company_memberships")
+    .select("id, roles(name)")
+    .eq("company_id", payload.companyId)
+    .eq("user_id", caller.id)
+    .eq("status", "active")
+    .maybeSingle();
 
   const roleRelation = membershipRow?.roles as { name?: string } | null | undefined;
   const callerRoleName = (roleRelation?.name ?? "").trim().toLowerCase();
   const isAuthorized =
-    Boolean(adminRow?.id) ||
     callerRoleName === "company ceo" ||
     callerRoleName === "company admin";
 
   if (!isAuthorized) {
-    return jsonResponse({ error: "Only Company CEO or Super Admin can manage CRM users." }, 403);
+    return jsonResponse({ error: "Only Company CEO can manage Waytone CRM staff accounts." }, 403);
   }
 
   if (payload.action === "create_staff") {
     if (!payload.email || !payload.password || !payload.fullName || !payload.roleName) {
       return jsonResponse({ error: "Email, password, fullName, and roleName are required." }, 400);
     }
-
-    const { data: roleRow, error: roleErr } = await adminClient
-      .from("roles")
-      .select("id")
-      .is("company_id", null)
-      .eq("name", payload.roleName)
-      .single();
-
-    if (roleErr || !roleRow?.id) {
-      return jsonResponse({ error: `Role "${payload.roleName}" not found.` }, 400);
+    if (payload.password.length < 8) {
+      return jsonResponse({ error: "Password must be at least 8 characters long." }, 400);
     }
 
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const initialStatus = payload.accountStatus === "inactive" ? "inactive" : "active";
+
     const { data: createdAuth, error: createErr } = await adminClient.auth.admin.createUser({
-      email: payload.email.trim().toLowerCase(),
+      email: cleanEmail,
       password: payload.password,
       email_confirm: true,
+      ...(initialStatus === "inactive" ? { ban_duration: "876000h" } : {}),
       user_metadata: { full_name: payload.fullName.trim() },
     });
 
@@ -120,102 +112,144 @@ Deno.serve(async (req: Request) => {
 
     const newUserId = createdAuth.user.id;
 
-    await adminClient.from("user_profiles").upsert({
-      id: newUserId,
-      full_name: payload.fullName.trim(),
-      email: payload.email.trim().toLowerCase(),
-      phone: payload.phone?.trim() ?? null,
-      alternate_phone: payload.phone?.trim() ?? null,
-      account_status: "active",
+    // Atomically provision user_profiles, company_memberships, crm_team_members, and audit logs.
+    // Roll back Auth account on failure so no orphaned Auth user can remain without a staff profile.
+    const { error: provisionErr } = await adminClient.rpc("admin_provision_waytone_staff_profile", {
+      p_company_id: payload.companyId,
+      p_user_id: newUserId,
+      p_actor_id: caller.id,
+      p_full_name: payload.fullName.trim(),
+      p_email: cleanEmail,
+      p_phone: payload.phone?.trim() ?? "",
+      p_role_name: payload.roleName,
+      p_team_name: payload.teamName?.trim() ?? "",
+      p_reporting_manager_id: payload.reportingManagerId || null,
+      p_status: initialStatus,
     });
 
-    await adminClient.from("company_memberships").upsert({
-      company_id: payload.companyId,
-      user_id: newUserId,
-      role_id: roleRow.id,
-      designation: payload.roleName,
-      status: "active",
-    });
+    if (provisionErr) {
+      await adminClient.auth.admin.deleteUser(newUserId);
+      return jsonResponse(
+        { error: `Staff profile provisioning failed cleanly (rolled back): ${provisionErr.message}` },
+        400,
+      );
+    }
 
-    await adminClient.from("crm_audit_logs").insert({
-      company_id: payload.companyId,
-      action: "staff_created",
-      actor_id: caller.id,
-      metadata: { target_user_id: newUserId, role_name: payload.roleName },
-    });
-
-    return jsonResponse({ userId: newUserId });
+    return jsonResponse({ userId: newUserId, status: initialStatus });
   }
 
   if (payload.action === "update_staff" && payload.userId) {
-    if (payload.fullName || payload.phone !== undefined) {
-      await adminClient
-        .from("user_profiles")
-        .update({
-          ...(payload.fullName ? { full_name: payload.fullName.trim() } : {}),
-          ...(payload.phone !== undefined ? { phone: payload.phone.trim() || null } : {}),
-        })
-        .eq("id", payload.userId);
+    if (payload.userId === caller.id && payload.accountStatus === "inactive") {
+      return jsonResponse({ error: "You cannot deactivate your own active CEO session." }, 400);
     }
 
-    if (payload.roleName) {
-      const { data: roleRow } = await adminClient
-        .from("roles")
-        .select("id")
-        .is("company_id", null)
-        .eq("name", payload.roleName)
-        .single();
-
-      if (roleRow?.id) {
-        await adminClient
-          .from("company_memberships")
-          .update({ role_id: roleRow.id, designation: payload.roleName })
-          .eq("company_id", payload.companyId)
-          .eq("user_id", payload.userId);
-      }
-    }
-
-    await adminClient.from("crm_audit_logs").insert({
-      company_id: payload.companyId,
-      action: "staff_updated",
-      actor_id: caller.id,
-      metadata: { target_user_id: payload.userId, role_name: payload.roleName },
+    const clearManager = payload.reportingManagerId === "" || payload.reportingManagerId === null;
+    const { error: updateErr } = await adminClient.rpc("admin_update_waytone_staff_profile", {
+      p_company_id: payload.companyId,
+      p_user_id: payload.userId,
+      p_actor_id: caller.id,
+      p_full_name: payload.fullName?.trim() ?? null,
+      p_phone: payload.phone !== undefined ? payload.phone.trim() : null,
+      p_role_name: payload.roleName ?? null,
+      p_team_name: payload.teamName !== undefined ? payload.teamName.trim() : null,
+      p_reporting_manager_id: payload.reportingManagerId || null,
+      p_clear_manager: clearManager,
+      p_status: payload.accountStatus ?? null,
     });
+
+    if (updateErr) {
+      return jsonResponse({ error: updateErr.message }, 400);
+    }
+
+    if (payload.fullName || payload.accountStatus) {
+      await adminClient.auth.admin.updateUserById(payload.userId, {
+        ...(payload.fullName ? { user_metadata: { full_name: payload.fullName.trim() } } : {}),
+        ...(payload.accountStatus
+          ? { ban_duration: payload.accountStatus === "inactive" ? "876000h" : "none" }
+          : {}),
+      });
+    }
 
     return jsonResponse({ updated: true });
   }
 
   if (payload.action === "toggle_status" && payload.userId) {
+    if (payload.userId === caller.id && !payload.isActive) {
+      return jsonResponse({ error: "You cannot deactivate your own active CEO account." }, 400);
+    }
+
     const statusStr = payload.isActive ? "active" : "inactive";
+    const { error: toggleErr } = await adminClient.rpc("admin_update_waytone_staff_profile", {
+      p_company_id: payload.companyId,
+      p_user_id: payload.userId,
+      p_actor_id: caller.id,
+      p_status: statusStr,
+    });
 
-    await adminClient
-      .from("company_memberships")
-      .update({ status: statusStr })
-      .eq("company_id", payload.companyId)
-      .eq("user_id", payload.userId);
+    if (toggleErr) {
+      return jsonResponse({ error: toggleErr.message }, 400);
+    }
 
-    await adminClient
-      .from("user_profiles")
-      .update({ account_status: statusStr })
-      .eq("id", payload.userId);
-
-    await adminClient.from("crm_audit_logs").insert({
-      company_id: payload.companyId,
-      action: payload.isActive ? "staff_activated" : "staff_deactivated",
-      actor_id: caller.id,
-      metadata: { target_user_id: payload.userId },
+    await adminClient.auth.admin.updateUserById(payload.userId, {
+      ban_duration: payload.isActive ? "none" : "876000h",
     });
 
     return jsonResponse({ status: statusStr });
   }
 
+  if (payload.action === "set_password" && payload.userId && payload.password) {
+    if (payload.password.length < 8) {
+      return jsonResponse({ error: "New password must be at least 8 characters long." }, 400);
+    }
+
+    const { error: pwErr } = await adminClient.auth.admin.updateUserById(payload.userId, {
+      password: payload.password,
+    });
+    if (pwErr) {
+      return jsonResponse({ error: pwErr.message }, 400);
+    }
+
+    await Promise.all([
+      adminClient.from("crm_audit_logs").insert({
+        company_id: payload.companyId,
+        action: "staff_password_updated_by_ceo",
+        actor_id: caller.id,
+        metadata: { target_user_id: payload.userId },
+      }),
+      adminClient.from("audit_logs").insert({
+        company_id: payload.companyId,
+        user_id: caller.id,
+        action: "staff_password_updated_by_ceo",
+        module: "auth_users",
+        record_type: "staff_account",
+        record_id: payload.userId,
+        new_values: { reset_method: "ceo_admin_override" },
+      }),
+    ]);
+
+    return jsonResponse({ passwordUpdated: true });
+  }
+
   if (payload.action === "reset_password" && payload.email) {
+    const cleanEmail = payload.email.trim().toLowerCase();
     const { error: resetErr } = await adminClient.auth.resetPasswordForEmail(
-      payload.email.trim().toLowerCase(),
+      cleanEmail,
+      payload.redirectTo ? { redirectTo: payload.redirectTo } : undefined,
     );
     if (resetErr) {
       return jsonResponse({ error: resetErr.message }, 400);
     }
+
+    await adminClient.from("audit_logs").insert({
+      company_id: payload.companyId,
+      user_id: caller.id,
+      action: "staff_password_reset_email_sent",
+      module: "auth_users",
+      record_type: "staff_account",
+      record_id: payload.userId ?? null,
+      new_values: { email: cleanEmail },
+    });
+
     return jsonResponse({ sent: true });
   }
 

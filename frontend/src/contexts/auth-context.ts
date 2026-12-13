@@ -7,7 +7,11 @@ export interface AuthContextValue {
   isConfigured: boolean;
   configMessage: string;
   authError: string | null;
-  signIn: (email: string, password: string) => Promise<AuthenticatedStaffSession>;
+  signIn: (
+    email: string,
+    password: string,
+    rememberMe?: boolean,
+  ) => Promise<AuthenticatedStaffSession>;
   signOut: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }

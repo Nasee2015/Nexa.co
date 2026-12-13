@@ -729,10 +729,31 @@ try {
             false,
             `Legacy popup message found in ${full}`,
           )
+          if (full.includes(`${path.sep}services${path.sep}`)) {
+            assert.equal(
+              /\.from\(\s*["'](companies|platform_admins)["']\s*\)/.test(content),
+              false,
+              `Obsolete multi-company table query found in ${full}`,
+            )
+          }
         }
       }
     }
     scanDir(path.resolve("frontend/src"))
+
+    const servicesMod = await vite.ssrLoadModule("/frontend/src/services/index.ts")
+    assert.equal(typeof servicesMod.getAuthRememberMePreference, "function")
+    assert.equal(typeof servicesMod.setAuthRememberMePreference, "function")
+    assert.equal(servicesMod.getAuthRememberMePreference(), true)
+    assert.equal(typeof servicesMod.fetchStaffAccountAuditLogs, "function")
+    assert.equal(typeof servicesMod.invokeAdminStaffManagement, "function")
+
+    const pagesMod = await vite.ssrLoadModule("/frontend/src/pages/index.ts")
+    assert.equal(typeof pagesMod.LoginPage, "function")
+    assert.equal(typeof pagesMod.ForgotPasswordPage, "function")
+    assert.equal(typeof pagesMod.ResetPasswordPage, "function")
+    assert.equal(typeof pagesMod.UnauthorizedPage, "function")
+    assert.equal(typeof pagesMod.UserManagementPage, "function")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

@@ -25,8 +25,22 @@ export interface StaffAccountRecord {
   readonly phone: string;
   readonly role: WaytoneAuthRole;
   readonly roleName: string;
+  readonly teamName: string;
+  readonly reportingManagerId: string | null;
+  readonly reportingManagerName: string;
   readonly accountStatus: "active" | "inactive" | "suspended";
   readonly lastLoginAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface StaffAccountAuditRecord {
+  readonly id: string;
+  readonly action: string;
+  readonly actorId: string | null;
+  readonly actorName: string;
+  readonly targetUserId: string | null;
+  readonly targetUserName: string;
+  readonly details: Record<string, unknown>;
   readonly createdAt: string;
 }
 

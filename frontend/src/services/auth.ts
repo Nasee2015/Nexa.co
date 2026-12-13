@@ -1,7 +1,24 @@
 import type { User } from "@supabase/supabase-js";
 import type { AuthenticatedStaffSession } from "@/types";
 import { resolveWaytoneRoleFromDbName, WAYTONE_ROLE_LABELS } from "@/utils";
-import { getSupabaseConfigurationSummary, supabase } from "./supabase";
+import {
+  getSupabaseConfigurationSummary,
+  setAuthRememberMePreference,
+  supabase,
+} from "./supabase";
+
+function isMissingTableError(
+  error: { code?: string; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  const msg = (error.message ?? "").toLowerCase();
+  return (
+    error.code === "PGRST205" ||
+    error.code === "42P01" ||
+    msg.includes("could not find the table") ||
+    msg.includes("does not exist")
+  );
+}
 
 export async function resolveStaffSessionFromSupabaseUser(
   user: User,
@@ -18,67 +35,54 @@ export async function resolveStaffSessionFromSupabaseUser(
     // Non-blocking until migration is applied.
   }
 
-  const [{ data: adminRow, error: adminErr }, { data: companyRow, error: companyErr }] =
+  const [{ data: membershipRow, error: membershipErr }, { data: profileRow, error: profileErr }] =
     await Promise.all([
       supabase
-        .from("platform_admins")
-        .select("id, status")
+        .from("company_memberships")
+        .select("id, company_id, status, roles(name)")
         .eq("user_id", user.id)
-        .eq("status", "active")
+        .order("status", { ascending: true })
+        .order("created_at", { ascending: true })
+        .limit(1)
         .maybeSingle(),
-      supabase.from("companies").select("id").eq("slug", "waytone").maybeSingle(),
+      supabase
+        .from("user_profiles")
+        .select("full_name, phone, alternate_phone, account_status")
+        .eq("id", user.id)
+        .maybeSingle(),
     ]);
 
-  if (companyErr) {
+  if (isMissingTableError(membershipErr) || isMissingTableError(profileErr)) {
     throw new Error(
-      `Database authorization check failed (${companyErr.message}). Ensure Supabase CRM migrations are executed.`,
+      "Waytone CRM staff profile and role tables (company_memberships, user_profiles, roles) are not deployed on Supabase yet. Run the Waytone CRM database migrations in Supabase SQL Editor.",
     );
   }
-  if (adminErr) {
-    throw new Error(adminErr.message);
+
+  if (membershipErr) {
+    throw new Error(`Database authorization check failed (${membershipErr.message}).`);
   }
 
-  const companyId = companyRow?.id;
-  if (!companyId) {
-    throw new Error("Waytone company record is missing in the database.");
+  if (profileErr) {
+    throw new Error(`Staff profile check failed (${profileErr.message}).`);
   }
 
-  const [{ data: membershipRow }, { data: profileRow }] = await Promise.all([
-    supabase
-      .from("company_memberships")
-      .select("id, status, roles(name)")
-      .eq("company_id", companyId)
-      .eq("user_id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("user_profiles")
-      .select("full_name, phone, alternate_phone, account_status")
-      .eq("id", user.id)
-      .maybeSingle(),
-  ]);
-
-  const isPlatformAdmin = Boolean(adminRow?.id);
-
-  if (!isPlatformAdmin && (!membershipRow || membershipRow.status !== "active")) {
+  if (!membershipRow || membershipRow.status !== "active") {
     await supabase.auth.signOut();
     throw new Error(
-      "Your Waytone staff membership is inactive or unassigned. Contact an administrator.",
+      "Your Waytone staff membership is inactive or unassigned. Contact the Waytone CEO.",
     );
   }
 
   const accountStatus =
     (profileRow?.account_status as AuthenticatedStaffSession["accountStatus"] | undefined) ??
     "active";
-  if (!isPlatformAdmin && accountStatus !== "active") {
+  if (accountStatus !== "active") {
     await supabase.auth.signOut();
     throw new Error("Your account is deactivated. Contact your Waytone CEO.");
   }
 
-  const roleRelation = membershipRow?.roles as { name?: string } | null | undefined;
-  const verifiedRole = resolveWaytoneRoleFromDbName(
-    roleRelation?.name,
-    isPlatformAdmin,
-  );
+  const roleRelation = membershipRow.roles as { name?: string } | null | undefined;
+  const verifiedRole = resolveWaytoneRoleFromDbName(roleRelation?.name, false);
 
   const metaName =
     typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
@@ -91,11 +95,11 @@ export async function resolveStaffSessionFromSupabaseUser(
       metaName ||
       (user.email ? user.email.split("@")[0] : "Waytone Staff"),
     phone: profileRow?.phone || profileRow?.alternate_phone || "",
-    companyId,
-    membershipId: membershipRow?.id ?? null,
+    companyId: membershipRow.company_id,
+    membershipId: membershipRow.id,
     role: verifiedRole,
     roleLabel: WAYTONE_ROLE_LABELS[verifiedRole],
-    isPlatformAdmin,
+    isPlatformAdmin: false,
     accountStatus,
   };
 }
@@ -103,6 +107,7 @@ export async function resolveStaffSessionFromSupabaseUser(
 export async function signInWithEmailPassword(
   email: string,
   password: string,
+  rememberMe = true,
 ): Promise<AuthenticatedStaffSession> {
   const config = getSupabaseConfigurationSummary();
   if (!config.isConfigured || !supabase) {
@@ -110,6 +115,8 @@ export async function signInWithEmailPassword(
       "Authentication service is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
     );
   }
+
+  setAuthRememberMePreference(rememberMe);
 
   const { data, error } = await supabase.auth.signInWithPassword({
     email: email.trim().toLowerCase(),

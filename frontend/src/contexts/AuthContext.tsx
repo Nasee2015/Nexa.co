@@ -95,9 +95,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [config.isConfigured, hydrateCurrentSession]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, rememberMe = true) => {
     setAuthError(null);
-    const verified = await signInWithEmailPassword(email, password);
+    const verified = await signInWithEmailPassword(email, password, rememberMe);
     setSession(verified);
     return verified;
   }, []);

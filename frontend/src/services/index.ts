@@ -55,6 +55,7 @@ export {
   fetchMarketingTeamMembers,
   fetchRoleScopedDemos,
   fetchSourcePerformanceMetrics,
+  fetchStaffAccountAuditLogs,
   grabNextUnassignedLeads,
   invokeAdminStaffManagement,
   saveCrmFaq,
@@ -77,7 +78,9 @@ export {
 } from "./dashboard";
 export { WAYTONE_ORGANIZATION } from "./organization";
 export {
+  getAuthRememberMePreference,
   getSupabaseClient,
   getSupabaseConfigurationSummary,
+  setAuthRememberMePreference,
   supabase,
 } from "./supabase";

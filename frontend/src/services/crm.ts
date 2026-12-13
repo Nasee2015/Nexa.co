@@ -241,52 +241,36 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     );
   }
 
-  // Determine Waytone company context cleanly without failing loudly if schema isn't migrated yet
-  const { data: companyRow, error: companyErr } = await supabase
-    .from("companies")
-    .select("id")
-    .eq("slug", "waytone")
+  // Resolve active Waytone staff membership context cleanly without leftover multi-company queries
+  const membershipRes = await supabase
+    .from("company_memberships")
+    .select("id, company_id, roles(name)")
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .order("created_at", { ascending: true })
+    .limit(1)
     .maybeSingle();
 
-  if (companyErr) {
-    if (isMissingSchemaError(companyErr)) {
+  if (membershipRes.error) {
+    if (isMissingSchemaError(membershipRes.error)) {
       return createEmptyCrmWorkspaceSnapshot(
         "Database CRM migrations have not been executed yet; displaying zero-value empty states.",
         { schemaReady: false, isAuthenticated: true },
       );
     }
-    throw new Error(companyErr.message);
+    throw new Error(membershipRes.error.message);
   }
 
-  const companyId = companyRow?.id ?? null;
+  const companyId = membershipRes.data?.company_id ?? null;
   if (!companyId) {
     return createEmptyCrmWorkspaceSnapshot(
-      "Waytone company record was not found in the database.",
+      "Active Waytone staff membership was not found for this account.",
       { schemaReady: false, isAuthenticated: true },
     );
   }
 
-  const [adminRes, membershipRes] = await Promise.all([
-    supabase
-      .from("platform_admins")
-      .select("id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .maybeSingle(),
-    supabase
-      .from("company_memberships")
-      .select("id, roles(name)")
-      .eq("company_id", companyId)
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .maybeSingle(),
-  ]);
-
   const roleRelation = membershipRes.data?.roles as { name?: string } | null | undefined;
-  const roleKey = mapDatabaseRoleNameToCrmRole(
-    roleRelation?.name,
-    Boolean(adminRes.data?.id),
-  );
+  const roleKey = mapDatabaseRoleNameToCrmRole(roleRelation?.name, false);
 
   const [
     stagesRes,

@@ -26,6 +26,7 @@ import type {
   CrmWorkAssignmentRecord,
   DemoLeaderboardPeriod,
   DemoSessionStatus,
+  StaffAccountAuditRecord,
   StaffAccountRecord,
   WaytoneAuthRole,
 } from "@/types";
@@ -506,12 +507,20 @@ export async function fetchCrmStaffDirectory(
   const { data, error } = await supabase
     .from("company_memberships")
     .select(
-      "id, user_id, designation, status, created_at, roles(name), user_profiles(full_name, email, phone, alternate_phone, account_status, last_login_at)",
+      "id, user_id, designation, team_name, reporting_manager_id, status, created_at, roles(name), user_profiles(full_name, email, phone, alternate_phone, account_status, last_login_at)",
     )
     .eq("company_id", companyId)
     .order("created_at", { ascending: false });
 
   if (error || !data) return [];
+
+  const nameByUserId = new Map<string, string>();
+  for (const row of data) {
+    const profile = row.user_profiles as { full_name?: string; email?: string } | null;
+    if (profile?.full_name || profile?.email) {
+      nameByUserId.set(row.user_id, profile.full_name || profile.email || "Staff Member");
+    }
+  }
 
   return data.map((row) => {
     const profile = row.user_profiles as {
@@ -525,6 +534,7 @@ export async function fetchCrmStaffDirectory(
     const roleRel = row.roles as { name?: string } | null;
     const roleName = roleRel?.name ?? row.designation ?? "Academic Counsellor";
     const resolvedRole = resolveWaytoneRoleFromDbName(roleName, false);
+    const managerId = (row.reporting_manager_id as string | null | undefined) ?? null;
 
     return {
       userId: row.user_id,
@@ -534,6 +544,9 @@ export async function fetchCrmStaffDirectory(
       phone: profile?.phone || profile?.alternate_phone || "",
       role: resolvedRole,
       roleName: WAYTONE_ROLE_LABELS[resolvedRole],
+      teamName: (row.team_name as string | null | undefined) ?? "",
+      reportingManagerId: managerId,
+      reportingManagerName: managerId ? nameByUserId.get(managerId) ?? "Manager" : "—",
       accountStatus:
         row.status === "active" && (profile?.account_status ?? "active") === "active"
           ? "active"
@@ -545,7 +558,7 @@ export async function fetchCrmStaffDirectory(
 }
 
 export async function invokeAdminStaffManagement(payload: {
-  action: "create_staff" | "update_staff" | "toggle_status" | "reset_password";
+  action: "create_staff" | "update_staff" | "toggle_status" | "reset_password" | "set_password";
   companyId: string;
   userId?: string;
   email?: string;
@@ -553,7 +566,11 @@ export async function invokeAdminStaffManagement(payload: {
   fullName?: string;
   phone?: string;
   role?: WaytoneAuthRole;
+  teamName?: string;
+  reportingManagerId?: string | null;
+  accountStatus?: "active" | "inactive";
   isActive?: boolean;
+  redirectTo?: string;
 }): Promise<void> {
   if (!supabase) throw new Error("Supabase is not configured.");
 
@@ -571,6 +588,33 @@ export async function invokeAdminStaffManagement(payload: {
   if (respError) {
     throw new Error(respError);
   }
+}
+
+export async function fetchStaffAccountAuditLogs(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] = [],
+): Promise<StaffAccountAuditRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_staff_account_audit_logs", {
+    p_company_id: companyId,
+  });
+
+  if (error || !Array.isArray(data)) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((row) => ({
+    id: String(row.id),
+    action: String(row.action ?? ""),
+    actorId: row.actor_id ? String(row.actor_id) : null,
+    actorName: String(row.actor_name ?? "Administrator"),
+    targetUserId: row.target_user_id ? String(row.target_user_id) : null,
+    targetUserName: row.target_user_id
+      ? nameMap.get(String(row.target_user_id)) ?? String(row.details?.full_name ?? "Staff Member")
+      : "—",
+    details: (row.details as Record<string, unknown>) ?? {},
+    createdAt: String(row.created_at ?? ""),
+  }));
 }
 
 export async function fetchMarketingTeamMembers(

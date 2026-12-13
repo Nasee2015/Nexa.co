@@ -9,6 +9,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   ConfirmationAlert,
   ErrorMessage,
   Input,
@@ -23,6 +24,7 @@ export const LoginPage: React.FC = () => {
 
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [rememberMe, setRememberMe] = React.useState(true);
   const [showPassword, setShowPassword] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -43,7 +45,7 @@ export const LoginPage: React.FC = () => {
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
-      const verifiedSession = await signIn(email, password);
+      const verifiedSession = await signIn(email, password, rememberMe);
       toast.success(`Signed in as ${verifiedSession.roleLabel}`);
       navigate(WAYTONE_ROLE_HOME_PATH[verifiedSession.role], { replace: true });
     } catch (err) {
@@ -153,6 +155,18 @@ export const LoginPage: React.FC = () => {
                     )}
                   </button>
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-0.5">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none">
+                  <Checkbox
+                    id="login-remember-me"
+                    checked={rememberMe}
+                    onCheckedChange={(checked) => setRememberMe(checked === true)}
+                    disabled={isSubmitting}
+                  />
+                  <span>Remember me on this device</span>
+                </label>
               </div>
 
               <Button type="submit" className="w-full" disabled={isSubmitting || !isConfigured}>
