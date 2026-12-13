@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   Bell,
   ChevronDown,
+  LogOut,
   Menu,
   Moon,
   Palette,
@@ -28,18 +29,18 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { Breadcrumb } from "@/components/common/Breadcrumb";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SearchInput } from "@/components/common/SearchInput";
-import { useApp, useTheme } from "@/hooks";
+import { toast, useApp, useAuth, useTheme } from "@/hooks";
 import { WAYTONE_ORGANIZATION } from "@/services";
-import { cn } from "@/utils";
+import { cn, WAYTONE_ROLE_HOME_PATH } from "@/utils";
 import {
   DESIGN_SYSTEM_NAV_META,
+  filterNavigationForRole,
   resolveRouteMeta,
-  WAYTONE_CRM_SUBMENUS,
-  WAYTONE_NAV_ITEMS,
 } from "@/routes/navigation";
 
 export const MainLayout: React.FC = () => {
   const { isSidebarCollapsed, toggleSidebarCollapsed } = useApp();
+  const { session, signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -52,6 +53,11 @@ export const MainLayout: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null);
 
+  const visibleNavItems = React.useMemo(
+    () => filterNavigationForRole(session?.role),
+    [session?.role],
+  );
+
   const routeMeta = React.useMemo(
     () => resolveRouteMeta(location.pathname),
     [location.pathname],
@@ -59,8 +65,13 @@ export const MainLayout: React.FC = () => {
 
   const searchableRoutes = React.useMemo(() => {
     const trimmed = globalQuery.trim().toLowerCase();
-    const baseWithoutCrmParent = WAYTONE_NAV_ITEMS.filter((i) => i.key !== "crm");
-    const pool = [...baseWithoutCrmParent, ...WAYTONE_CRM_SUBMENUS, DESIGN_SYSTEM_NAV_META];
+    const flattened = visibleNavItems.flatMap((item) =>
+      item.children ? item.children : [item],
+    );
+    const pool =
+      session?.role === "ceo"
+        ? [...flattened, DESIGN_SYSTEM_NAV_META]
+        : flattened;
     if (!trimmed) {
       return pool.slice(0, 7);
     }
@@ -69,7 +80,7 @@ export const MainLayout: React.FC = () => {
         item.label.toLowerCase().includes(trimmed) ||
         item.description.toLowerCase().includes(trimmed),
     );
-  }, [globalQuery]);
+  }, [globalQuery, session?.role, visibleNavItems]);
 
   React.useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -155,7 +166,7 @@ export const MainLayout: React.FC = () => {
             aria-label="Primary Module Navigation"
             className="flex-1 space-y-1 overflow-y-auto px-3 py-3"
           >
-            {WAYTONE_NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               if (item.children && item.children.length > 0) {
                 const isGroupActive = location.pathname.startsWith(item.path);
@@ -251,27 +262,29 @@ export const MainLayout: React.FC = () => {
             })}
           </nav>
 
-          {/* UI Design System Shortcut + User Profile Footer */}
+          {/* UI Design System (CEO Only) + User Profile Footer */}
           <div className="shrink-0 space-y-2 border-t border-border p-3">
-            <NavLink
-              to={DESIGN_SYSTEM_NAV_META.path}
-              onClick={() => setIsMobileOpen(false)}
-              title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isActive
-                    ? "border-primary/40 bg-secondary font-semibold text-primary"
-                    : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
-                  isSidebarCollapsed && "lg:justify-center lg:px-2",
-                )
-              }
-            >
-              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!isSidebarCollapsed ? (
-                <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
-              ) : null}
-            </NavLink>
+            {session?.role === "ceo" ? (
+              <NavLink
+                to={DESIGN_SYSTEM_NAV_META.path}
+                onClick={() => setIsMobileOpen(false)}
+                title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isActive
+                      ? "border-primary/40 bg-secondary font-semibold text-primary"
+                      : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    isSidebarCollapsed && "lg:justify-center lg:px-2",
+                  )
+                }
+              >
+                <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!isSidebarCollapsed ? (
+                  <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
+                ) : null}
+              </NavLink>
+            ) : null}
 
             <div
               className={cn(
@@ -280,15 +293,22 @@ export const MainLayout: React.FC = () => {
               )}
             >
               <Avatar size="sm">
-                <AvatarFallback>WT</AvatarFallback>
+                <AvatarFallback>
+                  {(session?.fullName ?? "WT")
+                    .split(" ")
+                    .map((p) => p[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </AvatarFallback>
               </Avatar>
               {!isSidebarCollapsed ? (
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-semibold text-foreground">
-                    Waytone Workspace
+                    {session?.fullName ?? "Waytone Staff"}
                   </div>
-                  <div className="truncate text-[11px] text-muted-foreground">
-                    UI Foundation Ready
+                  <div className="truncate text-[11px] text-primary font-medium">
+                    {session?.roleLabel ?? "Authenticated"}
                   </div>
                 </div>
               ) : null}
@@ -453,22 +473,35 @@ export const MainLayout: React.FC = () => {
                         <User className="h-3.5 w-3.5" aria-hidden="true" />
                       </AvatarFallback>
                     </Avatar>
-                    <span className="hidden text-xs font-medium sm:inline">Workspace</span>
+                    <span className="hidden text-xs font-medium sm:inline">
+                      {session?.fullName ?? "Staff"}
+                    </span>
                     <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuContent align="end" className="w-60">
                   <DropdownMenuLabel>
-                    <div className="font-semibold text-foreground">Waytone ERP</div>
+                    <div className="font-semibold text-foreground">
+                      {session?.fullName ?? "Waytone Staff"}
+                    </div>
                     <div className="text-[11px] font-normal text-muted-foreground">
-                      Authentication pending future step
+                      {session?.roleLabel ?? "Staff"} · {session?.email ?? ""}
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => navigate(DESIGN_SYSTEM_NAV_META.path)}>
-                    <Palette className="h-4 w-4" aria-hidden="true" />
-                    <span>UI Design System</span>
-                  </DropdownMenuItem>
+                  {session ? (
+                    <DropdownMenuItem
+                      onSelect={() => navigate(WAYTONE_ROLE_HOME_PATH[session.role])}
+                    >
+                      <span>My Role Dashboard</span>
+                    </DropdownMenuItem>
+                  ) : null}
+                  {session?.role === "ceo" ? (
+                    <DropdownMenuItem onSelect={() => navigate(DESIGN_SYSTEM_NAV_META.path)}>
+                      <Palette className="h-4 w-4" aria-hidden="true" />
+                      <span>UI Design System</span>
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem onSelect={toggleTheme}>
                     {theme === "light" ? (
                       <Moon className="h-4 w-4" aria-hidden="true" />
@@ -478,8 +511,17 @@ export const MainLayout: React.FC = () => {
                     <span>{theme === "light" ? "Enable Dark Theme" : "Enable Light Theme"}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => navigate("/settings")}>
-                    <span>Settings Placeholder</span>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      void signOut().then(() => {
+                        toast.info("Signed out cleanly");
+                        navigate("/login", { replace: true });
+                      });
+                    }}
+                    className="text-destructive focus:text-destructive"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <span>Sign Out</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

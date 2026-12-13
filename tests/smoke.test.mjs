@@ -108,10 +108,11 @@ try {
     assert.equal("anonKey" in summary, false)
   })
 
-  test("Step 15.2 navigation configures all 17 Waytone ERP routes and route metadata", () => {
+  test("Navigation configures all 18 Waytone ERP routes, 10 CRM submenus, and route metadata", () => {
     const expectedLabels = [
       "Dashboard",
       "CRM",
+      "User Management",
       "Students",
       "Parents",
       "Courses",
@@ -133,9 +134,11 @@ try {
       expectedLabels
     )
     assert.equal(DESIGN_SYSTEM_NAV_META.path, "/design-system")
-    assert.equal(WAYTONE_CRM_SUBMENUS.length, 9)
+    assert.equal(WAYTONE_CRM_SUBMENUS.length, 10)
     assert.equal(resolveRouteMeta("/crm").title, "CRM Dashboard")
     assert.equal(resolveRouteMeta("/crm/leads").title, "All Leads")
+    assert.equal(resolveRouteMeta("/crm/faqs").title, "FAQ Management")
+    assert.equal(resolveRouteMeta("/admin/users").title, "User Management")
     assert.equal(resolveRouteMeta("/crm/import").title, "Import Leads")
     assert.equal(resolveRouteMeta("/").title, "Dashboard")
     assert.equal(resolveRouteMeta("/fees").title, "Fee Management")
@@ -396,7 +399,76 @@ try {
     assert.equal(metrics.conversionRate, 50)
   })
 
-  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.6 SMOKE TESTS PASSED.`)
+  await test("Role-Based Login & Auth System enforces 4 Waytone CRM roles, routes, and permissions", async () => {
+    const utilsMod = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
+    const navMod = await vite.ssrLoadModule("/frontend/src/routes/navigation.ts")
+    const componentsMod = await vite.ssrLoadModule("/frontend/src/components/index.ts")
+
+    assert.equal(typeof utilsMod.hasAuthRolePermission, "function")
+    assert.equal(typeof utilsMod.resolveWaytoneRoleFromDbName, "function")
+    assert.equal(typeof navMod.filterNavigationForRole, "function")
+    assert.ok(componentsMod.ProtectedRoute)
+    assert.ok(componentsMod.PublicRoute)
+    assert.ok(componentsMod.RoleDashboardRedirect)
+
+    assert.deepEqual(utilsMod.WAYTONE_ROLE_HOME_PATH, {
+      ceo: "/dashboard/ceo",
+      marketing_manager: "/dashboard/marketing",
+      academic_counsellor: "/dashboard/counsellor",
+      demo_mentor: "/dashboard/mentor",
+    })
+    assert.equal(utilsMod.WAYTONE_ROLE_LABELS.ceo, "CEO")
+    assert.equal(utilsMod.WAYTONE_ROLE_LABELS.marketing_manager, "Marketing Manager")
+    assert.equal(utilsMod.WAYTONE_ROLE_LABELS.academic_counsellor, "Academic Counsellor")
+    assert.equal(utilsMod.WAYTONE_ROLE_LABELS.demo_mentor, "Demo Mentor")
+
+    // CEO boundaries
+    assert.equal(utilsMod.hasAuthRolePermission("ceo", "view_ceo_dashboard"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("ceo", "manage_users"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("ceo", "view_ceo_reports"), true)
+
+    // Marketing Manager boundaries
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "view_marketing_dashboard"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "manage_faqs"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "view_all_leads"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "manage_users"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("marketing_manager", "view_ceo_reports"), false)
+
+    // Academic Counsellor boundaries
+    assert.equal(utilsMod.hasAuthRolePermission("academic_counsellor", "view_counsellor_dashboard"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("academic_counsellor", "view_assigned_leads"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("academic_counsellor", "view_all_leads"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("academic_counsellor", "manage_faqs"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("academic_counsellor", "manage_users"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("academic_counsellor", "view_ceo_reports"), false)
+
+    // Demo Mentor boundaries (cannot see unmasked all-leads directory, FAQs admin, or CEO reports)
+    assert.equal(utilsMod.hasAuthRolePermission("demo_mentor", "view_mentor_dashboard"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("demo_mentor", "submit_demo_report"), true)
+    assert.equal(utilsMod.hasAuthRolePermission("demo_mentor", "view_all_leads"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("demo_mentor", "view_assigned_leads"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("demo_mentor", "manage_faqs"), false)
+    assert.equal(utilsMod.hasAuthRolePermission("demo_mentor", "manage_users"), false)
+
+    // Navigation role filtering
+    const ceoNavLabels = navMod.filterNavigationForRole("ceo").map((i) => i.label)
+    const mgrNavLabels = navMod.filterNavigationForRole("marketing_manager").map((i) => i.label)
+    const counsellorNavLabels = navMod.filterNavigationForRole("academic_counsellor").map((i) => i.label)
+    const mentorNavLabels = navMod.filterNavigationForRole("demo_mentor").map((i) => i.label)
+
+    assert.ok(ceoNavLabels.includes("User Management"))
+    assert.equal(mgrNavLabels.includes("User Management"), false)
+    assert.equal(counsellorNavLabels.includes("User Management"), false)
+    assert.deepEqual(mentorNavLabels, ["Dashboard", "CRM"])
+
+    const mentorCrmChildren = navMod
+      .filterNavigationForRole("demo_mentor")
+      .find((i) => i.key === "crm")
+      ?.children?.map((c) => c.label)
+    assert.deepEqual(mentorCrmChildren, ["FAQ Management"])
+  })
+
+  console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
 } finally {
   await vite.close()
 }

@@ -1,5 +1,6 @@
 export { CrmHeaderBar, type CrmHeaderActionsProps } from "./CrmHeaderBar";
 export { CrmReportsSection, type CrmReportsSectionProps } from "./CrmReportsSection";
+export { DemoReportModal, type DemoReportModalProps } from "./DemoReportModal";
 export {
   CompleteFollowupModal,
   ScheduleFollowupModal,
@@ -12,3 +13,4 @@ export {
 } from "./LeadBulkImportWizard";
 export { LeadFormModal, type LeadFormModalProps } from "./LeadFormModal";
 export { LeadKanbanBoard, type LeadKanbanBoardProps } from "./LeadKanbanBoard";
+export { LeaderboardCard, type LeaderboardCardProps } from "./LeaderboardCard";

@@ -1,3 +1,12 @@
+export {
+  hasAuthRolePermission,
+  mapAuthRoleToCrmRoleKey,
+  resolveWaytoneRoleFromDbName,
+  WAYTONE_ROLE_DB_NAMES,
+  WAYTONE_ROLE_HOME_PATH,
+  WAYTONE_ROLE_LABELS,
+  type WaytoneModulePermission,
+} from "./auth-roles";
 export { cn } from "./cn";
 export {
   autoSuggestColumnMapping,

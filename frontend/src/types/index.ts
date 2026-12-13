@@ -1,4 +1,14 @@
 export type {
+  AuthenticatedStaffSession,
+  CrmDemoBookingRecord,
+  CrmDemoReportInput,
+  CrmFaqRecord,
+  CrmLeaderboardEntry,
+  CrmPointTransactionRecord,
+  StaffAccountRecord,
+  WaytoneAuthRole,
+} from "./auth";
+export type {
   OrganizationIdentity,
   PlannedModuleKey,
   PlannedModuleMetadata,

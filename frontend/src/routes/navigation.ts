@@ -12,11 +12,13 @@ import {
   CreditCard,
   FileUp,
   GraduationCap,
+  HelpCircle,
   Layers,
   LayoutDashboard,
   ListFilter,
   Palette,
   Settings,
+  ShieldCheck,
   Sliders,
   UserCheck,
   UserCircle2,
@@ -27,6 +29,8 @@ import {
   XCircle,
 } from "lucide-react";
 import type { BreadcrumbItem } from "@/components/common/Breadcrumb";
+import type { WaytoneAuthRole } from "@/types";
+import { WAYTONE_ROLE_HOME_PATH } from "@/utils";
 
 export interface NavSubItemConfig {
   key: string;
@@ -34,6 +38,7 @@ export interface NavSubItemConfig {
   path: string;
   icon: LucideIcon;
   description: string;
+  allowedRoles?: WaytoneAuthRole[];
 }
 
 export interface NavItemConfig {
@@ -42,6 +47,7 @@ export interface NavItemConfig {
   path: string;
   icon: LucideIcon;
   description: string;
+  allowedRoles?: WaytoneAuthRole[];
   children?: NavSubItemConfig[];
 }
 
@@ -52,6 +58,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm",
     icon: LayoutDashboard,
     description: "Real-time enquiries, conversion rate, pipeline overview, and CRM metrics.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
   {
     key: "crm-all-leads",
@@ -59,6 +66,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/leads",
     icon: ListFilter,
     description: "Complete enquiry directory and drag-and-drop Kanban pipeline.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
   {
     key: "crm-my-leads",
@@ -66,6 +74,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/my-leads",
     icon: UserCircle2,
     description: "Leads assigned directly to the signed-in employee.",
+    allowedRoles: ["ceo", "marketing_manager", "academic_counsellor"],
   },
   {
     key: "crm-followups",
@@ -73,6 +82,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/follow-ups",
     icon: Clock,
     description: "Today's, upcoming, overdue, and completed lead follow-up calls.",
+    allowedRoles: ["ceo", "marketing_manager", "academic_counsellor"],
   },
   {
     key: "crm-demo-bookings",
@@ -80,6 +90,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/demo-bookings",
     icon: CalendarCheck,
     description: "Scheduled and completed demo class bookings.",
+    allowedRoles: ["ceo", "marketing_manager", "academic_counsellor"],
   },
   {
     key: "crm-converted-leads",
@@ -87,6 +98,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/converted-leads",
     icon: CheckCircle2,
     description: "Enquiries transactionally converted into Waytone admissions.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
   {
     key: "crm-lost-leads",
@@ -94,6 +106,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/lost-leads",
     icon: XCircle,
     description: "Closed enquiries marked as Lost with loss reason analysis.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
   {
     key: "crm-import-leads",
@@ -101,6 +114,15 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/import",
     icon: FileUp,
     description: "Bulk upload CSV and Excel (.xlsx) enquiries with duplicate detection.",
+    allowedRoles: ["ceo", "marketing_manager"],
+  },
+  {
+    key: "crm-faqs",
+    label: "FAQ Management",
+    path: "/crm/faqs",
+    icon: HelpCircle,
+    description: "Course, fee, schedule, and admission FAQs.",
+    allowedRoles: ["ceo", "marketing_manager", "academic_counsellor", "demo_mentor"],
   },
   {
     key: "crm-settings",
@@ -108,6 +130,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     path: "/crm/settings",
     icon: Sliders,
     description: "Configurable lead sources, pipeline stages, and CRM permissions.",
+    allowedRoles: ["ceo"],
   },
 ];
 
@@ -117,7 +140,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     label: "Dashboard",
     path: "/",
     icon: LayoutDashboard,
-    description: "Waytone ERP workspace overview and executive indicators.",
+    description: "Role-specific Waytone CRM executive and operational dashboard.",
   },
   {
     key: "crm",
@@ -128,11 +151,20 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     children: WAYTONE_CRM_SUBMENUS,
   },
   {
+    key: "user-management",
+    label: "User Management",
+    path: "/admin/users",
+    icon: ShieldCheck,
+    description: "Create Waytone staff accounts, assign CRM roles, and manage access.",
+    allowedRoles: ["ceo"],
+  },
+  {
     key: "students",
     label: "Students",
     path: "/students",
     icon: GraduationCap,
     description: "Navigation placeholder for future student profiles and enrollments.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "parents",
@@ -140,6 +172,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/parents",
     icon: UsersRound,
     description: "Navigation placeholder for future parent and guardian records.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "courses",
@@ -147,6 +180,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/courses",
     icon: BookOpen,
     description: "Navigation placeholder for future curriculum and course catalogs.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "batches",
@@ -154,6 +188,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/batches",
     icon: Layers,
     description: "Navigation placeholder for future cohort and batch management.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "classes",
@@ -161,6 +196,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/classes",
     icon: CalendarClock,
     description: "Navigation placeholder for future class schedules and sessions.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "mentors",
@@ -168,6 +204,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/mentors",
     icon: UserCheck,
     description: "Navigation placeholder for future mentor assignments and availability.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "employees",
@@ -175,6 +212,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/employees",
     icon: Users,
     description: "Navigation placeholder for future staff directory and roles.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "hr-attendance",
@@ -182,6 +220,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/hr-attendance",
     icon: Clock,
     description: "Navigation placeholder for future attendance and leave workflows.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "tasks",
@@ -189,6 +228,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/tasks",
     icon: CheckSquare,
     description: "Navigation placeholder for future task assignments and tracking.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "performance",
@@ -196,6 +236,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/performance",
     icon: Award,
     description: "Navigation placeholder for future performance reviews and metrics.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "finance",
@@ -203,6 +244,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/finance",
     icon: Wallet,
     description: "Navigation placeholder for future income, expenses, and accounting.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "fees",
@@ -210,6 +252,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/fees",
     icon: CreditCard,
     description: "Navigation placeholder for future fee plans, billing, and receipts.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "reports",
@@ -217,6 +260,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/reports",
     icon: BarChart3,
     description: "Navigation placeholder for future academic and financial reports.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "notifications",
@@ -224,6 +268,7 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/notifications",
     icon: Bell,
     description: "Navigation placeholder for future system alerts and reminders.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "settings",
@@ -231,8 +276,40 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     path: "/settings",
     icon: Settings,
     description: "Navigation placeholder for future workspace and appearance preferences.",
+    allowedRoles: ["ceo"],
   },
 ];
+
+export function filterNavigationForRole(
+  role: WaytoneAuthRole | undefined,
+): NavItemConfig[] {
+  if (!role) return [];
+  const dashboardPath = WAYTONE_ROLE_HOME_PATH[role];
+
+  return WAYTONE_NAV_ITEMS.reduce<NavItemConfig[]>((acc, item) => {
+    if (item.allowedRoles && !item.allowedRoles.includes(role)) {
+      return acc;
+    }
+
+    if (item.key === "dashboard") {
+      acc.push({ ...item, path: dashboardPath });
+      return acc;
+    }
+
+    if (item.children) {
+      const visibleChildren = item.children.filter(
+        (child) => !child.allowedRoles || child.allowedRoles.includes(role),
+      );
+      if (visibleChildren.length > 0) {
+        acc.push({ ...item, children: visibleChildren });
+      }
+      return acc;
+    }
+
+    acc.push(item);
+    return acc;
+  }, []);
+}
 
 export interface RouteMeta {
   title: string;
@@ -249,11 +326,40 @@ export const DESIGN_SYSTEM_NAV_META: NavItemConfig = {
 };
 
 export function resolveRouteMeta(pathname: string): RouteMeta {
-  if (pathname === "/") {
+  if (pathname === "/" || pathname === "/dashboard/ceo") {
     return {
-      title: "Dashboard",
-      breadcrumbs: [{ label: "Waytone ERP", href: "/" }, { label: "Dashboard" }],
-      description: WAYTONE_NAV_ITEMS[0].description,
+      title: pathname === "/dashboard/ceo" ? "CEO Dashboard" : "Dashboard",
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "CEO Dashboard" }],
+    };
+  }
+  if (pathname === "/dashboard/marketing") {
+    return {
+      title: "Marketing Manager Dashboard",
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Marketing Manager Dashboard" }],
+    };
+  }
+  if (pathname === "/dashboard/counsellor") {
+    return {
+      title: "Counsellor Dashboard",
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Counsellor Dashboard" }],
+    };
+  }
+  if (pathname === "/dashboard/mentor") {
+    return {
+      title: "Demo Mentor Dashboard",
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Demo Mentor Dashboard" }],
+    };
+  }
+  if (pathname === "/admin/users") {
+    return {
+      title: "User Management",
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "User Management" }],
+    };
+  }
+  if (pathname === "/unauthorized") {
+    return {
+      title: "Access Denied",
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Access Denied" }],
     };
   }
 
@@ -273,7 +379,7 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
     return {
       title: crmSub.label,
       breadcrumbs: [
-        { label: "Waytone ERP", href: "/" },
+        { label: "Waytone CRM", href: "/" },
         { label: "CRM", href: "/crm" },
         { label: crmSub.label },
       ],
@@ -285,7 +391,7 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
     return {
       title: "Lead Details",
       breadcrumbs: [
-        { label: "Waytone ERP", href: "/" },
+        { label: "Waytone CRM", href: "/" },
         { label: "CRM", href: "/crm" },
         { label: "All Leads", href: "/crm/leads" },
         { label: "Lead Details" },

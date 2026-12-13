@@ -1,3 +1,9 @@
+export {
+  ProtectedRoute,
+  PublicRoute,
+  RoleDashboardRedirect,
+  type ProtectedRouteProps,
+} from "./auth/RouteGuards";
 export { Breadcrumb, type BreadcrumbItem, type BreadcrumbProps } from "./common/Breadcrumb";
 export {
   ConfirmationDialog,

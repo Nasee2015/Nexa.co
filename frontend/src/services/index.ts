@@ -1,4 +1,12 @@
 export {
+  requestPasswordResetEmail,
+  resolveStaffSessionFromSupabaseUser,
+  signInWithEmailPassword,
+  signOutStaffSession,
+  updateStaffPassword,
+} from "./auth";
+export {
+  addWaytoneLeadNote,
   changeWaytoneLeadStage,
   completeWaytoneFollowup,
   computeCrmDashboardMetrics,
@@ -16,8 +24,22 @@ export {
   toggleWaytoneLeadSource,
   updateWaytoneLead,
   upsertWaytoneLeadSource,
-  addWaytoneLeadNote,
 } from "./crm";
+export {
+  deleteCrmFaq,
+  fetchCrmCallStats,
+  fetchCrmFaqs,
+  fetchCrmLeaderboard,
+  fetchCrmPointTransactions,
+  fetchCrmStaffDirectory,
+  fetchRoleScopedDemos,
+  invokeAdminStaffManagement,
+  saveCrmFaq,
+  scheduleCrmDemoBooking,
+  submitDemoMentorReport,
+  toggleCrmFaqActive,
+  type CrmCallStatsSummary,
+} from "./crm-operations";
 export {
   createEmptyDashboardSnapshot,
   fetchWaytoneDashboardSnapshot,

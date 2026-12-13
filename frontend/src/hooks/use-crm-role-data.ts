@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  fetchCrmCallStats,
+  fetchCrmFaqs,
+  fetchCrmLeaderboard,
+  fetchCrmPointTransactions,
+  fetchCrmStaffDirectory,
+  fetchRoleScopedDemos,
+  type CrmCallStatsSummary,
+} from "@/services";
+import type {
+  CrmDemoBookingRecord,
+  CrmEmployeeOption,
+  CrmFaqRecord,
+  CrmLeaderboardEntry,
+  CrmPointTransactionRecord,
+  StaffAccountRecord,
+} from "@/types";
+import { normalizeErrorMessage } from "@/utils";
+import { useAuth } from "./use-auth";
+
+export interface CrmRoleOperationsData {
+  callStats: CrmCallStatsSummary;
+  leaderboard: CrmLeaderboardEntry[];
+  pointTransactions: CrmPointTransactionRecord[];
+  demos: CrmDemoBookingRecord[];
+  faqs: CrmFaqRecord[];
+  staffDirectory: StaffAccountRecord[];
+  isLoading: boolean;
+  error: string | null;
+  refresh: () => void;
+}
+
+export function useCrmRoleOperations(
+  companyId: string | null,
+  employees: readonly CrmEmployeeOption[],
+): CrmRoleOperationsData {
+  const { session } = useAuth();
+  const [reloadToken, setReloadToken] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [callStats, setCallStats] = useState<CrmCallStatsSummary>({
+    totalCalls: 0,
+    connectedCalls: 0,
+    staffCallCounts: [],
+    myTotalCallsToday: 0,
+    myConnectedCalls: 0,
+  });
+  const [leaderboard, setLeaderboard] = useState<CrmLeaderboardEntry[]>([]);
+  const [pointTransactions, setPointTransactions] = useState<CrmPointTransactionRecord[]>([]);
+  const [demos, setDemos] = useState<CrmDemoBookingRecord[]>([]);
+  const [faqs, setFaqs] = useState<CrmFaqRecord[]>([]);
+  const [staffDirectory, setStaffDirectory] = useState<StaffAccountRecord[]>([]);
+
+  const refresh = useCallback(() => {
+    setIsLoading(true);
+    setError(null);
+    setReloadToken((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!companyId || !session) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    async function load() {
+      try {
+        const [callsRes, lbRes, ptRes, demoRes, faqRes, staffRes] = await Promise.all([
+          fetchCrmCallStats(companyId!, session!.userId),
+          fetchCrmLeaderboard(companyId!),
+          fetchCrmPointTransactions(companyId!, employees),
+          fetchRoleScopedDemos(companyId!, session, employees),
+          fetchCrmFaqs(companyId!),
+          session!.role === "ceo"
+            ? fetchCrmStaffDirectory(companyId!)
+            : Promise.resolve([]),
+        ]);
+
+        if (!isCancelled) {
+          setCallStats(callsRes);
+          setLeaderboard(lbRes);
+          setPointTransactions(ptRes);
+          setDemos(demoRes);
+          setFaqs(faqRes);
+          setStaffDirectory(staffRes);
+        }
+      } catch (err) {
+        if (!isCancelled) {
+          setError(normalizeErrorMessage(err));
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      isCancelled = true;
+    };
+  }, [companyId, employees, reloadToken, session]);
+
+  return {
+    callStats,
+    leaderboard,
+    pointTransactions,
+    demos,
+    faqs,
+    staffDirectory,
+    isLoading,
+    error,
+    refresh,
+  };
+}

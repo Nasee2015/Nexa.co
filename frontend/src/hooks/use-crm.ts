@@ -4,7 +4,8 @@ import {
   fetchCrmWorkspaceSnapshot,
 } from "@/services";
 import type { CrmWorkspaceSnapshot } from "@/types";
-import { normalizeErrorMessage } from "@/utils";
+import { mapAuthRoleToCrmRoleKey, normalizeErrorMessage } from "@/utils";
+import { useAuth } from "./use-auth";
 
 export interface UseCrmWorkspaceResult {
   workspace: CrmWorkspaceSnapshot;
@@ -14,6 +15,7 @@ export interface UseCrmWorkspaceResult {
 }
 
 export function useCrmWorkspace(): UseCrmWorkspaceResult {
+  const { session } = useAuth();
   const [workspace, setWorkspace] = useState<CrmWorkspaceSnapshot>(() =>
     createEmptyCrmWorkspaceSnapshot("Loading Waytone CRM workspace..."),
   );
@@ -35,7 +37,11 @@ export function useCrmWorkspace(): UseCrmWorkspaceResult {
         const snapshot = await fetchCrmWorkspaceSnapshot();
         if (!isCancelled) {
           setError(null);
-          setWorkspace(snapshot);
+          setWorkspace(
+            session
+              ? { ...snapshot, roleKey: mapAuthRoleToCrmRoleKey(session.role) }
+              : snapshot,
+          );
         }
       } catch (err) {
         if (!isCancelled) {
@@ -52,7 +58,7 @@ export function useCrmWorkspace(): UseCrmWorkspaceResult {
     return () => {
       isCancelled = true;
     };
-  }, [reloadToken]);
+  }, [reloadToken, session]);
 
   return { workspace, isLoading, error, refresh };
 }
