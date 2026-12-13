@@ -50,7 +50,7 @@ Apply in versioned order using either:
   npx supabase link --project-ref <project-ref>
   npx supabase db push
   ```
-- **Supabase Dashboard SQL Editor**: Run migrations `20261213013000` through `20261213015800` in order.
+- **Supabase Dashboard SQL Editor**: Run migrations `20261213013000` through `20261213015900` in order.
 
 ## Verifying Security & RLS (`supabase/tests/`)
 - `supabase/tests/rls_security_verification.sql`: Core multi-company isolation & platform admin tests.

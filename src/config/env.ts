@@ -40,10 +40,11 @@ function isValidSupabaseApiUrl(rawUrl: string): boolean {
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
       return false
     }
-    // Reject Supabase web dashboard URLs accidentally pasted instead of the project API URL
+    // Reject Supabase web dashboard URLs or /rest/v1 paths pasted instead of the base Project API URL
     if (
-      parsed.hostname === "supabase.com" &&
-      parsed.pathname.includes("/dashboard/")
+      (parsed.hostname === "supabase.com" &&
+        parsed.pathname.includes("/dashboard/")) ||
+      parsed.pathname.includes("/rest/v1")
     ) {
       return false
     }
@@ -54,12 +55,12 @@ function isValidSupabaseApiUrl(rawUrl: string): boolean {
 }
 
 export function getSupabaseConfigStatus(): SupabaseConfigStatus {
-  const url = (import.meta.env.VITE_SUPABASE_URL ?? "").trim()
-  const anonKey = (
-    import.meta.env.VITE_SUPABASE_ANON_KEY ??
-    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ??
-    ""
-  ).trim()
+  const url = (import.meta.env.VITE_SUPABASE_URL ?? "")
+    .trim()
+    .replace(/\/+$/, "")
+  const anonKey =
+    (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim() ||
+    (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "").trim()
 
   if (!url || !anonKey) {
     return {
