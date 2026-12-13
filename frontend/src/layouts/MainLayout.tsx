@@ -186,7 +186,7 @@ export const MainLayout: React.FC = () => {
                 cn(
                   "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
-                    ? "border-primary bg-primary/20 font-semibold text-foreground"
+                    ? "border-primary/40 bg-secondary font-semibold text-primary"
                     : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
                   isSidebarCollapsed && "lg:justify-center lg:px-2",
                 )
@@ -285,7 +285,7 @@ export const MainLayout: React.FC = () => {
                   className="h-9 bg-background text-xs sm:text-sm"
                 />
                 {isSearchOpen ? (
-                  <div className="absolute right-0 top-full z-50 mt-1.5 w-full rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
+                  <div className="absolute right-0 top-full z-50 mt-1.5 w-full rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-sm">
                     {searchableRoutes.length > 0 ? (
                       <div className="space-y-0.5">
                         {searchableRoutes.map((item) => {

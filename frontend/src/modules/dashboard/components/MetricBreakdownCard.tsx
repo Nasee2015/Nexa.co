@@ -43,7 +43,7 @@ export const MetricBreakdownCard: React.FC<MetricBreakdownCardProps> = ({
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/25 text-foreground">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-secondary text-primary">
               <Icon className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
@@ -63,7 +63,7 @@ export const MetricBreakdownCard: React.FC<MetricBreakdownCardProps> = ({
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col justify-between gap-3">
-        <div className="divide-y divide-border/70 rounded-lg border border-border/80 bg-background/60">
+        <div className="divide-y divide-border/80 rounded-lg border border-border bg-secondary/70">
           {metrics.map((metric) => (
             <div
               key={metric.label}

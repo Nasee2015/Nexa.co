@@ -52,10 +52,10 @@ export const QuickActionsBar: React.FC = () => {
                 key={action.label}
                 asChild
                 variant="outline"
-                className="h-auto justify-start gap-2.5 px-3 py-2.5 text-left text-xs font-medium hover:border-primary hover:bg-primary/15"
+                className="h-auto justify-start gap-2.5 bg-background px-3 py-2.5 text-left text-xs font-medium hover:border-primary/40 hover:bg-secondary"
               >
                 <Link to={action.targetPath}>
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/25 text-foreground">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-secondary text-primary">
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                   <span className="truncate">{action.label}</span>

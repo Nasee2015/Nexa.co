@@ -27,11 +27,11 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   const [formattedDate] = React.useState<string>(() => formatCurrentDate());
 
   return (
-    <Card className="overflow-hidden border-border bg-card shadow-xs">
+    <Card className="overflow-hidden border-border bg-secondary/70 shadow-none">
       <CardContent className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={hasDatabaseTables ? "success" : "secondary"}>
+            <Badge variant={hasDatabaseTables ? "success" : "info"}>
               {hasDatabaseTables ? "Live Database Connected" : "Empty State Ready"}
             </Badge>
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

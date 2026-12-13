@@ -62,7 +62,7 @@ export const DashboardSectionsGrid: React.FC<DashboardSectionsGridProps> = ({
           { label: "Inactive Students", value: students.inactiveStudents },
         ]}
         footerSlot={
-          <div className="space-y-2 rounded-lg border border-border/80 bg-background/60 p-3">
+          <div className="space-y-2 rounded-lg border border-border bg-secondary/70 p-3">
             <div className="text-xs font-semibold text-foreground">
               Course-wise Student Count
             </div>

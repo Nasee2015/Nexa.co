@@ -187,7 +187,7 @@ export const DesignSystemPage: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Buttons, Badges & Tooltips</CardTitle>
-                <CardDescription>Primary green (#A1C894) with dark grey (#3D3D3D) ink.</CardDescription>
+                <CardDescription>Primary blue (#2563EB) with crisp white (#FFFFFF) and slate (#1E293B) contrast.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex flex-wrap gap-2">
