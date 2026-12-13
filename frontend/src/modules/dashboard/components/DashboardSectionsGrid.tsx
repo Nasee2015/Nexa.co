@@ -1,13 +1,5 @@
 import * as React from "react";
-import {
-  CheckSquare,
-  Clock,
-  GraduationCap,
-  Layers,
-  UserPlus,
-  Wallet,
-} from "lucide-react";
-import { EmptyState } from "@/components";
+import { Award, CalendarCheck, UserPlus } from "lucide-react";
 import type { DashboardSnapshot } from "@/types";
 import { MetricBreakdownCard } from "./MetricBreakdownCard";
 
@@ -18,25 +10,17 @@ export interface DashboardSectionsGridProps {
 export const DashboardSectionsGrid: React.FC<DashboardSectionsGridProps> = ({
   snapshot,
 }) => {
-  const {
-    hasDatabaseTables,
-    admissions,
-    students,
-    batches,
-    attendance,
-    finance,
-    tasks,
-  } = snapshot;
+  const { hasDatabaseTables, admissions, demos, team } = snapshot;
 
   return (
     <section
-      aria-label="Operational Overview Sections"
+      aria-label="CRM Operational Overview Sections"
       className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
     >
-      {/* A. Admission Overview */}
+      {/* A. Enquiry & Pipeline Overview */}
       <MetricBreakdownCard
-        title="Admission Overview"
-        description="Enquiry funnel progression across admission stages"
+        title="Enquiry & Pipeline Overview"
+        description="Lead progression across Waytone CRM stages"
         icon={UserPlus}
         hasDatabaseTables={hasDatabaseTables}
         actionPath="/crm"
@@ -45,127 +29,37 @@ export const DashboardSectionsGrid: React.FC<DashboardSectionsGridProps> = ({
           { label: "Contacted", value: admissions.contacted },
           { label: "Interested", value: admissions.interested },
           { label: "Demo Booked", value: admissions.demoBooked },
-          { label: "Admission Completed", value: admissions.admissionCompleted },
+          { label: "Converted Leads", value: admissions.admissionCompleted },
         ]}
       />
 
-      {/* B. Student Overview */}
+      {/* B. Demo Tracking Overview */}
       <MetricBreakdownCard
-        title="Student Overview"
-        description="Enrollment distribution and course breakdown"
-        icon={GraduationCap}
+        title="Demo Tracking Overview"
+        description="Scheduled demos, sessions conducted, and submitted reports"
+        icon={CalendarCheck}
         hasDatabaseTables={hasDatabaseTables}
-        actionPath="/students"
+        actionPath="/crm/demo-bookings"
         metrics={[
-          { label: "Total Students", value: students.totalStudents },
-          { label: "Active Students", value: students.activeStudents },
-          { label: "Inactive Students", value: students.inactiveStudents },
-        ]}
-        footerSlot={
-          <div className="space-y-2 rounded-lg border border-border bg-secondary/70 p-3">
-            <div className="text-xs font-semibold text-foreground">
-              Course-wise Student Count
-            </div>
-            {students.courseWiseCounts.length > 0 ? (
-              <div className="space-y-1.5">
-                {students.courseWiseCounts.map((item) => (
-                  <div
-                    key={item.courseName}
-                    className="flex items-center justify-between text-xs text-muted-foreground"
-                  >
-                    <span>{item.courseName}</span>
-                    <span className="font-semibold text-foreground">{item.count}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="No Data"
-                description="Course-wise student breakdown will appear once courses and enrollments exist."
-                className="py-4"
-              />
-            )}
-          </div>
-        }
-      />
-
-      {/* C. Batch Overview */}
-      <MetricBreakdownCard
-        title="Batch Overview"
-        description="Cohort capacity and batch lifecycle indicators"
-        icon={Layers}
-        hasDatabaseTables={hasDatabaseTables}
-        actionPath="/batches"
-        metrics={[
-          { label: "Active Batches", value: batches.activeBatches },
-          { label: "Upcoming Batches", value: batches.upcomingBatches },
-          { label: "Completed Batches", value: batches.completedBatches },
-          { label: "Available Seats", value: batches.availableSeats },
+          { label: "Scheduled Demos", value: demos.scheduledDemos },
+          { label: "Attended / Completed", value: demos.attendedCompleted },
+          { label: "No Show / Cancelled", value: demos.noShowCancelled },
+          { label: "Reports Submitted", value: demos.reportsSubmitted },
         ]}
       />
 
-      {/* D. Attendance Overview */}
+      {/* C. Staff Performance & Points Overview */}
       <MetricBreakdownCard
-        title="Attendance Overview"
-        description="Daily attendance status across sessions"
-        icon={Clock}
+        title="Staff Performance & Activity"
+        description="Active CRM staff, calls logged, and points overview"
+        icon={Award}
         hasDatabaseTables={hasDatabaseTables}
-        actionPath="/hr-attendance"
+        actionPath="/dashboard/ceo"
         metrics={[
-          { label: "Present Today", value: attendance.presentToday },
-          { label: "Absent Today", value: attendance.absentToday },
-          { label: "On Leave", value: attendance.onLeave },
-          {
-            label: "Attendance Percentage",
-            value:
-              attendance.attendancePercentage === null
-                ? "0%"
-                : `${attendance.attendancePercentage}%`,
-            statusText:
-              attendance.attendancePercentage === null ? "No Data" : undefined,
-          },
-        ]}
-      />
-
-      {/* E. Finance Overview */}
-      <MetricBreakdownCard
-        title="Finance Overview"
-        description="Fee collections, receivables, income and expenses"
-        icon={Wallet}
-        hasDatabaseTables={hasDatabaseTables}
-        actionPath="/finance"
-        metrics={[
-          {
-            label: "Total Fee Collection",
-            value: finance.totalFeeCollection.toLocaleString("en-IN"),
-          },
-          {
-            label: "Pending Fees",
-            value: finance.pendingFees.toLocaleString("en-IN"),
-          },
-          {
-            label: "Monthly Income",
-            value: finance.monthlyIncome.toLocaleString("en-IN"),
-          },
-          {
-            label: "Monthly Expenses",
-            value: finance.monthlyExpenses.toLocaleString("en-IN"),
-          },
-        ]}
-      />
-
-      {/* F. Task Overview */}
-      <MetricBreakdownCard
-        title="Task Overview"
-        description="Operational execution and deadline status"
-        icon={CheckSquare}
-        hasDatabaseTables={hasDatabaseTables}
-        actionPath="/tasks"
-        metrics={[
-          { label: "Pending Tasks", value: tasks.pendingTasks },
-          { label: "In Progress", value: tasks.inProgress },
-          { label: "Completed", value: tasks.completed },
-          { label: "Overdue", value: tasks.overdue },
+          { label: "Active Staff", value: team.activeStaff },
+          { label: "Calls Logged", value: team.callsLogged },
+          { label: "Follow-ups Completed", value: team.completedFollowups },
+          { label: "Approved Points", value: team.approvedPoints },
         ]}
       />
     </section>

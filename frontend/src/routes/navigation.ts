@@ -2,30 +2,19 @@ import type { LucideIcon } from "lucide-react";
 import {
   Award,
   BarChart3,
-  Bell,
-  BookOpen,
   CalendarCheck,
-  CalendarClock,
   CheckCircle2,
-  CheckSquare,
   Clock,
-  CreditCard,
   FileUp,
-  GraduationCap,
   HelpCircle,
-  Layers,
   LayoutDashboard,
   ListFilter,
   Palette,
-  Settings,
   ShieldCheck,
   Sliders,
-  UserCheck,
+  TrendingUp,
   UserCircle2,
   UserPlus,
-  Users,
-  UsersRound,
-  Wallet,
   XCircle,
 } from "lucide-react";
 import type { BreadcrumbItem } from "@/components/common/Breadcrumb";
@@ -73,7 +62,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     label: "My Leads",
     path: "/crm/my-leads",
     icon: UserCircle2,
-    description: "Leads assigned directly to the signed-in employee.",
+    description: "Leads assigned directly to the signed-in counsellor.",
     allowedRoles: ["ceo", "marketing_manager", "academic_counsellor"],
   },
   {
@@ -81,7 +70,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     label: "Follow-ups",
     path: "/crm/follow-ups",
     icon: Clock,
-    description: "Today's, upcoming, overdue, and completed lead follow-up calls.",
+    description: "Call tracking and scheduled, overdue, and completed lead follow-up calls.",
     allowedRoles: ["ceo", "marketing_manager", "academic_counsellor"],
   },
   {
@@ -89,7 +78,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     label: "Demo Bookings",
     path: "/crm/demo-bookings",
     icon: CalendarCheck,
-    description: "Scheduled and completed demo class bookings.",
+    description: "Scheduled and completed demo tracking records.",
     allowedRoles: ["ceo", "marketing_manager", "academic_counsellor"],
   },
   {
@@ -97,7 +86,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     label: "Converted Leads",
     path: "/crm/converted-leads",
     icon: CheckCircle2,
-    description: "Enquiries transactionally converted into Waytone admissions.",
+    description: "Enquiries converted into Waytone admissions.",
     allowedRoles: ["ceo", "marketing_manager"],
   },
   {
@@ -121,7 +110,7 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     label: "FAQ Management",
     path: "/crm/faqs",
     icon: HelpCircle,
-    description: "Course, fee, schedule, and admission FAQs.",
+    description: "Admission and enquiry FAQs searchable across CRM staff.",
     allowedRoles: ["ceo", "marketing_manager", "academic_counsellor", "demo_mentor"],
   },
   {
@@ -140,143 +129,55 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     label: "Dashboard",
     path: "/",
     icon: LayoutDashboard,
-    description: "Role-specific Waytone CRM executive and operational dashboard.",
+    description: "Waytone CRM executive overview and role-specific operational workspace.",
   },
   {
     key: "crm",
     label: "CRM",
     path: "/crm",
     icon: UserPlus,
-    description: "Waytone CRM & Lead Management System.",
+    description: "Lead management, follow-ups, call tracking, demo tracking, FAQs, and settings.",
     children: WAYTONE_CRM_SUBMENUS,
   },
   {
     key: "user-management",
-    label: "User Management",
+    label: "User & Role Management",
     path: "/admin/users",
     icon: ShieldCheck,
-    description: "Create Waytone staff accounts, assign CRM roles, and manage access.",
+    description: "Staff management, team assignment, and CEO/Marketing Head/Counsellor/Demo Mentor roles.",
     allowedRoles: ["ceo"],
   },
   {
-    key: "students",
-    label: "Students",
-    path: "/students",
-    icon: GraduationCap,
-    description: "Navigation placeholder for future student profiles and enrollments.",
+    key: "ceo-dashboard",
+    label: "CEO Dashboard",
+    path: "/dashboard/ceo",
+    icon: TrendingUp,
+    description: "Overall CRM reports, call counts, staff leaderboard, and management controls.",
     allowedRoles: ["ceo"],
   },
   {
-    key: "parents",
-    label: "Parents",
-    path: "/parents",
-    icon: UsersRound,
-    description: "Navigation placeholder for future parent and guardian records.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "courses",
-    label: "Courses",
-    path: "/courses",
-    icon: BookOpen,
-    description: "Navigation placeholder for future curriculum and course catalogs.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "batches",
-    label: "Batches",
-    path: "/batches",
-    icon: Layers,
-    description: "Navigation placeholder for future cohort and batch management.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "classes",
-    label: "Classes",
-    path: "/classes",
-    icon: CalendarClock,
-    description: "Navigation placeholder for future class schedules and sessions.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "mentors",
-    label: "Mentors",
-    path: "/mentors",
-    icon: UserCheck,
-    description: "Navigation placeholder for future mentor assignments and availability.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "employees",
-    label: "Employees",
-    path: "/employees",
-    icon: Users,
-    description: "Navigation placeholder for future staff directory and roles.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "hr-attendance",
-    label: "HR & Attendance",
-    path: "/hr-attendance",
-    icon: Clock,
-    description: "Navigation placeholder for future attendance and leave workflows.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "tasks",
-    label: "Tasks",
-    path: "/tasks",
-    icon: CheckSquare,
-    description: "Navigation placeholder for future task assignments and tracking.",
-    allowedRoles: ["ceo"],
+    key: "marketing-dashboard",
+    label: "Marketing Dashboard",
+    path: "/dashboard/marketing",
+    icon: BarChart3,
+    description: "Sales team call analytics, lead conversion rates, and FAQ management.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
   {
     key: "performance",
-    label: "Performance",
+    label: "Staff Performance",
     path: "/performance",
     icon: Award,
-    description: "Navigation placeholder for future performance reviews and metrics.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "finance",
-    label: "Finance",
-    path: "/finance",
-    icon: Wallet,
-    description: "Navigation placeholder for future income, expenses, and accounting.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "fees",
-    label: "Fee Management",
-    path: "/fees",
-    icon: CreditCard,
-    description: "Navigation placeholder for future fee plans, billing, and receipts.",
-    allowedRoles: ["ceo"],
+    description: "Counsellor and Demo Mentor points, conversion metrics, and leaderboard.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
   {
     key: "reports",
     label: "Reports",
     path: "/reports",
     icon: BarChart3,
-    description: "Navigation placeholder for future academic and financial reports.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "notifications",
-    label: "Notifications",
-    path: "/notifications",
-    icon: Bell,
-    description: "Navigation placeholder for future system alerts and reminders.",
-    allowedRoles: ["ceo"],
-  },
-  {
-    key: "settings",
-    label: "Settings",
-    path: "/settings",
-    icon: Settings,
-    description: "Navigation placeholder for future workspace and appearance preferences.",
-    allowedRoles: ["ceo"],
+    description: "Lead conversion, call tracking, and staff performance analytics.",
+    allowedRoles: ["ceo", "marketing_manager"],
   },
 ];
 
@@ -335,7 +236,10 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   if (pathname === "/dashboard/marketing") {
     return {
       title: "Marketing Manager Dashboard",
-      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Marketing Manager Dashboard" }],
+      breadcrumbs: [
+        { label: "Waytone CRM", href: "/" },
+        { label: "Marketing Manager Dashboard" },
+      ],
     };
   }
   if (pathname === "/dashboard/counsellor") {
@@ -352,22 +256,18 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   }
   if (pathname === "/admin/users") {
     return {
-      title: "User Management",
-      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "User Management" }],
+      title: "User & Role Management",
+      breadcrumbs: [
+        { label: "Waytone CRM", href: "/" },
+        { label: "User & Role Management" },
+      ],
     };
   }
-  if (pathname === "/unauthorized") {
-    return {
-      title: "Access Denied",
-      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Access Denied" }],
-    };
-  }
-
   if (pathname === DESIGN_SYSTEM_NAV_META.path) {
     return {
       title: DESIGN_SYSTEM_NAV_META.label,
       breadcrumbs: [
-        { label: "Waytone ERP", href: "/" },
+        { label: "Waytone CRM", href: "/" },
         { label: DESIGN_SYSTEM_NAV_META.label },
       ],
       description: DESIGN_SYSTEM_NAV_META.description,
@@ -403,13 +303,13 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   if (match) {
     return {
       title: match.label,
-      breadcrumbs: [{ label: "Waytone ERP", href: "/" }, { label: match.label }],
+      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: match.label }],
       description: match.description,
     };
   }
 
   return {
     title: "Page Not Found",
-    breadcrumbs: [{ label: "Waytone ERP", href: "/" }, { label: "Not Found" }],
+    breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Not Found" }],
   };
 }

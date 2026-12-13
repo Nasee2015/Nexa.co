@@ -27,9 +27,9 @@ export const RecentActivitiesCard: React.FC<RecentActivitiesCardProps> = ({
               <Activity className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <CardTitle className="text-base">Recent Activities</CardTitle>
+              <CardTitle className="text-base">Recent CRM Activities</CardTitle>
               <CardDescription className="text-xs">
-                Real-time operational log across Waytone ERP modules
+                Real-time operational log across Waytone CRM
               </CardDescription>
             </div>
           </div>
@@ -58,8 +58,8 @@ export const RecentActivitiesCard: React.FC<RecentActivitiesCardProps> = ({
         ) : (
           <EmptyState
             icon={<Activity className="h-5 w-5" aria-hidden="true" />}
-            title="No recent activities"
-            description="No database events exist yet. Verified admissions, student, batch, attendance, financial, and task actions will appear here automatically."
+            title="No recent CRM activities"
+            description="No database events exist yet. Verified lead enquiries, call tracking, follow-ups, demo reports, and point credits will appear here automatically."
           />
         )}
       </CardContent>

@@ -46,13 +46,9 @@ export type {
 } from "./crm";
 export type {
   AdmissionOverviewData,
-  AttendanceOverviewData,
-  BatchOverviewData,
-  CourseStudentCount,
   DashboardOverviewMetrics,
   DashboardSnapshot,
-  FinanceOverviewData,
+  DemoOverviewData,
   RecentActivityItem,
-  StudentOverviewData,
-  TaskOverviewData,
+  TeamPerformanceOverviewData,
 } from "./dashboard";

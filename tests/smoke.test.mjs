@@ -95,8 +95,12 @@ try {
     assert.equal(valid.isConfigured, true)
   })
 
-  test("All 17 Waytone ERP module boundaries are registered cleanly with Planned status", () => {
-    assert.equal(WAYTONE_PLANNED_MODULES.length, 17)
+  test("All 6 core Waytone CRM modules are registered cleanly and removed ERP modules are absent", () => {
+    assert.equal(WAYTONE_PLANNED_MODULES.length, 6)
+    const keys = WAYTONE_PLANNED_MODULES.map((mod) => mod.key)
+    for (const removed of ["students", "mentors", "classes", "batches", "parents", "courses", "finance", "fees"]) {
+      assert.equal(keys.includes(removed), false, `Removed module ${removed} must not be registered`)
+    }
     for (const mod of WAYTONE_PLANNED_MODULES) {
       assert.equal(mod.status, "Planned")
     }
@@ -108,40 +112,34 @@ try {
     assert.equal("anonKey" in summary, false)
   })
 
-  test("Navigation configures all 18 Waytone ERP routes, 10 CRM submenus, and route metadata", () => {
+  test("Navigation configures core Waytone CRM routes only (excludes Students, Mentors, Classes, Parents, Courses, Finance)", () => {
     const expectedLabels = [
       "Dashboard",
       "CRM",
-      "User Management",
-      "Students",
-      "Parents",
-      "Courses",
-      "Batches",
-      "Classes",
-      "Mentors",
-      "Employees",
-      "HR & Attendance",
-      "Tasks",
-      "Performance",
-      "Finance",
-      "Fee Management",
+      "User & Role Management",
+      "CEO Dashboard",
+      "Marketing Dashboard",
+      "Staff Performance",
       "Reports",
-      "Notifications",
-      "Settings",
     ]
     assert.deepEqual(
       WAYTONE_NAV_ITEMS.map((item) => item.label),
       expectedLabels
     )
+    const allPaths = WAYTONE_NAV_ITEMS.map((item) => item.path)
+    for (const removedPath of ["/students", "/mentors", "/classes", "/batches", "/parents", "/courses", "/finance", "/fees"]) {
+      assert.equal(allPaths.includes(removedPath), false, `Removed path ${removedPath} must not exist`)
+    }
     assert.equal(DESIGN_SYSTEM_NAV_META.path, "/design-system")
     assert.equal(WAYTONE_CRM_SUBMENUS.length, 10)
     assert.equal(resolveRouteMeta("/crm").title, "CRM Dashboard")
     assert.equal(resolveRouteMeta("/crm/leads").title, "All Leads")
     assert.equal(resolveRouteMeta("/crm/faqs").title, "FAQ Management")
-    assert.equal(resolveRouteMeta("/admin/users").title, "User Management")
+    assert.equal(resolveRouteMeta("/admin/users").title, "User & Role Management")
     assert.equal(resolveRouteMeta("/crm/import").title, "Import Leads")
     assert.equal(resolveRouteMeta("/").title, "Dashboard")
-    assert.equal(resolveRouteMeta("/fees").title, "Fee Management")
+    assert.equal(resolveRouteMeta("/students").title, "Page Not Found")
+    assert.equal(resolveRouteMeta("/finance").title, "Page Not Found")
     assert.equal(resolveRouteMeta("/design-system").title, "UI Design System")
     assert.equal(THEME_STORAGE_KEY, "waytone-erp-theme")
   })
@@ -247,16 +245,19 @@ try {
     assert.equal(validateDateRange("2026-12-10", "2026-12-15"), null)
   })
 
-  await test("Step 15.3 dashboard service defaults cleanly to zero counts and empty states", async () => {
+  await test("Dashboard service defaults cleanly to zero CRM counts and empty states", async () => {
     const empty = createEmptyDashboardSnapshot("Empty check")
     assert.equal(empty.hasDatabaseTables, false)
-    assert.equal(empty.overview.totalStudents, 0)
-    assert.equal(empty.overview.newAdmissions, 0)
-    assert.equal(empty.overview.activeBatches, 0)
-    assert.equal(empty.overview.totalMentors, 0)
-    assert.equal(empty.overview.todaysAttendancePercentage, null)
-    assert.equal(empty.overview.pendingFeesAmount, null)
-    assert.deepEqual(empty.students.courseWiseCounts, [])
+    assert.equal(empty.overview.totalLeads, 0)
+    assert.equal(empty.overview.newEnquiries, 0)
+    assert.equal(empty.overview.activeFollowups, 0)
+    assert.equal(empty.overview.demoBookings, 0)
+    assert.equal(empty.overview.admissionsConverted, 0)
+    assert.equal(empty.overview.conversionRate, 0)
+    assert.equal(empty.demos.scheduledDemos, 0)
+    assert.equal(empty.team.approvedPoints, 0)
+    assert.equal("students" in empty, false)
+    assert.equal("finance" in empty, false)
     assert.deepEqual(empty.recentActivities, [])
 
     const snapshot = await fetchWaytoneDashboardSnapshot()
@@ -456,9 +457,9 @@ try {
     const counsellorNavLabels = navMod.filterNavigationForRole("academic_counsellor").map((i) => i.label)
     const mentorNavLabels = navMod.filterNavigationForRole("demo_mentor").map((i) => i.label)
 
-    assert.ok(ceoNavLabels.includes("User Management"))
-    assert.equal(mgrNavLabels.includes("User Management"), false)
-    assert.equal(counsellorNavLabels.includes("User Management"), false)
+    assert.ok(ceoNavLabels.includes("User & Role Management"))
+    assert.equal(mgrNavLabels.includes("User & Role Management"), false)
+    assert.equal(counsellorNavLabels.includes("User & Role Management"), false)
     assert.deepEqual(mentorNavLabels, ["Dashboard", "CRM"])
 
     const mentorCrmChildren = navMod

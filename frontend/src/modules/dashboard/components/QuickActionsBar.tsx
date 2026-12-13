@@ -1,11 +1,11 @@
 import * as React from "react";
 import {
-  CheckSquare,
-  CreditCard,
-  GraduationCap,
-  Layers,
+  CalendarCheck,
+  Clock,
+  FileUp,
+  HelpCircle,
+  ShieldCheck,
   UserPlus,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -19,12 +19,12 @@ interface QuickActionDefinition {
 }
 
 const QUICK_ACTIONS: QuickActionDefinition[] = [
-  { label: "Add New Enquiry", targetPath: "/crm/leads", icon: UserPlus },
-  { label: "Register Student", targetPath: "/students", icon: GraduationCap },
-  { label: "Create Batch", targetPath: "/batches", icon: Layers },
-  { label: "Add Employee", targetPath: "/employees", icon: Users },
-  { label: "Record Fee Payment", targetPath: "/fees", icon: CreditCard },
-  { label: "Create Task", targetPath: "/tasks", icon: CheckSquare },
+  { label: "Lead Management", targetPath: "/crm/leads", icon: UserPlus },
+  { label: "Bulk Lead Import", targetPath: "/crm/import", icon: FileUp },
+  { label: "Follow-up Calls", targetPath: "/crm/follow-ups", icon: Clock },
+  { label: "Demo Tracking", targetPath: "/crm/demo-bookings", icon: CalendarCheck },
+  { label: "FAQ Management", targetPath: "/crm/faqs", icon: HelpCircle },
+  { label: "User & Role Management", targetPath: "/admin/users", icon: ShieldCheck },
 ];
 
 const ACTIVE_ROUTE_SET = new Set(
@@ -43,9 +43,9 @@ export const QuickActionsBar: React.FC = () => {
   return (
     <Card className="border-border bg-card shadow-xs">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Quick Actions</CardTitle>
+        <CardTitle className="text-base">CRM Quick Actions</CardTitle>
         <CardDescription>
-          Direct shortcuts to prepared Waytone operational workspaces.
+          Direct shortcuts to active Waytone CRM workflows and staff controls.
         </CardDescription>
       </CardHeader>
       <CardContent>

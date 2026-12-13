@@ -15,39 +15,36 @@ import {
   FaqManagementPage,
   HomePage,
   MarketingManagerDashboardPage,
-  ModulePlaceholderPage,
   NotFoundPage,
   UserManagementPage,
 } from "@/pages";
-import { DESIGN_SYSTEM_NAV_META, WAYTONE_NAV_ITEMS } from "./navigation";
-
-const PLACEHOLDER_NAV_ITEMS = WAYTONE_NAV_ITEMS.filter(
-  (item) => item.path !== "/" && item.key !== "crm" && item.key !== "user-management",
-);
+import { DESIGN_SYSTEM_NAV_META } from "./navigation";
 
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
-      {/* Redirect legacy login routes straight into the ERP workspace */}
+      {/* Legacy auth & removed ERP paths route cleanly back to active CRM */}
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/forgot-password" element={<Navigate to="/" replace />} />
       <Route path="/reset-password" element={<Navigate to="/" replace />} />
       <Route path="/unauthorized" element={<Navigate to="/" replace />} />
 
-      {/* Direct Waytone ERP Application Routes (no login gate) */}
+      {/* Direct Waytone CRM Routes */}
       <Route element={<MainLayout />}>
         <Route path="/" element={<HomePage />} />
 
-        {/* Dashboards */}
+        {/* Role Dashboards */}
         <Route path="/dashboard/ceo" element={<CeoDashboardPage />} />
         <Route path="/dashboard/marketing" element={<MarketingManagerDashboardPage />} />
         <Route path="/dashboard/counsellor" element={<CounsellorDashboardPage />} />
         <Route path="/dashboard/mentor" element={<DemoMentorDashboardPage />} />
 
-        {/* Staff User Management */}
+        {/* Staff, Team, Performance & Reports */}
         <Route path="/admin/users" element={<UserManagementPage />} />
+        <Route path="/performance" element={<CeoDashboardPage />} />
+        <Route path="/reports" element={<MarketingManagerDashboardPage />} />
 
-        {/* CRM & Lead Management Routes */}
+        {/* CRM Core Modules */}
         <Route path="/admissions" element={<Navigate to="/crm" replace />} />
         <Route path="/crm" element={<CrmDashboardPage />} />
         <Route path="/crm/leads" element={<CrmLeadsPage presetView="all" />} />
@@ -61,17 +58,9 @@ export const AppRoutes: React.FC = () => {
         <Route path="/crm/settings" element={<CrmSettingsPage />} />
         <Route path="/crm/leads/:leadId" element={<CrmLeadDetailsPage />} />
 
-        {/* UI Design System & Future Placeholders */}
+        {/* Overview & UI Design System */}
         <Route path="/overview" element={<HomePage />} />
         <Route path={DESIGN_SYSTEM_NAV_META.path} element={<DesignSystemPage />} />
-
-        {PLACEHOLDER_NAV_ITEMS.map((item) => (
-          <Route
-            key={item.key}
-            path={item.path}
-            element={<ModulePlaceholderPage moduleConfig={item} />}
-          />
-        ))}
 
         <Route path="/404" element={<NotFoundPage />} />
         <Route path="*" element={<Navigate to="/404" replace />} />

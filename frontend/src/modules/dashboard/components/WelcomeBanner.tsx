@@ -44,10 +44,10 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
             Good Morning, Nasim!
           </h1>
           <p className="text-sm font-medium text-foreground/90">
-            Welcome to Waytone ERP.
+            Welcome to Waytone CRM.
           </p>
           <p className="text-sm text-muted-foreground">
-            Manage your operations, monitor performance and grow your institution.
+            Manage leads, staff assignments, call follow-ups, demo tracking, and team performance.
           </p>
         </div>
 

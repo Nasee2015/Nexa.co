@@ -11,12 +11,12 @@ export function createEmptyDashboardSnapshot(
     isDatabaseConfigured: options.isDatabaseConfigured ?? false,
     statusMessage,
     overview: {
-      totalStudents: 0,
-      newAdmissions: 0,
-      activeBatches: 0,
-      totalMentors: 0,
-      todaysAttendancePercentage: null,
-      pendingFeesAmount: null,
+      totalLeads: 0,
+      newEnquiries: 0,
+      activeFollowups: 0,
+      demoBookings: 0,
+      admissionsConverted: 0,
+      conversionRate: 0,
     },
     admissions: {
       newEnquiries: 0,
@@ -25,48 +25,29 @@ export function createEmptyDashboardSnapshot(
       demoBooked: 0,
       admissionCompleted: 0,
     },
-    students: {
-      totalStudents: 0,
-      activeStudents: 0,
-      inactiveStudents: 0,
-      courseWiseCounts: [],
+    demos: {
+      scheduledDemos: 0,
+      attendedCompleted: 0,
+      noShowCancelled: 0,
+      reportsSubmitted: 0,
     },
-    batches: {
-      activeBatches: 0,
-      upcomingBatches: 0,
-      completedBatches: 0,
-      availableSeats: 0,
-    },
-    attendance: {
-      presentToday: 0,
-      absentToday: 0,
-      onLeave: 0,
-      attendancePercentage: null,
-    },
-    finance: {
-      totalFeeCollection: 0,
-      pendingFees: 0,
-      monthlyIncome: 0,
-      monthlyExpenses: 0,
-    },
-    tasks: {
-      pendingTasks: 0,
-      inProgress: 0,
-      completed: 0,
-      overdue: 0,
+    team: {
+      activeStaff: 0,
+      callsLogged: 0,
+      completedFollowups: 0,
+      approvedPoints: 0,
     },
     recentActivities: [],
   };
 }
 
-const EXPECTED_OPERATIONAL_TABLES = [
-  "students",
-  "admissions",
-  "batches",
-  "mentors",
-  "attendance_records",
-  "fee_records",
-  "tasks",
+const EXPECTED_CRM_TABLES = [
+  "leads",
+  "lead_followups",
+  "lead_interactions",
+  "crm_demos",
+  "crm_demo_reports",
+  "company_memberships",
 ] as const;
 
 async function inspectAvailableSchemaTables(): Promise<Set<string>> {
@@ -119,8 +100,8 @@ async function countTableRows(
 }
 
 /**
- * Fetches live operational counts from Supabase when database tables exist.
- * Falls back cleanly to zero-valued empty structures until module tables are created.
+ * Fetches live CRM metrics from Supabase when CRM tables exist.
+ * Falls back cleanly to zero-valued empty structures without demo data.
  */
 export async function fetchWaytoneDashboardSnapshot(): Promise<DashboardSnapshot> {
   const configSummary = getSupabaseConfigurationSummary();
@@ -132,45 +113,47 @@ export async function fetchWaytoneDashboardSnapshot(): Promise<DashboardSnapshot
   }
 
   const availableTables = await inspectAvailableSchemaTables();
-  const hasAnyTable = EXPECTED_OPERATIONAL_TABLES.some((table) =>
-    availableTables.has(table),
-  );
+  const hasAnyTable = EXPECTED_CRM_TABLES.some((table) => availableTables.has(table));
 
   if (!hasAnyTable) {
     return createEmptyDashboardSnapshot(
-      "Connected to Supabase. Operational tables are not created yet; displaying empty state.",
+      "Connected to Supabase. CRM database tables are not deployed yet; displaying empty state.",
       { hasDatabaseTables: false, isDatabaseConfigured: true },
     );
   }
 
-  const [totalStudents, newAdmissions, activeBatches, totalMentors] = await Promise.all([
-    countTableRows(availableTables, "students"),
-    countTableRows(availableTables, "admissions"),
-    countTableRows(availableTables, "batches"),
-    countTableRows(availableTables, "mentors"),
-  ]);
+  const [totalLeads, activeFollowups, demoBookings, activeStaff, callsLogged, reportsSubmitted] =
+    await Promise.all([
+      countTableRows(availableTables, "leads"),
+      countTableRows(availableTables, "lead_followups"),
+      countTableRows(availableTables, "crm_demos"),
+      countTableRows(availableTables, "company_memberships"),
+      countTableRows(availableTables, "lead_interactions"),
+      countTableRows(availableTables, "crm_demo_reports"),
+    ]);
 
-  const emptyBase = createEmptyDashboardSnapshot(
-    "Live operational counts loaded from Supabase.",
-    { hasDatabaseTables: true, isDatabaseConfigured: true },
-  );
+  const emptyBase = createEmptyDashboardSnapshot("Live CRM operational counts loaded.", {
+    hasDatabaseTables: true,
+    isDatabaseConfigured: true,
+  });
 
   return {
     ...emptyBase,
     overview: {
       ...emptyBase.overview,
-      totalStudents,
-      newAdmissions,
-      activeBatches,
-      totalMentors,
+      totalLeads,
+      activeFollowups,
+      demoBookings,
     },
-    students: {
-      ...emptyBase.students,
-      totalStudents,
+    demos: {
+      ...emptyBase.demos,
+      scheduledDemos: demoBookings,
+      reportsSubmitted,
     },
-    batches: {
-      ...emptyBase.batches,
-      activeBatches,
+    team: {
+      ...emptyBase.team,
+      activeStaff,
+      callsLogged,
     },
   };
 }

@@ -1,11 +1,11 @@
 import * as React from "react";
 import {
+  CalendarCheck,
+  CheckCircle2,
   Clock,
-  CreditCard,
-  GraduationCap,
   Layers,
-  UserCheck,
-  UserPlus,
+  TrendingUp,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent } from "@/components";
@@ -28,63 +28,59 @@ export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({
   metrics,
   hasDatabaseTables,
 }) => {
-  const noDataLabel = hasDatabaseTables ? "Live database count" : "No Data";
+  const noDataLabel = hasDatabaseTables ? "Live CRM count" : "No Data";
 
   const cards: KpiCardDescriptor[] = [
     {
-      key: "totalStudents",
-      label: "Total Students",
-      displayValue: String(metrics.totalStudents),
-      statusCaption: metrics.totalStudents === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
-      icon: GraduationCap,
+      key: "totalLeads",
+      label: "Total Leads",
+      displayValue: String(metrics.totalLeads),
+      statusCaption: metrics.totalLeads === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
+      icon: Users,
     },
     {
-      key: "newAdmissions",
-      label: "New Admissions",
-      displayValue: String(metrics.newAdmissions),
-      statusCaption: metrics.newAdmissions === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
-      icon: UserPlus,
-    },
-    {
-      key: "activeBatches",
-      label: "Active Batches",
-      displayValue: String(metrics.activeBatches),
-      statusCaption: metrics.activeBatches === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
+      key: "newEnquiries",
+      label: "New Enquiries",
+      displayValue: String(metrics.newEnquiries),
+      statusCaption: metrics.newEnquiries === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
       icon: Layers,
     },
     {
-      key: "totalMentors",
-      label: "Total Mentors",
-      displayValue: String(metrics.totalMentors),
-      statusCaption: metrics.totalMentors === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
-      icon: UserCheck,
-    },
-    {
-      key: "todaysAttendance",
-      label: "Today's Attendance",
-      displayValue:
-        metrics.todaysAttendancePercentage === null
-          ? "0%"
-          : `${metrics.todaysAttendancePercentage}%`,
-      statusCaption:
-        metrics.todaysAttendancePercentage === null ? "No Data" : "Recorded today",
+      key: "activeFollowups",
+      label: "Follow-ups",
+      displayValue: String(metrics.activeFollowups),
+      statusCaption: metrics.activeFollowups === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
       icon: Clock,
     },
     {
-      key: "pendingFees",
-      label: "Pending Fees",
-      displayValue:
-        metrics.pendingFeesAmount === null
-          ? "0"
-          : metrics.pendingFeesAmount.toLocaleString("en-IN"),
+      key: "demoBookings",
+      label: "Demo Bookings",
+      displayValue: String(metrics.demoBookings),
+      statusCaption: metrics.demoBookings === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
+      icon: CalendarCheck,
+    },
+    {
+      key: "admissionsConverted",
+      label: "Converted Leads",
+      displayValue: String(metrics.admissionsConverted),
       statusCaption:
-        metrics.pendingFeesAmount === null ? "No Data" : "Awaiting collection",
-      icon: CreditCard,
+        metrics.admissionsConverted === 0 && !hasDatabaseTables ? "No Data" : noDataLabel,
+      icon: CheckCircle2,
+    },
+    {
+      key: "conversionRate",
+      label: "Conversion Rate",
+      displayValue: `${metrics.conversionRate}%`,
+      statusCaption: hasDatabaseTables ? "CRM pipeline ratio" : "No Data",
+      icon: TrendingUp,
     },
   ];
 
   return (
-    <section aria-label="Key Performance Overview" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <section
+      aria-label="CRM Key Performance Overview"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+    >
       {cards.map((card) => {
         const Icon = card.icon;
         return (
@@ -98,14 +94,14 @@ export const OverviewKpiGrid: React.FC<OverviewKpiGridProps> = ({
                   <p className="text-2xl font-bold tracking-tight text-foreground">
                     {card.displayValue}
                   </p>
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    {card.statusCaption}
+                  </p>
                 </div>
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-secondary text-primary">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/70 bg-secondary text-primary">
                   <Icon className="h-4 w-4" aria-hidden="true" />
-                </div>
+                </span>
               </div>
-              <p className="mt-2.5 text-[11px] font-medium text-muted-foreground">
-                {card.statusCaption}
-              </p>
             </CardContent>
           </Card>
         );
