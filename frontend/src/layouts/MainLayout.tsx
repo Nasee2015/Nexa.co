@@ -53,33 +53,33 @@ export const MainLayout: React.FC = () => {
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null);
 
+  const canPreviewRoleDashboards = !session || session.role === "ceo";
+
   const isMarketingView =
     session?.role === "marketing_manager" ||
-    (!session &&
+    (canPreviewRoleDashboards &&
       (location.pathname === "/dashboard/marketing" ||
         location.pathname.startsWith("/marketing/")));
 
   const isMentorView =
     session?.role === "demo_mentor" ||
-    (!session &&
+    (canPreviewRoleDashboards &&
       (location.pathname === "/dashboard/mentor" ||
         location.pathname.startsWith("/mentor/")));
 
   const isCounsellorView =
     session?.role === "academic_counsellor" ||
-    (!session &&
+    (canPreviewRoleDashboards &&
       (location.pathname === "/dashboard/counsellor" ||
         location.pathname.startsWith("/counsellor/")));
 
-  const effectiveRole =
-    session?.role ??
-    (isMarketingView
-      ? "marketing_manager"
-      : isMentorView
-        ? "demo_mentor"
-        : isCounsellorView
-          ? "academic_counsellor"
-          : "ceo");
+  const effectiveRole = isMarketingView
+    ? "marketing_manager"
+    : isMentorView
+      ? "demo_mentor"
+      : isCounsellorView
+        ? "academic_counsellor"
+        : session?.role ?? "ceo";
 
   const visibleNavItems = React.useMemo(
     () => filterNavigationForRole(effectiveRole),
@@ -290,6 +290,20 @@ export const MainLayout: React.FC = () => {
 
           {/* UI Design System + Workspace Profile Footer */}
           <div className="shrink-0 space-y-2 border-t border-border p-3">
+            {canPreviewRoleDashboards && effectiveRole !== "ceo" ? (
+              <NavLink
+                to="/dashboard/ceo"
+                onClick={() => setIsMobileOpen(false)}
+                title={isSidebarCollapsed ? "Back to CEO Dashboard" : undefined}
+                className="flex items-center gap-3 rounded-lg border border-primary/30 bg-secondary/70 px-3 py-2 text-xs font-semibold text-primary transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!isSidebarCollapsed ? (
+                  <span className="truncate">Back to CEO Dashboard</span>
+                ) : null}
+              </NavLink>
+            ) : null}
+
             {effectiveRole === "ceo" ? (
               <NavLink
                 to={DESIGN_SYSTEM_NAV_META.path}
@@ -515,10 +529,27 @@ export const MainLayout: React.FC = () => {
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => navigate("/dashboard/ceo")}>
-                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                    <span>CEO Dashboard</span>
-                  </DropdownMenuItem>
+                  {canPreviewRoleDashboards ? (
+                    <>
+                      <DropdownMenuItem onSelect={() => navigate("/dashboard/ceo")}>
+                        <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                        <span>CEO Dashboard</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => navigate("/dashboard/marketing")}>
+                        <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                        <span>Marketing Dashboard</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => navigate("/dashboard/counsellor")}>
+                        <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                        <span>Academic Counsellor Dashboard</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => navigate("/dashboard/mentor")}>
+                        <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                        <span>Demo Mentor Dashboard</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>
+                  ) : null}
                   <DropdownMenuItem onSelect={() => navigate(DESIGN_SYSTEM_NAV_META.path)}>
                     <Palette className="h-4 w-4" aria-hidden="true" />
                     <span>UI Design System</span>

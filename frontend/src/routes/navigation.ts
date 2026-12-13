@@ -176,6 +176,22 @@ export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
     allowedRoles: ["ceo", "marketing_manager"],
   },
   {
+    key: "counsellor-dashboard",
+    label: "Academic Counsellor Dashboard",
+    path: "/dashboard/counsellor",
+    icon: UserCheck,
+    description: "Counsellor lead workspace, FIFO grab-10, follow-ups, demo scheduling, and admissions.",
+    allowedRoles: ["ceo"],
+  },
+  {
+    key: "mentor-dashboard",
+    label: "Demo Mentor Dashboard",
+    path: "/dashboard/mentor",
+    icon: GraduationCap,
+    description: "Assigned demo sessions, demo schedule, mentor feedback reports, and conversion points.",
+    allowedRoles: ["ceo"],
+  },
+  {
     key: "performance",
     label: "Staff Performance",
     path: "/performance",

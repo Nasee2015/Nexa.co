@@ -122,6 +122,8 @@ try {
       "User & Role Management",
       "CEO Dashboard",
       "Marketing Dashboard",
+      "Academic Counsellor Dashboard",
+      "Demo Mentor Dashboard",
       "Staff Performance",
       "Reports",
     ]
