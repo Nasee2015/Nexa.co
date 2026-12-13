@@ -8,8 +8,12 @@ const vite = await createServer({
 })
 
 try {
-  const { WAYTONE_ORGANIZATION, getSupabaseConfigurationSummary } =
-    await vite.ssrLoadModule("/frontend/src/services/index.ts")
+  const {
+    WAYTONE_ORGANIZATION,
+    getSupabaseConfigurationSummary,
+    createEmptyDashboardSnapshot,
+    fetchWaytoneDashboardSnapshot,
+  } = await vite.ssrLoadModule("/frontend/src/services/index.ts")
   const { getSupabaseEnvStatus } = await vite.ssrLoadModule(
     "/frontend/src/utils/index.ts"
   )
@@ -26,8 +30,8 @@ try {
   )
 
   let passed = 0
-  function test(name, fn) {
-    fn()
+  async function test(name, fn) {
+    await fn()
     console.log(`PASS: ${name}`)
     passed += 1
   }
@@ -142,7 +146,24 @@ try {
     }
   })
 
-  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.2 SMOKE TESTS PASSED.`)
+  await test("Step 15.3 dashboard service defaults cleanly to zero counts and empty states", async () => {
+    const empty = createEmptyDashboardSnapshot("Empty check")
+    assert.equal(empty.hasDatabaseTables, false)
+    assert.equal(empty.overview.totalStudents, 0)
+    assert.equal(empty.overview.newAdmissions, 0)
+    assert.equal(empty.overview.activeBatches, 0)
+    assert.equal(empty.overview.totalMentors, 0)
+    assert.equal(empty.overview.todaysAttendancePercentage, null)
+    assert.equal(empty.overview.pendingFeesAmount, null)
+    assert.deepEqual(empty.students.courseWiseCounts, [])
+    assert.deepEqual(empty.recentActivities, [])
+
+    const snapshot = await fetchWaytoneDashboardSnapshot()
+    assert.equal(typeof snapshot.statusMessage, "string")
+    assert.equal(Array.isArray(snapshot.recentActivities), true)
+  })
+
+  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.3 SMOKE TESTS PASSED.`)
 } finally {
   await vite.close()
 }

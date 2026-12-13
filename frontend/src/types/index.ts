@@ -4,4 +4,16 @@ export type {
   PlannedModuleMetadata,
   SupabaseEnvStatus,
   WaytoneRoleKey,
-} from "./common"
+} from "./common";
+export type {
+  AdmissionOverviewData,
+  AttendanceOverviewData,
+  BatchOverviewData,
+  CourseStudentCount,
+  DashboardOverviewMetrics,
+  DashboardSnapshot,
+  FinanceOverviewData,
+  RecentActivityItem,
+  StudentOverviewData,
+  TaskOverviewData,
+} from "./dashboard";
