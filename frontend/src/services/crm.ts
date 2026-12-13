@@ -1008,9 +1008,6 @@ export async function executeWaytoneBatchImport(params: {
   const sourceLookup = new Map(
     params.sources.map((src) => [src.name.trim().toLowerCase(), src.id]),
   );
-  const empLookup = new Map(
-    params.employees.map((emp) => [emp.fullName.trim().toLowerCase(), emp.userId]),
-  );
 
   let importedCount = 0;
   let skippedCount = 0;
@@ -1059,8 +1056,6 @@ export async function executeWaytoneBatchImport(params: {
       try {
         const sourceId =
           sourceLookup.get(row.mapped.leadSource.trim().toLowerCase()) ?? null;
-        const assigneeId =
-          empLookup.get(row.mapped.assignedEmployee.trim().toLowerCase()) ?? null;
 
         const leadId = await createWaytoneLead(params.companyId, {
           parentName: row.mapped.parentName,
@@ -1075,8 +1070,8 @@ export async function executeWaytoneBatchImport(params: {
           gender: row.mapped.gender,
           courseInterested: row.mapped.courseInterested,
           sourceId: sourceId ?? "",
-          enquiryDate: row.mapped.enquiryDate,
-          assignedTo: assigneeId ?? "",
+          enquiryDate: row.mapped.enquiryDate || new Date().toISOString().slice(0, 10),
+          assignedTo: "",
           priority: row.mapped.priority,
           stageId: "",
           nextFollowupDate: "",

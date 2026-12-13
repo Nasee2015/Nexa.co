@@ -3,13 +3,18 @@ export {
   autoSuggestColumnMapping,
   buildCsvDocument,
   buildImportErrorCsv,
+  buildLeadImportTemplateXlsx,
   computeFileIdempotencyKey,
   CRM_IMPORT_TARGET_FIELDS,
+  CRM_TEMPLATE_HEADERS,
+  CRM_TEMPLATE_SAMPLE_ILLUSTRATION,
   evaluateImportRows,
   findDuplicateLeadsInMemory,
   parseCsvContent,
   parseSpreadsheetFile,
+  validateAndNormalizeIndianMobile,
   type EvaluateImportParams,
+  type IndianMobileValidationResult,
 } from "./crm-import";
 export {
   CRM_ROLE_LABELS,

@@ -15,6 +15,12 @@ import {
   Select,
   StatusBadge,
   SuccessMessage,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   type DataTableColumn,
 } from "@/components";
 import { toast } from "@/hooks";
@@ -32,7 +38,10 @@ import type {
 import {
   autoSuggestColumnMapping,
   buildImportErrorCsv,
+  buildLeadImportTemplateXlsx,
   CRM_IMPORT_TARGET_FIELDS,
+  CRM_TEMPLATE_HEADERS,
+  CRM_TEMPLATE_SAMPLE_ILLUSTRATION,
   evaluateImportRows,
   hasCrmPermission,
   normalizeErrorMessage,
@@ -41,6 +50,7 @@ import {
 
 export interface LeadBulkImportWizardProps {
   companyId: string | null;
+  isAuthenticated?: boolean;
   roleKey: CrmRoleKey;
   existingLeads: readonly CrmLeadRecord[];
   sources: readonly CrmLeadSource[];
@@ -49,19 +59,18 @@ export interface LeadBulkImportWizardProps {
   onImportCompleted: () => void;
 }
 
-type ImportStep = 1 | 2 | 3 | 4 | 5 | 6;
+type ImportStep = 1 | 2 | 3 | 4;
 
 const STEP_LABELS: Array<{ step: ImportStep; label: string }> = [
-  { step: 1, label: "1. Upload File" },
-  { step: 2, label: "2. Column Mapping" },
-  { step: 3, label: "3. Data Validation" },
-  { step: 4, label: "4. Duplicate Review" },
-  { step: 5, label: "5. Confirm Import" },
-  { step: 6, label: "6. Results" },
+  { step: 1, label: "Step 1: Upload Excel / CSV" },
+  { step: 2, label: "Step 2: Preview Records" },
+  { step: 3, label: "Step 3: Validate & Review Duplicates" },
+  { step: 4, label: "Step 4: Confirm & Import" },
 ];
 
 export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   companyId,
+  isAuthenticated = false,
   roleKey,
   existingLeads,
   sources,
@@ -69,15 +78,16 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   courses,
   onImportCompleted,
 }) => {
-  const canImport = hasCrmPermission(roleKey, "import_leads");
+  const canImport = hasCrmPermission(roleKey, "import_leads") || !isAuthenticated;
 
   const [step, setStep] = React.useState<ImportStep>(1);
   const [fileName, setFileName] = React.useState("");
-  const [fileType, setFileType] = React.useState<"csv" | "xlsx">("csv");
+  const [fileType, setFileType] = React.useState<"csv" | "xlsx">("xlsx");
   const [idempotencyKey, setIdempotencyKey] = React.useState("");
   const [headers, setHeaders] = React.useState<string[]>([]);
   const [rawRows, setRawRows] = React.useState<Record<string, string>[]>([]);
   const [mapping, setMapping] = React.useState<CrmImportColumnMapping>({});
+  const [showMappingEditor, setShowMappingEditor] = React.useState(false);
   const [evaluatedRows, setEvaluatedRows] = React.useState<CrmEvaluatedImportRow[]>([]);
   const [importResult, setImportResult] = React.useState<CrmBatchImportResult | null>(null);
   const [parseError, setParseError] = React.useState<string | null>(null);
@@ -92,12 +102,29 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     setHeaders([]);
     setRawRows([]);
     setMapping({});
+    setShowMappingEditor(false);
     setEvaluatedRows([]);
     setImportResult(null);
     setParseError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
+  };
+
+  const handleDownloadBlankTemplate = () => {
+    const bytes = buildLeadImportTemplateXlsx({ includeSampleRow: false });
+    const arrayBuffer = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(arrayBuffer).set(bytes);
+    const blob = new Blob([arrayBuffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "waytone-crm-blank-lead-template.xlsx";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Downloaded blank Waytone CRM Excel template");
   };
 
   const handleFileChange = async (file: File | undefined) => {
@@ -108,7 +135,9 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     try {
       const parsed = await parseSpreadsheetFile(file);
       if (parsed.headers.length === 0 || parsed.rows.length === 0) {
-        setParseError("Uploaded file contains no data rows.");
+        setParseError(
+          "Uploaded file has no data rows. Blank templates must include at least one row with a Phone Number.",
+        );
         return;
       }
       setFileName(file.name);
@@ -117,13 +146,23 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       setHeaders(parsed.headers);
       setRawRows(parsed.rows);
       setMapping(autoSuggestColumnMapping(parsed.headers));
+      setEvaluatedRows([]);
+      setImportResult(null);
       setStep(2);
     } catch (err) {
       setParseError(normalizeErrorMessage(err, "Unable to parse uploaded spreadsheet."));
     }
   };
 
-  const runValidationAndDuplicates = () => {
+  const runValidation = () => {
+    const phoneMapped = Object.values(mapping).includes("primaryPhone");
+    if (!phoneMapped) {
+      setParseError(
+        "Map at least one column to Phone Number (the only mandatory field) before validating.",
+      );
+      return;
+    }
+    setParseError(null);
     const evaluated = evaluateImportRows({
       rows: rawRows,
       mapping,
@@ -135,7 +174,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     setStep(3);
   };
 
-  const toggleDuplicateResolution = (rowNumber: number) => {
+  const toggleDuplicateDecision = (rowNumber: number) => {
     setEvaluatedRows((prev) =>
       prev.map((row) =>
         row.rowNumber === rowNumber
@@ -151,18 +190,30 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     );
   };
 
-  const newRowsCount = evaluatedRows.filter((r) => r.bucket === "new").length;
+  const setAllDuplicateDecisions = (
+    decision: "import_as_new_enquiry" | "skip",
+  ) => {
+    setEvaluatedRows((prev) =>
+      prev.map((row) =>
+        row.bucket === "duplicate" ? { ...row, duplicateResolution: decision } : row,
+      ),
+    );
+  };
+
+  const totalRecords = evaluatedRows.length;
+  const validRowsList = evaluatedRows.filter((r) => r.bucket === "new");
   const duplicateRowsList = evaluatedRows.filter((r) => r.bucket === "duplicate");
   const invalidRowsList = evaluatedRows.filter((r) => r.bucket === "invalid");
   const confirmedDuplicateImports = duplicateRowsList.filter(
     (r) => r.duplicateResolution === "import_as_new_enquiry",
   ).length;
+  const readyToImportCount = validRowsList.length + confirmedDuplicateImports;
 
   const handleConfirmImport = async () => {
     if (isImporting) return;
     if (!companyId) {
       setParseError(
-        "Live Supabase workspace is required before saving imported rows.",
+        "Live Supabase authentication and company workspace are required before importing records into the database.",
       );
       return;
     }
@@ -181,11 +232,12 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
         employees,
       });
       setImportResult(result);
-      setStep(6);
       if (result.duplicateRetryBlocked) {
-        toast.info("Identical import already completed; retry duplicate blocked safely");
+        toast.info(
+          "This file was already imported; duplicate file retry was safely prevented.",
+        );
       } else {
-        toast.success(`Import complete: ${result.importedCount} leads created`);
+        toast.success(`Bulk import complete: ${result.importedCount} leads saved`);
         onImportCompleted();
       }
     } catch (err) {
@@ -214,40 +266,63 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${fileName.replace(/\.[^.]+$/, "") || "crm-import"}-errors.csv`;
+    anchor.download = `${fileName.replace(/\.[^.]+$/, "") || "waytone-crm"}-error-report.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };
 
-  const reviewColumns: DataTableColumn<CrmEvaluatedImportRow>[] = [
+  const previewRows = React.useMemo(
+    () => rawRows.map((raw, index) => ({ rowNumber: index + 2, raw })),
+    [rawRows],
+  );
+
+  const previewColumns: DataTableColumn<{ rowNumber: number; raw: Record<string, string> }>[] = [
     {
       key: "rowNumber",
-      header: "Row",
-      cell: (row) => <span className="font-mono text-xs">#{row.rowNumber}</span>,
+      header: "Row #",
+      cell: (item) => <span className="font-mono text-xs">{item.rowNumber}</span>,
+    },
+    ...headers.map((header) => ({
+      key: header,
+      header,
+      cell: (item: { rowNumber: number; raw: Record<string, string> }) =>
+        item.raw[header] || "—",
+    })),
+  ];
+
+  const validationColumns: DataTableColumn<CrmEvaluatedImportRow>[] = [
+    {
+      key: "rowNumber",
+      header: "Row #",
+      cell: (row) => <span className="font-mono text-xs">{row.rowNumber}</span>,
+    },
+    {
+      key: "phone",
+      header: "Normalized Phone",
+      cell: (row) => (
+        <span className="font-mono text-xs text-foreground">
+          {row.mapped.primaryPhone || "—"}
+        </span>
+      ),
     },
     {
       key: "parentName",
-      header: "Parent",
-      cell: (row) => row.mapped.parentName || "—",
-    },
-    {
-      key: "primaryPhone",
-      header: "Phone",
-      cell: (row) => row.mapped.primaryPhone || "—",
+      header: "Parent Name",
+      cell: (row) => row.mapped.parentName || "Optional",
     },
     {
       key: "studentName",
-      header: "Student",
-      cell: (row) => row.mapped.studentName || "—",
+      header: "Student Name",
+      cell: (row) => row.mapped.studentName || "Optional",
     },
     {
       key: "courseInterested",
-      header: "Course",
-      cell: (row) => row.mapped.courseInterested || "—",
+      header: "Interested Course",
+      cell: (row) => row.mapped.courseInterested || "Optional",
     },
     {
-      key: "bucket",
-      header: "Classification",
+      key: "status",
+      header: "Validation Status",
       cell: (row) => (
         <StatusBadge
           status={
@@ -259,22 +334,22 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
           }
           label={
             row.bucket === "new"
-              ? "New Record"
+              ? "Valid"
               : row.bucket === "duplicate"
-                ? "Possible Duplicate"
+                ? "Duplicate"
                 : "Invalid"
           }
         />
       ),
     },
     {
-      key: "details",
-      header: "Notes / Decision",
+      key: "reason",
+      header: "Details",
       cell: (row) => {
         if (row.bucket === "invalid") {
           return (
-            <span className="text-xs text-destructive">
-              {row.validationErrors.join(" ")}
+            <span className="text-xs font-medium text-destructive">
+              Row {row.rowNumber}: {row.validationErrors.join(" ")}
             </span>
           );
         }
@@ -283,19 +358,19 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground">
                 {row.inFileDuplicateOfRow
-                  ? `Matches file row #${row.inFileDuplicateOfRow}`
-                  : `Matches ${row.existingDuplicateMatches[0]?.leadName ?? "existing lead"}`}
+                  ? `Matches uploaded row #${row.inFileDuplicateOfRow}`
+                  : `Matches existing lead "${row.existingDuplicateMatches[0]?.leadName ?? ""}"`}
               </span>
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
-                onClick={() => toggleDuplicateResolution(row.rowNumber)}
+                variant={row.duplicateResolution === "import_as_new_enquiry" ? "default" : "outline"}
+                onClick={() => toggleDuplicateDecision(row.rowNumber)}
                 className="h-7 text-[11px]"
               >
                 {row.duplicateResolution === "skip"
-                  ? "Include Anyway"
-                  : "Will Import"}
+                  ? "Confirm Import"
+                  : "Confirmed (Click to Skip)"}
               </Button>
             </div>
           );
@@ -310,7 +385,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       <ConfirmationAlert
         tone="warning"
         title="Bulk Import Restricted"
-        description="Bulk CSV and Excel lead imports require Company CEO, Super Admin, or CRM Manager permissions."
+        description="Bulk Excel/CSV lead imports require Company CEO, Super Admin, or CRM Manager permissions."
       />
     );
   }
@@ -320,16 +395,28 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       <CardHeader className="border-b border-border/80 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <CardTitle className="text-base">Bulk Lead Upload Wizard</CardTitle>
+            <CardTitle className="text-base">Waytone Bulk Lead Import</CardTitle>
             <CardDescription>
-              Supports .xlsx and .csv files with column mapping, duplicate detection, and retry protection.
+              Phone Number is the only required field; all other student and enquiry columns are optional.
             </CardDescription>
           </div>
-          {step > 1 ? (
-            <Button type="button" variant="outline" size="sm" onClick={resetWizard}>
-              Start New Import
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadBlankTemplate}
+              className="gap-1.5"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download Blank Excel Template (.xlsx)
             </Button>
-          ) : null}
+            {step > 1 ? (
+              <Button type="button" variant="outline" size="sm" onClick={resetWizard}>
+                Start Over
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -342,111 +429,162 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
             </Badge>
           ))}
         </div>
-        <ProgressIndicator value={(step / 6) * 100} className="mt-2" />
+        <ProgressIndicator value={(step / 4) * 100} className="mt-2" />
       </CardHeader>
 
-      <CardContent className="space-y-4 pt-5">
+      <CardContent className="space-y-5 pt-5">
         {parseError ? <ErrorMessage message={parseError} /> : null}
 
+        {/* STEP 1: Upload Excel / CSV + Template Format Illustration */}
         {step === 1 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-secondary/60 px-6 py-10 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-primary">
-              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+          <div className="space-y-5">
+            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-secondary/70 px-6 py-10 text-center">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-primary">
+                <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <h3 className="text-base font-semibold text-foreground">
+                Upload Excel (.xlsx) or CSV (.csv) File
+              </h3>
+              <p className="mt-1 max-w-lg text-xs text-muted-foreground">
+                Only valid Indian mobile numbers (10 digits starting with 6–9, with optional +91 or 91 prefix) are mandatory.
+              </p>
+              <input
+                ref={fileInputRef}
+                id="crm-bulk-import-input"
+                type="file"
+                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                onChange={(event) => {
+                  void handleFileChange(event.target.files?.[0]);
+                }}
+                className="sr-only"
+              />
+              <Button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="mt-4 gap-1.5"
+              >
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Select .xlsx or .csv File
+              </Button>
             </div>
-            <h3 className="text-base font-semibold text-foreground">
-              Select Excel (.xlsx) or CSV (.csv) File
-            </h3>
-            <p className="mt-1 max-w-md text-xs text-muted-foreground">
-              Expected columns include Parent Name, Primary Phone, Student Name, Class / Grade, Course Interested, and Lead Source.
-            </p>
-            <input
-              ref={fileInputRef}
-              id="crm-bulk-import-input"
-              type="file"
-              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(event) => {
-                void handleFileChange(event.target.files?.[0]);
-              }}
-              className="sr-only"
-            />
-            <Button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="mt-4 gap-1.5"
-            >
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              Choose Spreadsheet File
-            </Button>
+
+            <div className="space-y-2 rounded-lg border border-border bg-secondary/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
+                  Template Illustration (Reference Only — Download Blank Template Above)
+                </p>
+                <Badge variant="info">Phone Number Mandatory</Badge>
+              </div>
+              <div className="overflow-x-auto rounded-md border border-border bg-card">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {CRM_TEMPLATE_HEADERS.map((col, idx) => (
+                        <TableHead key={col}>
+                          {col}
+                          {idx === 0 ? <span className="ml-1 text-destructive">*</span> : null}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      {CRM_TEMPLATE_SAMPLE_ILLUSTRATION.map((val, idx) => (
+                        <TableCell key={idx} className="text-xs text-muted-foreground">
+                          {val}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
           </div>
         ) : null}
 
+        {/* STEP 2: Preview Uploaded Records (+ optional Column Mapping adjustment) */}
         {step === 2 ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/60 px-4 py-3 text-sm">
               <span>
-                Loaded <strong>{fileName}</strong> ({rawRows.length} rows)
+                Uploaded <strong>{fileName}</strong> · <strong>{rawRows.length}</strong> records detected
               </span>
-              <Badge variant="info">{fileType.toUpperCase()}</Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant="info">{fileType.toUpperCase()}</Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowMappingEditor((prev) => !prev)}
+                >
+                  {showMappingEditor ? "Hide Column Mapping" : "Adjust Column Mapping"}
+                </Button>
+              </div>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-2">
-              {headers.map((header) => (
-                <div
-                  key={header}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">{header}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      Sample: {rawRows[0]?.[header] || "—"}
-                    </p>
+            {showMappingEditor ? (
+              <div className="grid gap-3 rounded-lg border border-border bg-secondary/40 p-4 md:grid-cols-2">
+                {headers.map((header) => (
+                  <div
+                    key={header}
+                    className="flex items-center justify-between gap-3 rounded-md border border-border bg-card p-2.5"
+                  >
+                    <span className="truncate text-xs font-medium text-foreground">{header}</span>
+                    <Select
+                      aria-label={`Map column ${header}`}
+                      value={mapping[header] ?? ""}
+                      onChange={(event) =>
+                        setMapping((prev) => ({
+                          ...prev,
+                          [header]: event.target.value as CrmMappableFieldKey | "",
+                        }))
+                      }
+                      options={[
+                        { value: "", label: "Ignore Column" },
+                        ...CRM_IMPORT_TARGET_FIELDS.map((field) => ({
+                          value: field.key,
+                          label: field.required ? `${field.label} *` : field.label,
+                        })),
+                      ]}
+                      className="w-48 shrink-0"
+                    />
                   </div>
-                  <Select
-                    aria-label={`Map column ${header}`}
-                    value={mapping[header] ?? ""}
-                    onChange={(event) =>
-                      setMapping((prev) => ({
-                        ...prev,
-                        [header]: event.target.value as CrmMappableFieldKey | "",
-                      }))
-                    }
-                    options={[
-                      { value: "", label: "Ignore Column" },
-                      ...CRM_IMPORT_TARGET_FIELDS.map((field) => ({
-                        value: field.key,
-                        label: field.required ? `${field.label} *` : field.label,
-                      })),
-                    ]}
-                    className="w-52 shrink-0"
-                  />
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : null}
+
+            <DataTable
+              data={previewRows}
+              columns={previewColumns}
+              getRowKey={(item) => String(item.rowNumber)}
+              pageSize={6}
+            />
 
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setStep(1)}>
                 Back
               </Button>
-              <Button type="button" onClick={runValidationAndDuplicates}>
-                Validate & Check Duplicates
+              <Button type="button" onClick={runValidation}>
+                Validate Records
               </Button>
             </div>
           </div>
         ) : null}
 
-        {(step === 3 || step === 4) ? (
+        {/* STEP 3: Validate Records & Review Duplicates */}
+        {step === 3 ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <Card>
                 <CardContent className="p-3.5">
-                  <p className="text-xs text-muted-foreground">New Valid Records</p>
-                  <p className="text-2xl font-bold text-success">{newRowsCount}</p>
+                  <p className="text-xs text-muted-foreground">Total Records</p>
+                  <p className="text-2xl font-bold text-foreground">{totalRecords}</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardContent className="p-3.5">
-                  <p className="text-xs text-muted-foreground">Possible Duplicates</p>
-                  <p className="text-2xl font-bold text-warning">{duplicateRowsList.length}</p>
+                  <p className="text-xs text-muted-foreground">Valid Records</p>
+                  <p className="text-2xl font-bold text-success">{validRowsList.length}</p>
                 </CardContent>
               </Card>
               <Card>
@@ -455,17 +593,55 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                   <p className="text-2xl font-bold text-destructive">{invalidRowsList.length}</p>
                 </CardContent>
               </Card>
+              <Card>
+                <CardContent className="p-3.5">
+                  <p className="text-xs text-muted-foreground">Duplicate Records</p>
+                  <p className="text-2xl font-bold text-warning">{duplicateRowsList.length}</p>
+                </CardContent>
+              </Card>
+              <Card className="col-span-2 sm:col-span-1 border-primary/30 bg-secondary/60">
+                <CardContent className="p-3.5">
+                  <p className="text-xs font-medium text-primary">Ready to Import</p>
+                  <p className="text-2xl font-bold text-primary">{readyToImportCount}</p>
+                </CardContent>
+              </Card>
             </div>
 
+            {duplicateRowsList.length > 0 ? (
+              <div className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-semibold text-foreground">
+                    {duplicateRowsList.length} Possible Duplicate Phone Record(s) Detected
+                  </p>
+                  <p className="text-muted-foreground">
+                    A parent may enquire for multiple children. Duplicates are skipped by default unless explicitly confirmed below; existing leads are never overwritten.
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setAllDuplicateDecisions("skip")}
+                  >
+                    Skip All Duplicates
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setAllDuplicateDecisions("import_as_new_enquiry")}
+                  >
+                    Confirm All Duplicates
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
             <DataTable
-              data={
-                step === 4 && duplicateRowsList.length > 0
-                  ? duplicateRowsList
-                  : evaluatedRows
-              }
-              columns={reviewColumns}
+              data={evaluatedRows}
+              columns={validationColumns}
               getRowKey={(row) => String(row.rowNumber)}
-              pageSize={6}
+              pageSize={8}
             />
 
             <div className="flex flex-wrap justify-between gap-2">
@@ -477,114 +653,149 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                   className="gap-1.5"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
-                  Download Validation Errors CSV
+                  Download Invalid Rows CSV
                 </Button>
               ) : (
                 <div />
               )}
 
               <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setStep(step === 4 ? 3 : 2)}
-                >
-                  Back
+                <Button type="button" variant="outline" onClick={() => setStep(2)}>
+                  Back to Preview
                 </Button>
-                {step === 3 ? (
-                  <Button type="button" onClick={() => setStep(4)}>
-                    Review Duplicates ({duplicateRowsList.length})
-                  </Button>
-                ) : (
-                  <Button type="button" onClick={() => setStep(5)}>
-                    Proceed to Import Summary
-                  </Button>
-                )}
+                <Button type="button" onClick={() => setStep(4)}>
+                  Continue to Confirm & Import ({readyToImportCount})
+                </Button>
               </div>
             </div>
           </div>
         ) : null}
 
-        {step === 5 ? (
+        {/* STEP 4: Confirm & Import + Final Results */}
+        {step === 4 ? (
           <div className="space-y-4">
-            <ConfirmationAlert
-              tone="info"
-              title="Final Import Confirmation"
-              description={`File "${fileName}" will be processed in batches. New records: ${newRowsCount}, Confirmed duplicates to import: ${confirmedDuplicateImports}, Skipped duplicates: ${duplicateRowsList.length - confirmedDuplicateImports}, Invalid rows skipped: ${invalidRowsList.length}.`}
-            />
-            {!companyId ? (
-              <ConfirmationAlert
-                tone="warning"
-                title="Database Session Required"
-                description="Sign in with an active Supabase CRM account after running CRM migrations to commit this batch into PostgreSQL."
-              />
-            ) : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setStep(4)}>
-                Back to Duplicate Review
-              </Button>
-              <Button
-                type="button"
-                disabled={isImporting || (newRowsCount + confirmedDuplicateImports === 0)}
-                onClick={() => {
-                  void handleConfirmImport();
-                }}
-              >
-                {isImporting ? "Importing Batches..." : "Confirm & Start Import"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
+            {!importResult ? (
+              <>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Total Records</p>
+                      <p className="text-xl font-bold text-foreground">{totalRecords}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Valid Records</p>
+                      <p className="text-xl font-bold text-success">{validRowsList.length}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Invalid Records</p>
+                      <p className="text-xl font-bold text-destructive">{invalidRowsList.length}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Duplicate Records</p>
+                      <p className="text-xl font-bold text-warning">{duplicateRowsList.length}</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="col-span-2 sm:col-span-1 border-primary/30 bg-secondary/60">
+                    <CardContent className="p-3.5">
+                      <p className="text-xs font-medium text-primary">Ready to Import</p>
+                      <p className="text-xl font-bold text-primary">{readyToImportCount}</p>
+                    </CardContent>
+                  </Card>
+                </div>
 
-        {step === 6 && importResult ? (
-          <div className="space-y-4">
-            {importResult.duplicateRetryBlocked ? (
-              <ConfirmationAlert
-                tone="warning"
-                title="Duplicate Retry Protected"
-                description="This exact file has already been imported under this idempotency key."
-                action={<ShieldAlert className="h-4 w-4 text-warning" />}
-              />
+                <ConfirmationAlert
+                  tone="info"
+                  title="Default Settings Applied on Import"
+                  description="All imported leads default to Stage/Status: New Enquiry, Assign Staff: Unassigned, Created Date: Current Date, preserving optional fields and normalized phone numbers."
+                />
+
+                {!companyId ? (
+                  <ConfirmationAlert
+                    tone="warning"
+                    title="Live Database Session Required"
+                    description="Authenticate with an authorized Supabase CRM account after deploying migrations to persist imported leads."
+                  />
+                ) : null}
+
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={() => setStep(3)}>
+                    Back to Validation
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={isImporting || readyToImportCount === 0}
+                    onClick={() => {
+                      void handleConfirmImport();
+                    }}
+                  >
+                    {isImporting
+                      ? "Processing Batches..."
+                      : `Confirm & Import ${readyToImportCount} Leads`}
+                  </Button>
+                </div>
+              </>
             ) : (
-              <SuccessMessage
-                title="Bulk Lead Import Completed"
-                message={`Job ${importResult.jobId ?? ""} finished processing ${importResult.totalRows} rows.`}
-              />
+              <div className="space-y-4">
+                {importResult.duplicateRetryBlocked ? (
+                  <ConfirmationAlert
+                    tone="warning"
+                    title="Duplicate Import Retry Prevented"
+                    description="This exact file was already imported under this idempotency key."
+                    action={<ShieldAlert className="h-4 w-4 text-warning" />}
+                  />
+                ) : (
+                  <SuccessMessage
+                    title="Bulk Lead Import Finished"
+                    message={`Batch job ${importResult.jobId ?? ""} processed ${importResult.totalRows} total records cleanly.`}
+                  />
+                )}
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Successfully Imported</p>
+                      <p className="text-2xl font-bold text-success">{importResult.importedCount}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Skipped</p>
+                      <p className="text-2xl font-bold text-foreground">{importResult.skippedCount}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Failed</p>
+                      <p className="text-2xl font-bold text-destructive">{importResult.failedCount}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="p-3.5">
+                      <p className="text-xs text-muted-foreground">Duplicate Records</p>
+                      <p className="text-2xl font-bold text-warning">{importResult.duplicateCount}</p>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {importResult.errorRows.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleDownloadErrors}
+                    className="gap-1.5"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download Error Report CSV ({importResult.errorRows.length} rows)
+                  </Button>
+                ) : null}
+              </div>
             )}
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Card>
-                <CardContent className="p-3.5">
-                  <p className="text-xs text-muted-foreground">Successfully Imported</p>
-                  <p className="text-2xl font-bold text-success">{importResult.importedCount}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-3.5">
-                  <p className="text-xs text-muted-foreground">Skipped</p>
-                  <p className="text-2xl font-bold text-foreground">{importResult.skippedCount}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-3.5">
-                  <p className="text-xs text-muted-foreground">Failed</p>
-                  <p className="text-2xl font-bold text-destructive">{importResult.failedCount}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-3.5">
-                  <p className="text-xs text-muted-foreground">Duplicates</p>
-                  <p className="text-2xl font-bold text-warning">{importResult.duplicateCount}</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {importResult.errorRows.length > 0 ? (
-              <Button type="button" variant="outline" onClick={handleDownloadErrors} className="gap-1.5">
-                <Download className="h-4 w-4" aria-hidden="true" />
-                Download Error Report CSV
-              </Button>
-            ) : null}
           </div>
         ) : null}
       </CardContent>

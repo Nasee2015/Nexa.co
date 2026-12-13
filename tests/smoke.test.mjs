@@ -39,6 +39,9 @@ try {
     autoSuggestColumnMapping,
     evaluateImportRows,
     buildImportErrorCsv,
+    buildLeadImportTemplateXlsx,
+    CRM_TEMPLATE_HEADERS,
+    validateAndNormalizeIndianMobile,
     resolveCrmPermissions,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { WAYTONE_PLANNED_MODULES } = await vite.ssrLoadModule(
@@ -272,22 +275,35 @@ try {
     assert.equal(resolveCrmPermissions("company_ceo").delete_lead, true)
     assert.throws(() => exportCrmLeadsToCsv("crm_employee", []))
 
-    // Controlled CSV test fixture (never inserted into Supabase)
+    // Indian mobile validation & normalization checks
+    assert.deepEqual(validateAndNormalizeIndianMobile("+91 98765-43210"), {
+      isValid: true,
+      normalized: "9876543210",
+      error: null,
+    })
+    assert.equal(validateAndNormalizeIndianMobile("919876543210").normalized, "9876543210")
+    assert.equal(validateAndNormalizeIndianMobile("09876543210").normalized, "9876543210")
+    assert.equal(validateAndNormalizeIndianMobile("5123456789").isValid, false)
+    assert.equal(validateAndNormalizeIndianMobile("").isValid, false)
+
+    // Controlled CSV test fixture (phone-only row passes; duplicates detected; invalid numbers rejected)
     const csvSample = [
-      "Parent Name,Phone,Student,Class,Course,Source,Email",
-      "Test Parent A,+91 98765 00001,Child One,Grade 8,Web Coding,Instagram,parenta@example.com",
-      "Test Parent A,9876500001,Child One,Grade 8,Web Coding,Instagram,parenta@example.com",
-      "Test Parent B,123,Child Two,Grade 6,,UnknownSource,bad-email",
+      "Phone Number,Parent Name,Student Name,Student Class,Interested Course,Lead Source,Notes",
+      "9876500009,,,,,,",
+      "+91 98765 00001,Test Parent A,Child One,Grade 8,Web Coding,Instagram,First child",
+      "9876500001,Test Parent A,Child Two,Grade 6,Web Coding,Instagram,Second child",
+      "5123456789,Bad Number Parent,,,,,Invalid starting digit",
     ].join("\n")
 
     const parsedCsv = parseCsvContent(csvSample)
     assert.equal(parsedCsv.headers.length, 7)
-    assert.equal(parsedCsv.rows.length, 3)
+    assert.equal(parsedCsv.rows.length, 4)
 
     const suggested = autoSuggestColumnMapping(parsedCsv.headers)
+    assert.equal(suggested["Phone Number"], "primaryPhone")
     assert.equal(suggested["Parent Name"], "parentName")
-    assert.equal(suggested["Phone"], "primaryPhone")
-    assert.equal(suggested["Course"], "courseInterested")
+    assert.equal(suggested["Student Class"], "gradeClass")
+    assert.equal(suggested["Interested Course"], "courseInterested")
 
     const evaluated = evaluateImportRows({
       rows: parsedCsv.rows,
@@ -295,16 +311,31 @@ try {
       existingLeads: [],
       knownCourses: ["Web Coding"],
     })
-    assert.equal(evaluated[0].bucket, "new")
-    assert.equal(evaluated[1].bucket, "duplicate")
-    assert.equal(evaluated[1].inFileDuplicateOfRow, 2)
-    assert.equal(evaluated[2].bucket, "invalid")
-    assert.ok(evaluated[2].validationErrors.length >= 3)
+    assert.equal(evaluated[0].bucket, "new", "Phone-only lead must be valid cleanly")
+    assert.equal(evaluated[0].mapped.primaryPhone, "9876500009")
+    assert.equal(evaluated[0].mapped.assignedEmployee, "")
+    assert.equal(evaluated[1].bucket, "new")
+    assert.equal(evaluated[1].mapped.primaryPhone, "9876500001")
+    assert.equal(evaluated[2].bucket, "duplicate")
+    assert.equal(evaluated[2].inFileDuplicateOfRow, 3)
+    assert.equal(evaluated[3].bucket, "invalid")
+    assert.equal(evaluated[3].rowNumber, 5)
+    assert.ok(evaluated[3].validationErrors[0].includes("Invalid Indian mobile number"))
 
     const errCsv = buildImportErrorCsv([
-      { rowNumber: evaluated[2].rowNumber, reason: evaluated[2].validationErrors.join(" "), raw: evaluated[2].raw },
+      { rowNumber: evaluated[3].rowNumber, reason: evaluated[3].validationErrors.join(" "), raw: evaluated[3].raw },
     ])
     assert.ok(errCsv.includes("Row Number"))
+
+    // Verify blank downloadable Excel template generator (.xlsx)
+    const blankTemplateBytes = buildLeadImportTemplateXlsx({ includeSampleRow: false })
+    const blankFile = new File([blankTemplateBytes], "waytone-crm-blank-lead-template.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    })
+    const parsedBlankTemplate = await parseSpreadsheetFile(blankFile)
+    assert.equal(parsedBlankTemplate.fileType, "xlsx")
+    assert.deepEqual(parsedBlankTemplate.headers, [...CRM_TEMPLATE_HEADERS])
+    assert.equal(parsedBlankTemplate.rows.length, 0, "Blank template must contain zero sample rows")
 
     // Build genuine minimal .xlsx archive using fflate & verify parseSpreadsheetFile
     const { zipSync, strToU8 } = await import("fflate")

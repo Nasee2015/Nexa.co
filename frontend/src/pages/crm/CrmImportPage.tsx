@@ -64,6 +64,7 @@ export const CrmImportPage: React.FC = () => {
         <>
           <LeadBulkImportWizard
             companyId={workspace.companyId}
+            isAuthenticated={workspace.isAuthenticated}
             roleKey={workspace.roleKey}
             existingLeads={workspace.leads}
             sources={workspace.sources}

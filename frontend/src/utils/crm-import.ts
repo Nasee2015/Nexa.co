@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from "fflate";
 import { readSheet } from "read-excel-file/universal";
 import type {
   CrmDuplicateMatch,
@@ -9,13 +10,74 @@ import type {
   CrmMappableFieldKey,
   CrmMappedLeadRow,
 } from "@/types";
-import { validateEmail, validatePhone } from "./validation";
+import { validateEmail } from "./validation";
+
+export const CRM_TEMPLATE_HEADERS = [
+  "Phone Number",
+  "Parent Name",
+  "Student Name",
+  "Student Class",
+  "Interested Course",
+  "Lead Source",
+  "Notes",
+] as const;
+
+export const CRM_TEMPLATE_SAMPLE_ILLUSTRATION = [
+  "9876543210",
+  "Optional",
+  "Optional",
+  "Optional",
+  "Optional",
+  "Optional",
+  "Optional",
+] as const;
+
+export interface IndianMobileValidationResult {
+  isValid: boolean;
+  normalized: string;
+  error: string | null;
+}
+
+/**
+ * Validates and normalizes an Indian mobile number.
+ * Accepts optional +91, 91, or leading 0 prefixes and strips spaces/punctuation.
+ */
+export function validateAndNormalizeIndianMobile(
+  rawPhone: string,
+): IndianMobileValidationResult {
+  const trimmed = rawPhone.trim();
+  if (!trimmed) {
+    return {
+      isValid: false,
+      normalized: "",
+      error: "Phone Number is required.",
+    };
+  }
+
+  let digits = trimmed.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
+  }
+
+  if (!/^[6-9]\d{9}$/.test(digits)) {
+    return {
+      isValid: false,
+      normalized: "",
+      error: `Invalid Indian mobile number "${trimmed}". Must be 10 digits starting with 6-9 (optional +91 or 91 prefix).`,
+    };
+  }
+
+  return { isValid: true, normalized: digits, error: null };
+}
 
 function canonicalPhoneComparisonKey(rawPhone: string): string {
-  const digits = rawPhone.replace(/\D/g, "");
-  if (!digits) {
-    return "";
+  const checked = validateAndNormalizeIndianMobile(rawPhone);
+  if (checked.isValid) {
+    return checked.normalized;
   }
+  const digits = rawPhone.replace(/\D/g, "");
   if (digits.length === 12 && digits.startsWith("91")) {
     return digits.slice(2);
   }
@@ -30,22 +92,22 @@ export const CRM_IMPORT_TARGET_FIELDS: Array<{
   label: string;
   required?: boolean;
 }> = [
-  { key: "parentName", label: "Parent Name", required: true },
-  { key: "primaryPhone", label: "Primary Phone", required: true },
+  { key: "primaryPhone", label: "Phone Number", required: true },
+  { key: "parentName", label: "Parent Name" },
+  { key: "studentName", label: "Student Name" },
+  { key: "gradeClass", label: "Student Class" },
+  { key: "courseInterested", label: "Interested Course" },
+  { key: "leadSource", label: "Lead Source" },
+  { key: "notes", label: "Notes" },
   { key: "whatsappNumber", label: "WhatsApp Number" },
   { key: "email", label: "Email" },
   { key: "address", label: "Address" },
   { key: "place", label: "Place" },
-  { key: "studentName", label: "Student Name", required: true },
-  { key: "gradeClass", label: "Class / Grade" },
   { key: "age", label: "Age" },
   { key: "gender", label: "Gender" },
-  { key: "courseInterested", label: "Course Interested", required: true },
-  { key: "leadSource", label: "Lead Source" },
   { key: "enquiryDate", label: "Enquiry Date" },
   { key: "assignedEmployee", label: "Assigned Employee" },
   { key: "priority", label: "Priority" },
-  { key: "notes", label: "Notes" },
 ];
 
 const HEADER_ALIAS_MAP: Record<string, CrmMappableFieldKey> = {
@@ -59,6 +121,7 @@ const HEADER_ALIAS_MAP: Record<string, CrmMappableFieldKey> = {
   "primary phone": "primaryPhone",
   "phone number": "primaryPhone",
   mobile: "primaryPhone",
+  "mobile number": "primaryPhone",
   whatsapp: "whatsappNumber",
   "whatsapp number": "whatsappNumber",
   email: "email",
@@ -74,10 +137,10 @@ const HEADER_ALIAS_MAP: Record<string, CrmMappableFieldKey> = {
   class: "gradeClass",
   grade: "gradeClass",
   "class / grade": "gradeClass",
-  age: "age",
-  gender: "gender",
+  "student class": "gradeClass",
   course: "courseInterested",
   "course interested": "courseInterested",
+  "interested course": "courseInterested",
   program: "courseInterested",
   source: "leadSource",
   "lead source": "leadSource",
@@ -333,7 +396,6 @@ export function evaluateImportRows({
   knownEmployees = [],
 }: EvaluateImportParams): CrmEvaluatedImportRow[] {
   const emailValidator = validateEmail("Email");
-  const phoneValidator = validatePhone("Primary Phone");
 
   const normalizedCourseSet = new Set(
     knownCourses.map((course) => course.trim().toLowerCase()).filter(Boolean),
@@ -342,7 +404,7 @@ export function evaluateImportRows({
     knownEmployees.map((emp) => emp.fullName.trim().toLowerCase()).filter(Boolean),
   );
 
-  const seenFileFingerprints = new Map<string, number>();
+  const seenFilePhones = new Map<string, number>();
 
   return rows.map((raw, index) => {
     const rowNumber = index + 2;
@@ -372,24 +434,13 @@ export function evaluateImportRows({
     }
 
     const validationErrors: string[] = [];
+    const phoneCheck = validateAndNormalizeIndianMobile(mappedMutable.primaryPhone);
+    if (!phoneCheck.isValid) {
+      validationErrors.push(phoneCheck.error ?? "Invalid Phone Number.");
+    }
 
-    if (!mappedMutable.parentName) {
-      validationErrors.push("Missing Parent Name.");
-    }
-    if (!mappedMutable.primaryPhone) {
-      validationErrors.push("Missing Primary Phone.");
-    } else {
-      const phoneErr = phoneValidator(mappedMutable.primaryPhone);
-      if (phoneErr) {
-        validationErrors.push(phoneErr);
-      }
-    }
-    if (!mappedMutable.studentName) {
-      validationErrors.push("Missing Student Name.");
-    }
-    if (!mappedMutable.courseInterested) {
-      validationErrors.push("Missing Course Interested.");
-    } else if (
+    if (
+      mappedMutable.courseInterested &&
       normalizedCourseSet.size > 0 &&
       !normalizedCourseSet.has(mappedMutable.courseInterested.toLowerCase())
     ) {
@@ -420,10 +471,19 @@ export function evaluateImportRows({
       validationErrors.push(`Unknown employee: "${mappedMutable.assignedEmployee}".`);
     }
 
+    const normalizedPrimary = phoneCheck.isValid
+      ? phoneCheck.normalized
+      : mappedMutable.primaryPhone;
+
+    const normalizedWhatsapp = mappedMutable.whatsappNumber
+      ? validateAndNormalizeIndianMobile(mappedMutable.whatsappNumber).normalized ||
+        mappedMutable.whatsappNumber
+      : normalizedPrimary;
+
     const mapped: CrmMappedLeadRow = {
       parentName: mappedMutable.parentName,
-      primaryPhone: mappedMutable.primaryPhone,
-      whatsappNumber: mappedMutable.whatsappNumber || mappedMutable.primaryPhone,
+      primaryPhone: normalizedPrimary,
+      whatsappNumber: normalizedWhatsapp,
       email: mappedMutable.email,
       address: mappedMutable.address,
       place: mappedMutable.place,
@@ -434,21 +494,20 @@ export function evaluateImportRows({
       courseInterested: mappedMutable.courseInterested,
       leadSource: mappedMutable.leadSource || "Other",
       enquiryDate: mappedMutable.enquiryDate || new Date().toISOString().slice(0, 10),
-      assignedEmployee: mappedMutable.assignedEmployee,
+      assignedEmployee: "",
       priority: normalizePriorityInput(mappedMutable.priority),
       notes: mappedMutable.notes,
     };
 
     const normPhone = canonicalPhoneComparisonKey(mapped.primaryPhone);
-    const fingerprint = `${normPhone}::${mapped.studentName.toLowerCase()}::${mapped.courseInterested.toLowerCase()}`;
     let inFileDuplicateOfRow: number | null = null;
 
-    if (normPhone && mapped.studentName) {
-      const existingRow = seenFileFingerprints.get(fingerprint);
+    if (phoneCheck.isValid && normPhone) {
+      const existingRow = seenFilePhones.get(normPhone);
       if (existingRow !== undefined) {
         inFileDuplicateOfRow = existingRow;
       } else {
-        seenFileFingerprints.set(fingerprint, rowNumber);
+        seenFilePhones.set(normPhone, rowNumber);
       }
     }
 
@@ -505,4 +564,68 @@ export function buildImportErrorCsv(
     ...dynamicHeaders.map((key) => item.raw[key] ?? ""),
   ]);
   return buildCsvDocument(headers, matrix);
+}
+
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function columnLetters(index: number): string {
+  let n = index + 1;
+  let result = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    result = String.fromCharCode(65 + rem) + result;
+    n = Math.floor((n - 1) / 26);
+  }
+  return result;
+}
+
+/**
+ * Generates a downloadable .xlsx Excel template with Phone Number as the only required column.
+ * Blank by default (headers only) so sample illustrations are never accidentally imported.
+ */
+export function buildLeadImportTemplateXlsx(
+  options: { includeSampleRow?: boolean } = {},
+): Uint8Array {
+  const sheetRows: string[][] = [
+    [...CRM_TEMPLATE_HEADERS],
+    ...(options.includeSampleRow ? [[...CRM_TEMPLATE_SAMPLE_ILLUSTRATION]] : []),
+  ];
+
+  const rowsXml = sheetRows
+    .map((cells, rowIdx) => {
+      const rowNum = rowIdx + 1;
+      const cellXml = cells
+        .map((val, colIdx) => {
+          const ref = `${columnLetters(colIdx)}${rowNum}`;
+          return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(val)}</t></is></c>`;
+        })
+        .join("");
+      return `<row r="${rowNum}">${cellXml}</row>`;
+    })
+    .join("");
+
+  return zipSync({
+    "[Content_Types].xml": strToU8(
+      '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/contenttypes"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    ),
+    "_rels/.rels": strToU8(
+      '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    ),
+    "xl/workbook.xml": strToU8(
+      '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Waytone Leads Template" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    ),
+    "xl/_rels/workbook.xml.rels": strToU8(
+      '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    ),
+    "xl/worksheets/sheet1.xml": strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`,
+    ),
+  });
 }

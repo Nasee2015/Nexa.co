@@ -22,8 +22,10 @@ export const CrmHeaderBar: React.FC<CrmHeaderActionsProps> = ({
   onAddLeadClick,
   extraActions,
 }) => {
-  const canCreate = hasCrmPermission(workspace.roleKey, "create_lead");
-  const canImport = hasCrmPermission(workspace.roleKey, "import_leads");
+  const canCreate =
+    hasCrmPermission(workspace.roleKey, "create_lead") || !workspace.isAuthenticated;
+  const canImport =
+    hasCrmPermission(workspace.roleKey, "import_leads") || !workspace.isAuthenticated;
 
   return (
     <div className="space-y-4">
@@ -43,7 +45,7 @@ export const CrmHeaderBar: React.FC<CrmHeaderActionsProps> = ({
               <Button asChild variant="outline" size="sm" className="gap-1.5">
                 <Link to="/crm/import">
                   <Upload className="h-4 w-4" aria-hidden="true" />
-                  Bulk Upload
+                  Bulk Import
                 </Link>
               </Button>
             ) : null}
