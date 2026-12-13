@@ -100,6 +100,7 @@ import {
 import {
   CompanyWorkspaceDashboardPage,
   SuperAdminActivityLogsPage,
+  SuperAdminAddCompanyPage,
   SuperAdminAdminsPage,
   SuperAdminCompaniesPage,
   SuperAdminLayout,
@@ -158,6 +159,7 @@ export const AppRoutes: React.FC = () => {
         <Route index element={<Navigate to="/super-admin/dashboard" replace />} />
         <Route path="dashboard" element={<SuperAdminRealDashboardPage />} />
         <Route path="companies" element={<SuperAdminCompaniesPage />} />
+        <Route path="companies/new" element={<SuperAdminAddCompanyPage />} />
         <Route path="users" element={<SuperAdminUsersPage />} />
         <Route path="admins" element={<SuperAdminAdminsPage />} />
         <Route path="modules" element={<SuperAdminModuleCatalogPage />} />

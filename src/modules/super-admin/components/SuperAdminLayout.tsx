@@ -99,6 +99,9 @@ const SUPER_ADMIN_NAV_ITEMS: NavItemConfig[] = [
 ]
 
 function resolvePageTitle(pathname: string): string {
+  if (pathname === "/super-admin/companies/new") {
+    return "Add Company"
+  }
   const matched = SUPER_ADMIN_NAV_ITEMS.find((item) =>
     item.end ? pathname === item.href : pathname.startsWith(item.href)
   )
