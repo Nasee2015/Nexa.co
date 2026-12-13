@@ -1,11 +1,15 @@
 import * as React from "react"
+import { useNavigate } from "react-router-dom"
 import {
+  ArrowRight,
   Building2,
   CheckCircle2,
+  Eye,
+  Pencil,
   Plus,
+  Power,
   RefreshCw,
   ShieldCheck,
-  UserCheck,
   Users,
   XCircle,
 } from "lucide-react"
@@ -28,23 +32,32 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { useAuth } from "@/hooks/use-auth"
-import { fetchSuperAdminDashboardData } from "@/services/super-admin"
+import { useCompanies } from "@/hooks/use-companies"
+import { useToast } from "@/hooks/use-toast"
+import {
+  fetchSuperAdminDashboardData,
+  mapRealCompanyToLayoutCompany,
+  toggleRealCompanyStatus,
+} from "@/services/super-admin"
 import type {
   RealCompanyRecord,
   SuperAdminLiveStats,
 } from "@/types/super-admin"
 import { AddCompanyDialog } from "../components/AddCompanyDialog"
+import { ViewCompanyDialog } from "../components/ViewCompanyDialog"
 
 const ZERO_STATS: SuperAdminLiveStats = {
   totalCompanies: 0,
   activeCompanies: 0,
   inactiveCompanies: 0,
-  totalUsers: 0,
-  totalActiveEmployees: 0,
+  totalPlatformUsers: 0,
 }
 
 export const SuperAdminRealDashboardPage: React.FC = () => {
   const { user } = useAuth()
+  const { setActiveCompany, refreshCompanies } = useCompanies()
+  const { success, error: toastError } = useToast()
+  const navigate = useNavigate()
 
   const [companies, setCompanies] = React.useState<RealCompanyRecord[]>([])
   const [stats, setStats] = React.useState<SuperAdminLiveStats>(ZERO_STATS)
@@ -52,7 +65,12 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState("")
   const [statusFilter, setStatusFilter] = React.useState("all")
-  const [isAddOpen, setIsAddOpen] = React.useState(false)
+  const [formOpen, setFormOpen] = React.useState(false)
+  const [editingCompany, setEditingCompany] =
+    React.useState<RealCompanyRecord | null>(null)
+  const [viewingCompany, setViewingCompany] =
+    React.useState<RealCompanyRecord | null>(null)
+  const [togglingId, setTogglingId] = React.useState<string | null>(null)
 
   const refreshDashboard = React.useCallback(async () => {
     setIsLoading(true)
@@ -61,6 +79,7 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
       const payload = await fetchSuperAdminDashboardData()
       setCompanies(payload.companies)
       setStats(payload.stats)
+      await refreshCompanies()
     } catch (err) {
       setCompanies([])
       setStats(ZERO_STATS)
@@ -72,7 +91,7 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [refreshCompanies])
 
   React.useEffect(() => {
     let active = true
@@ -102,19 +121,57 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
     }
   }, [])
 
+  const handleOpenAddModal = () => {
+    setEditingCompany(null)
+    setFormOpen(true)
+  }
+
+  const handleOpenEditModal = (company: RealCompanyRecord) => {
+    setEditingCompany(company)
+    setFormOpen(true)
+  }
+
+  const handleToggleCompanyStatus = async (company: RealCompanyRecord) => {
+    if (togglingId) return
+    const nextStatus = company.status === "active" ? "inactive" : "active"
+    setTogglingId(company.id)
+    try {
+      const updated = await toggleRealCompanyStatus(company.id, nextStatus)
+      success(
+        nextStatus === "active" ? "Company Activated" : "Company Deactivated",
+        `${updated.name} is now ${nextStatus}.`
+      )
+      await refreshDashboard()
+    } catch (err) {
+      toastError(
+        "Status Update Failed",
+        err instanceof Error ? err.message : "Could not update company status."
+      )
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  const handleOpenCompanyDashboard = (company: RealCompanyRecord) => {
+    setActiveCompany(mapRealCompanyToLayoutCompany(company, true))
+    navigate(`/company/${company.id}/dashboard`)
+  }
+
   const filteredCompanies = React.useMemo(() => {
     const query = search.trim().toLowerCase()
     return companies.filter((company) => {
-      if (statusFilter !== "all" && company.status !== statusFilter) {
+      if (statusFilter === "active" && company.status !== "active") {
+        return false
+      }
+      if (statusFilter === "inactive" && company.status === "active") {
         return false
       }
       if (!query) return true
       const hay = [
         company.name,
-        company.slug,
+        company.company_code ?? company.slug,
         company.business_type ?? "",
         company.email ?? "",
-        company.phone ?? "",
       ]
         .join(" ")
         .toLowerCase()
@@ -126,7 +183,7 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeading
         title="Super Admin Dashboard"
-        description={`Verified Platform Admin (${user?.email ?? ""}) • Live PostgreSQL multi-company metrics and tenant creation.`}
+        description={`Platform Administrator: ${user?.email ?? ""} • Live multi-company directory and tenant controls.`}
         badge="Platform Admin Verified"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -146,21 +203,21 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
             <Button
               type="button"
               size="sm"
-              onClick={() => setIsAddOpen(true)}
+              onClick={handleOpenAddModal}
               className="gap-1.5"
             >
               <Plus className="h-4 w-4" />
-              + Add Company
+              Add Company
             </Button>
           </div>
         }
       />
 
-      {/* Live Database KPI Strip */}
+      {/* 4 Live Database KPI Cards */}
       {isLoading ? (
-        <CardGridSkeleton count={5} />
+        <CardGridSkeleton count={4} />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -171,7 +228,7 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
             <CardContent>
               <div className="text-2xl font-bold">{stats.totalCompanies}</div>
               <p className="text-xs text-muted-foreground">
-                From `public.companies`
+                Registered in Supabase
               </p>
             </CardContent>
           </Card>
@@ -185,7 +242,9 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stats.activeCompanies}</div>
-              <p className="text-xs text-muted-foreground">Status = active</p>
+              <p className="text-xs text-muted-foreground">
+                Operational tenant workspaces
+              </p>
             </CardContent>
           </Card>
 
@@ -207,49 +266,33 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-medium text-muted-foreground">
-                Total Users
+                Total Platform Users
               </CardTitle>
               <Users className="h-4 w-4 text-sky-600" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.totalUsers}</div>
-              <p className="text-xs text-muted-foreground">
-                Registered `user_profiles`
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-medium text-muted-foreground">
-                Total Active Employees
-              </CardTitle>
-              <UserCheck className="h-4 w-4 text-emerald-600" />
-            </CardHeader>
-            <CardContent>
               <div className="text-2xl font-bold">
-                {stats.totalActiveEmployees}
+                {stats.totalPlatformUsers}
               </div>
               <p className="text-xs text-muted-foreground">
-                Active `company_memberships`
+                Verified user profiles
               </p>
             </CardContent>
           </Card>
         </div>
       )}
 
-      {/* Company Directory */}
+      {/* Company Directory Table */}
       <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="h-4 w-4 text-primary" />
-                Registered Companies ({companies.length})
+                Company Management ({companies.length})
               </CardTitle>
               <CardDescription className="text-xs">
-                Live tenant directory queried from Supabase using your active
-                platform_admins authorization.
+                Manage organizations stored in PostgreSQL <code>public.companies</code>.
               </CardDescription>
             </div>
           </div>
@@ -259,7 +302,7 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
               <SearchBar
                 value={search}
                 onValueChange={setSearch}
-                placeholder="Search by company name, slug, business type, or email..."
+                placeholder="Search by company name, code, business type, or email..."
                 containerClassName="w-full"
               />
             </div>
@@ -270,7 +313,6 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
                 { value: "all", label: "All Statuses" },
                 { value: "active", label: "Active" },
                 { value: "inactive", label: "Inactive" },
-                { value: "suspended", label: "Suspended" },
               ]}
               aria-label="Filter companies by status"
             />
@@ -282,22 +324,22 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
             <TableSkeleton rows={4} />
           ) : errorMessage ? (
             <ErrorState
-              title="Unable to fetch Supabase companies"
+              title="Unable to load companies from Supabase"
               message={errorMessage}
               onRetry={() => void refreshDashboard()}
             />
           ) : companies.length === 0 ? (
             <EmptyState
               icon={Building2}
-              title="No companies registered yet"
-              description="The companies table in Supabase currently has 0 records. Add your first tenant organization to begin."
-              actionLabel="+ Add Company"
-              onAction={() => setIsAddOpen(true)}
+              title="No companies created yet"
+              description="Your Supabase database currently has 0 companies. Click Add Company to register your first organization."
+              actionLabel="Add Company"
+              onAction={handleOpenAddModal}
             />
           ) : filteredCompanies.length === 0 ? (
             <EmptyState
               title="No matching companies"
-              description="Clear your search query or status filter to view all registered companies."
+              description="Adjust your search query or status filter to view created companies."
             />
           ) : (
             <div className="overflow-x-auto">
@@ -305,55 +347,100 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
                 <thead>
                   <tr className="border-b text-muted-foreground">
                     <th className="py-2.5 pr-4 font-medium">Company Name</th>
-                    <th className="py-2.5 pr-4 font-medium">Slug</th>
+                    <th className="py-2.5 pr-4 font-medium">Company Code</th>
                     <th className="py-2.5 pr-4 font-medium">Business Type</th>
-                    <th className="py-2.5 pr-4 font-medium">Contact</th>
-                    <th className="py-2.5 pr-4 font-medium">Address</th>
                     <th className="py-2.5 pr-4 font-medium">Status</th>
-                    <th className="py-2.5 text-right font-medium">Created</th>
+                    <th className="py-2.5 pr-4 font-medium">Created Date</th>
+                    <th className="py-2.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {filteredCompanies.map((company) => (
-                    <tr key={company.id} className="hover:bg-muted/30">
-                      <td className="py-3 pr-4 font-semibold text-foreground">
-                        {company.name}
-                      </td>
-                      <td className="py-3 pr-4 font-mono text-[11px] text-muted-foreground">
-                        {company.slug}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Badge variant="outline">
-                          {company.business_type || "Unspecified"}
-                        </Badge>
-                      </td>
-                      <td className="py-3 pr-4">
-                        <div>{company.email || "—"}</div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {company.phone || "—"}
-                        </div>
-                      </td>
-                      <td className="max-w-xs truncate py-3 pr-4 text-muted-foreground">
-                        {company.address || "—"}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <Badge
-                          variant={
-                            company.status === "active"
-                              ? "success"
-                              : company.status === "suspended"
-                                ? "destructive"
-                                : "secondary"
-                          }
-                        >
-                          {company.status}
-                        </Badge>
-                      </td>
-                      <td className="py-3 text-right font-mono text-[11px] text-muted-foreground">
-                        {company.created_at.slice(0, 10)}
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredCompanies.map((company) => {
+                    const isActive = company.status === "active"
+                    const displayCode =
+                      company.company_code?.trim() ||
+                      company.slug.toUpperCase()
+                    return (
+                      <tr key={company.id} className="hover:bg-muted/30">
+                        <td className="py-3 pr-4">
+                          <div className="font-semibold text-foreground">
+                            {company.name}
+                          </div>
+                          {company.email && (
+                            <div className="text-[11px] text-muted-foreground">
+                              {company.email}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-[11px] font-medium text-foreground">
+                          {displayCode}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Badge variant="outline">
+                            {company.business_type || "Other"}
+                          </Badge>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Badge variant={isActive ? "success" : "secondary"}>
+                            {isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </td>
+                        <td className="py-3 pr-4 font-mono text-[11px] text-muted-foreground">
+                          {company.created_at.slice(0, 10)}
+                        </td>
+                        <td className="py-3 text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setViewingCompany(company)}
+                              className="h-7 px-2 text-xs"
+                              title="View Company"
+                            >
+                              <Eye className="mr-1 h-3.5 w-3.5" />
+                              View
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleOpenEditModal(company)}
+                              className="h-7 px-2 text-xs"
+                              title="Edit Company"
+                            >
+                              <Pencil className="mr-1 h-3.5 w-3.5" />
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={togglingId === company.id}
+                              onClick={() =>
+                                void handleToggleCompanyStatus(company)
+                              }
+                              className="h-7 px-2 text-xs"
+                            >
+                              <Power className="mr-1 h-3 w-3" />
+                              {isActive ? "Deactivate" : "Activate"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                handleOpenCompanyDashboard(company)
+                              }
+                              className="h-7 px-2.5 text-xs"
+                            >
+                              Open Dashboard
+                              <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -362,11 +449,24 @@ export const SuperAdminRealDashboardPage: React.FC = () => {
       </Card>
 
       <AddCompanyDialog
-        open={isAddOpen}
-        onOpenChange={setIsAddOpen}
-        onCompanyCreated={async () => {
+        key={editingCompany ? editingCompany.id : formOpen ? "create-open" : "closed"}
+        open={formOpen}
+        editingCompany={editingCompany}
+        onOpenChange={(nextOpen) => {
+          setFormOpen(nextOpen)
+          if (!nextOpen) setEditingCompany(null)
+        }}
+        onCompanySaved={async () => {
           await refreshDashboard()
         }}
+      />
+
+      <ViewCompanyDialog
+        company={viewingCompany}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setViewingCompany(null)
+        }}
+        onOpenDashboard={handleOpenCompanyDashboard}
       />
     </div>
   )

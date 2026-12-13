@@ -7,8 +7,14 @@ export interface Company {
   taxId?: string
   currency: string
   timezone?: string
-  status: "active" | "inactive" | "pending"
+  status: "active" | "inactive" | "suspended" | "pending"
   role: "Owner" | "Administrator" | "Finance Manager" | "Viewer"
+  businessType?: string | null
+  email?: string | null
+  phone?: string | null
+  address?: string | null
+  website?: string | null
+  logoUrl?: string | null
 }
 
 export interface UserProfile {
@@ -344,6 +350,7 @@ export type {
 } from "./security"
 
 export type {
+  CompanyWorkspaceSummary,
   CreateRealCompanyInput,
   RealCompanyBusinessType,
   RealCompanyRecord,

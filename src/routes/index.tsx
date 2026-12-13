@@ -9,6 +9,7 @@ import {
   ProtectedRoute,
   PublicRoute,
 } from "@/components/auth"
+import { useAuth } from "@/hooks/use-auth"
 import { DashboardDemoPage } from "@/pages/DashboardDemoPage"
 import { EmployeesPage } from "@/pages/EmployeesPage"
 import { FeatureRequestsPage, ModuleManagementPage } from "@/pages/admin"
@@ -96,7 +97,10 @@ import {
   CompanySecurityDashboardPage,
   SuperAdminSecurityDashboardPage,
 } from "@/modules/security"
-import { SuperAdminRealDashboardPage } from "@/modules/super-admin"
+import {
+  CompanyWorkspaceDashboardPage,
+  SuperAdminRealDashboardPage,
+} from "@/modules/super-admin"
 import { PlaceholderPage } from "@/pages/PlaceholderPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import {
@@ -105,6 +109,14 @@ import {
   ResetPasswordPage,
   UnauthorizedPage,
 } from "@/pages/auth"
+
+const HomeDashboardEntry: React.FC = () => {
+  const { user } = useAuth()
+  if (user?.isPlatformAdmin) {
+    return <Navigate to="/super-admin/dashboard" replace />
+  }
+  return <CeoDashboardPage isRootHome />
+}
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -128,8 +140,12 @@ export const AppRoutes: React.FC = () => {
       {/* Protected ERP Routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
-          {/* 1. Main Dashboard (Live Company CEO Overview) */}
-          <Route path="/" element={<CeoDashboardPage isRootHome />} />
+          {/* 1. Main Dashboard (Platform Admins land on /super-admin/dashboard; tenants land on company CEO overview) */}
+          <Route path="/" element={<HomeDashboardEntry />} />
+          <Route
+            path="/company/:companyId/dashboard"
+            element={<CompanyWorkspaceDashboardPage />}
+          />
 
         {/* 2. CRM */}
         <Route
@@ -736,19 +752,9 @@ export const AppRoutes: React.FC = () => {
                 title="System & Tenant Configuration"
                 subtitle="Manage enterprise entities, currencies, fiscal years, tax codes, and user roles."
                 icon={Settings}
-                metrics={[
-                  { label: "Active Entities", value: "3", badge: "Multi-Tenant", badgeVariant: "success" },
-                  { label: "Default Currency", value: "USD ($)", badge: "Configurable", badgeVariant: "info" },
-                  { label: "Security Policy", value: "2FA Enforced", badge: "Global", badgeVariant: "default" },
-                  { label: "API Gateway", value: "v1 Ready", badge: "Operational", badgeVariant: "success" },
-                ]}
+                metrics={[]}
                 columns={["Config Key", "Setting Description", "Current Parameter", "Scope"]}
-                sampleRecords={[
-                  { id: "1", primary: "CONF_CURRENCY_PRIMARY", secondary: "Base Reporting Currency", tertiary: "USD ($)", status: "Locked", statusVariant: "default" },
-                  { id: "2", primary: "CONF_MULTI_ENTITY_MODE", secondary: "Inter-company Consolidation", tertiary: "Strict Ledger Elimination", status: "Enabled", statusVariant: "success" },
-                  { id: "3", primary: "CONF_AUTH_SESSION_TTL", secondary: "Security Token Expiration", tertiary: "8 Hours", status: "Enforced", statusVariant: "info" },
-                  { id: "4", primary: "CONF_AUDIT_LOG_RETENTION", secondary: "Statutory Audit Trail Retention", tertiary: "7 Years (Immutable)", status: "Compliant", statusVariant: "success" },
-                ]}
+                sampleRecords={[]}
               />
             </ProtectedRoute>
           }

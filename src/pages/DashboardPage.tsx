@@ -51,22 +51,25 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  currentUser,
-  demoCompanyMetrics,
   demoRecentActivities,
   demoUpcomingTasks,
 } from "@/config/site"
 import type { LayoutContextType } from "@/components/layout/AppLayout"
 import type { UpcomingTaskItem } from "@/types"
+import { useAuth } from "@/hooks/use-auth"
 import { useToast } from "@/hooks/use-toast"
 
 export const DashboardPage: React.FC = () => {
   const { activeCompany } = useOutletContext<LayoutContextType>()
+  const { user } = useAuth()
   const { success, info } = useToast()
 
-  // Dynamic metrics per active company
-  const companyMetrics =
-    demoCompanyMetrics[activeCompany.id] || demoCompanyMetrics["cmp-01"]
+  const companyMetrics = {
+    totalLeads: { value: "0", change: "No live records", isPositive: true },
+    activeProjects: { value: "0", change: "0 active", isPositive: true },
+    pendingTasks: { value: "0", change: "0 pending", isPositive: true },
+    monthlyRevenue: { value: "$0", change: "0 transactions", isPositive: true },
+  }
 
   // Interactive Task state
   const [tasks, setTasks] = React.useState<UpcomingTaskItem[]>(demoUpcomingTasks)
@@ -120,7 +123,7 @@ export const DashboardPage: React.FC = () => {
       dueDate: "Tomorrow",
       priority: taskPriority,
       completed: false,
-      assignedTo: currentUser.name,
+      assignedTo: user?.name ?? "Assigned User",
     }
     setTasks([newTask, ...tasks])
     setIsNewTaskDialogOpen(false)
@@ -135,11 +138,11 @@ export const DashboardPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Welcome back, {currentUser.name}
+              Welcome back, {user?.name ?? "Administrator"}
             </h1>
             <Badge variant="outline" className="border-primary/40 text-primary font-medium text-xs">
               <Sparkles className="h-3 w-3 mr-1 text-primary" />
-              Demo Data Mode
+              Company Workspace
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1.5 flex-wrap">
@@ -497,7 +500,12 @@ export const DashboardPage: React.FC = () => {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="divide-y divide-border/60">
-              {demoRecentActivities.map((act) => (
+              {demoRecentActivities.length === 0 ? (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  No recent activity recorded yet.
+                </p>
+              ) : (
+                demoRecentActivities.map((act) => (
                 <div key={act.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
                   {/* User Avatar Initials */}
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-xs">
@@ -536,7 +544,8 @@ export const DashboardPage: React.FC = () => {
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              ))}
+                ))
+              )}
             </div>
           </CardContent>
           <CardFooter className="border-t border-border pt-3 text-xs text-muted-foreground flex justify-between">

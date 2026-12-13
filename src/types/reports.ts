@@ -59,7 +59,7 @@ export interface SuperAdminCompanyRow {
   code: string
   currency: string
   timezone: string
-  status: "active" | "inactive" | "pending"
+  status: "active" | "inactive" | "suspended" | "pending"
   activeEmployees: number
   activeProjects: number
   enabledModulesCount: number

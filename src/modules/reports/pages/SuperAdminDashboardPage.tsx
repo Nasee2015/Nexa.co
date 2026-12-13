@@ -22,8 +22,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { initialCompanies } from "@/config/site"
 import { useAuth } from "@/hooks/use-auth"
+import { useCompanies } from "@/hooks/use-companies"
 import { useCrm } from "@/hooks/use-crm"
 import { useDelivery } from "@/hooks/use-delivery"
 import { useFinance } from "@/hooks/use-finance"
@@ -38,6 +38,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const { setActiveCompany } = useOutletContext<LayoutContextType>()
   const navigate = useNavigate()
   const { hasRole } = useAuth()
+  const { companies } = useCompanies()
   const { staff } = useCrm()
   const { companyModules, modules, auditLogs } = useModules()
   const { projects } = useDelivery()
@@ -51,17 +52,17 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const overview = React.useMemo(
     () =>
       computeSuperAdminOverview({
-        companies: initialCompanies,
+        companies,
         staff,
         companyModules,
         projects,
         transactions,
       }),
-    [staff, companyModules, projects, transactions]
+    [companies, staff, companyModules, projects, transactions]
   )
 
   const handleOpenCeoDashboard = (companyId: string) => {
-    const target = initialCompanies.find((c) => c.id === companyId)
+    const target = companies.find((c) => c.id === companyId)
     if (!target) return
     setActiveCompany(target)
     success(

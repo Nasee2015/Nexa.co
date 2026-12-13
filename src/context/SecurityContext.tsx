@@ -4,7 +4,6 @@ import {
   initialLoginEvents,
   initialSecurityEvents,
 } from "@/config/security-demo"
-import { initialCompanies } from "@/config/site"
 import {
   SecurityContext,
   type RaiseSecurityEventInput,
@@ -13,6 +12,7 @@ import {
   type SecurityContextValue,
 } from "@/context/security-context"
 import { useAuth } from "@/hooks/use-auth"
+import { useCompanies } from "@/hooks/use-companies"
 import { useDataOps } from "@/hooks/use-data-ops"
 import { useModules } from "@/hooks/use-modules"
 import { sanitizeAuditRecordValues } from "@/services/security"
@@ -27,20 +27,23 @@ function createSecurityId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-function getCompanyName(companyId: string | null): string {
-  if (!companyId) return "Platform"
-  return (
-    initialCompanies.find((company) => company.id === companyId)?.name ??
-    companyId
-  )
-}
-
 export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const { session } = useAuth()
+  const { companies } = useCompanies()
   const { auditLogs: moduleAudits } = useModules()
   const { auditLogs: backupAudits } = useDataOps()
+
+  const getCompanyName = React.useCallback(
+    (companyId: string | null): string => {
+      if (!companyId) return "Platform"
+      return (
+        companies.find((company) => company.id === companyId)?.name ?? companyId
+      )
+    },
+    [companies]
+  )
 
   const [manualAuditLogs, setManualAuditLogs] =
     React.useState<AuditLogRecord[]>(initialAuditLogs)
@@ -96,7 +99,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({
     return [...manualAuditLogs, ...bridgedModuleAudits, ...bridgedBackupAudits].sort(
       (a, b) => b.createdAt.localeCompare(a.createdAt)
     )
-  }, [backupAudits, manualAuditLogs, moduleAudits])
+  }, [backupAudits, getCompanyName, manualAuditLogs, moduleAudits])
 
   // Append-only audit log writer: sanitizes secrets before storing and freezes record values
   const recordAuditEvent = React.useCallback(
@@ -124,7 +127,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({
       setManualAuditLogs((prev) => [entry, ...prev])
       return entry
     },
-    [session]
+    [getCompanyName, session]
   )
 
   const recordLoginEvent = React.useCallback(
@@ -187,7 +190,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({
 
       return record
     },
-    [loginEvents, session]
+    [getCompanyName, loginEvents, session]
   )
 
   const raiseSecurityEvent = React.useCallback(
@@ -219,7 +222,7 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({
       setSecurityEvents((prev) => [eventRecord, ...prev])
       return eventRecord
     },
-    [session]
+    [getCompanyName, session]
   )
 
   const triageSecurityEvent = React.useCallback(

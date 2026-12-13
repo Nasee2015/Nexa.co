@@ -47,7 +47,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   const { invoices, expenses } = useFinance()
   const { leaveRequests } = useHr()
 
-  const currentUserId = user?.id ?? "usr-001"
+  const currentUserId = user?.id ?? ""
   const canManageAutomation =
     hasRole(["Super Admin", "Administrator"]) || hasPermission("settings:manage")
 

@@ -1,5 +1,4 @@
 import * as React from "react"
-import { initialCompanies } from "@/config/site"
 import {
   DataOpsContext,
   type DataOpsContextValue,
@@ -41,30 +40,7 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-const initialSchedules: BackupScheduleRecord[] = [
-  {
-    id: "bsch-platform-daily",
-    companyId: null,
-    scope: "Platform",
-    frequency: "Daily",
-    retentionDays: 14,
-    notifyOnFailure: true,
-    isActive: true,
-    lastRunAt: "2026-12-12T02:00:00.000Z",
-    nextRunAt: "2026-12-13T02:00:00.000Z",
-  },
-  ...initialCompanies.map((c) => ({
-    id: `bsch-${c.id}-daily`,
-    companyId: c.id,
-    scope: "Company" as const,
-    frequency: "Daily" as const,
-    retentionDays: 30,
-    notifyOnFailure: true,
-    isActive: true,
-    lastRunAt: "2026-12-12T03:00:00.000Z",
-    nextRunAt: "2026-12-13T03:00:00.000Z",
-  })),
-]
+const initialSchedules: BackupScheduleRecord[] = []
 
 export const DataOpsProvider: React.FC<{ children: React.ReactNode }> = ({
   children,

@@ -26,6 +26,7 @@ import {
   type DataTableColumn,
 } from "@/components/data-table"
 import {
+  EmptyState,
   FilterDropdown,
   PageHeading,
   StatusBadge,
@@ -33,7 +34,7 @@ import {
 import { DetailsDialog } from "@/components/dialogs"
 import { CheckboxInput, SelectInput } from "@/components/forms"
 import type { LayoutContextType } from "@/components/layout/AppLayout"
-import { initialCompanies } from "@/config/site"
+import { useCompanies } from "@/hooks/use-companies"
 import { useModules } from "@/hooks/use-modules"
 import { useToast } from "@/hooks/use-toast"
 import type { ModuleDefinition } from "@/types/modules"
@@ -46,6 +47,7 @@ interface ModuleLibraryRow extends ModuleDefinition {
 
 export const ModuleManagementPage: React.FC = () => {
   const { activeCompany } = useOutletContext<LayoutContextType>()
+  const { companies } = useCompanies()
   const {
     modules,
     auditLogs,
@@ -65,10 +67,10 @@ export const ModuleManagementPage: React.FC = () => {
     React.useState<ModuleDefinition | null>(null)
 
   const selectedCompany =
-    initialCompanies.find((c) => c.id === selectedCompanyId) ??
-    initialCompanies[0]
+    companies.find((c) => c.id === selectedCompanyId) ?? companies[0] ?? null
 
   const rows: ModuleLibraryRow[] = React.useMemo(() => {
+    if (!selectedCompany) return []
     return modules.map((mod) => {
       const allFeatures = mod.subModules.flatMap((sm) => sm.features)
       const companyEnabled = isModuleEnabled(selectedCompany.id, mod.moduleKey)
@@ -85,7 +87,7 @@ export const ModuleManagementPage: React.FC = () => {
         totalFeaturesCount: allFeatures.length,
       }
     })
-  }, [modules, selectedCompany.id, isModuleEnabled, isFeatureEnabled])
+  }, [modules, selectedCompany, isModuleEnabled, isFeatureEnabled])
 
   const filteredRows = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -107,11 +109,12 @@ export const ModuleManagementPage: React.FC = () => {
 
   const enabledCount = rows.filter((r) => r.companyEnabled).length
   const disabledCount = rows.length - enabledCount
-  const companyAuditLogs = auditLogs.filter(
-    (log) => log.companyId === selectedCompany.id
-  )
+  const companyAuditLogs = selectedCompany
+    ? auditLogs.filter((log) => log.companyId === selectedCompany.id)
+    : []
 
   const handleToggleModule = (row: ModuleLibraryRow) => {
+    if (!selectedCompany) return
     const nextState = !row.companyEnabled
     try {
       toggleCompanyModule(selectedCompany.id, row.id, nextState)
@@ -255,6 +258,16 @@ export const ModuleManagementPage: React.FC = () => {
     },
   ]
 
+  if (!selectedCompany) {
+    return (
+      <EmptyState
+        icon={Building2}
+        title="No companies available"
+        description="Create a company on the Super Admin Dashboard before configuring per-company module entitlements."
+      />
+    )
+  }
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeading
@@ -276,7 +289,7 @@ export const ModuleManagementPage: React.FC = () => {
               aria-label="Select target company"
               value={selectedCompanyId}
               onChange={(e) => setSelectedCompanyId(e.target.value)}
-              options={initialCompanies.map((c) => ({
+              options={companies.map((c) => ({
                 label: `${c.name} (${c.code})`,
                 value: c.id,
               }))}

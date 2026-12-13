@@ -28,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { initialCompanies } from "@/config/site"
+import { useCompanies } from "@/hooks/use-companies"
 import { useDataOps } from "@/hooks/use-data-ops"
 import { useSecurity } from "@/hooks/use-security"
 import { useToast } from "@/hooks/use-toast"
@@ -50,6 +50,7 @@ type PlatformAuditTab =
 export const SuperAdminSecurityDashboardPage: React.FC = () => {
   const { auditLogs, securityEvents, triageSecurityEvent, raiseSecurityEvent } =
     useSecurity()
+  const { companies } = useCompanies()
   const { backupRecords } = useDataOps()
   const { success } = useToast()
 
@@ -74,9 +75,9 @@ export const SuperAdminSecurityDashboardPage: React.FC = () => {
     () => [
       { value: "all", label: "All Tenants & Platform" },
       { value: "platform", label: "Platform Events Only" },
-      ...initialCompanies.map((c) => ({ value: c.id, label: c.name })),
+      ...companies.map((c) => ({ value: c.id, label: c.name })),
     ],
-    []
+    [companies]
   )
 
   const userOptions = React.useMemo(() => {
@@ -185,13 +186,14 @@ export const SuperAdminSecurityDashboardPage: React.FC = () => {
   }
 
   const handleSimulateCrossCompanyProbe = () => {
+    const sampleCompany = companies[0]
     raiseSecurityEvent({
-      companyId: initialCompanies[0].id,
-      companyName: initialCompanies[0].name,
+      companyId: sampleCompany?.id ?? null,
+      companyName: sampleCompany?.name ?? "Platform",
       eventType: "Cross-Company Access Attempt",
       severity: "Critical",
       sourceModule: "security",
-      targetResource: "invoices/cmp-01",
+      targetResource: sampleCompany ? `invoices/${sampleCompany.id}` : "invoices/tenant",
       attemptCount: 1,
       details: {
         blockedBy: "PostgreSQL RLS + ProtectedRoute",
@@ -267,9 +269,9 @@ export const SuperAdminSecurityDashboardPage: React.FC = () => {
             <Building2 className="h-4 w-4 text-sky-600" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{initialCompanies.length}</div>
+            <div className="text-2xl font-bold">{companies.length}</div>
             <p className="text-xs text-muted-foreground">
-              125 PostgreSQL tables with RLS enabled
+              Authorized real database tenants
             </p>
           </CardContent>
         </Card>

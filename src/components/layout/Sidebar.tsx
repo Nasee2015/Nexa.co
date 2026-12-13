@@ -194,7 +194,7 @@ const navigationSections: NavSection[] = [
 ]
 
 interface SidebarProps {
-  activeCompanyId: string
+  activeCompanyId: string | null
   isMobileOpen: boolean
   onCloseMobile: () => void
   isCollapsed: boolean
@@ -233,6 +233,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return false
           }
           if (item.moduleKey) {
+            if (!activeCompanyId) return false
             return isModuleEnabled(activeCompanyId, item.moduleKey)
           }
           return true

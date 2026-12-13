@@ -49,7 +49,7 @@ export const ModuleProvider: React.FC<ModuleProviderProps> = ({ children }) => {
       const entry = companyModules.find(
         (cm) => cm.companyId === companyId && cm.moduleKey === moduleKey
       )
-      return entry ? entry.isEnabled : false
+      return entry ? entry.isEnabled : modDef.isActive
     },
     [modules, companyModules]
   )

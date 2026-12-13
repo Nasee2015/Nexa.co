@@ -22,9 +22,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { initialCompanies, currentUser } from "@/config/site"
 import type { Company } from "@/types"
 import { useAuth } from "@/hooks/use-auth"
+import { useCompanies } from "@/hooks/use-companies"
 import { useModules } from "@/hooks/use-modules"
 import { useNotifications } from "@/hooks/use-notifications"
 import { useSecurity } from "@/hooks/use-security"
@@ -32,7 +32,7 @@ import { toast } from "@/hooks/use-toast"
 
 interface HeaderProps {
   onToggleMobileSidebar: () => void
-  activeCompany: Company
+  activeCompany: Company | null
   onSelectCompany: (company: Company) => void
 }
 
@@ -42,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectCompany,
 }) => {
   const { user, logout } = useAuth()
+  const { companies } = useCompanies()
   const { isModuleEnabled } = useModules()
   const { recordLoginEvent } = useSecurity()
   const {
@@ -51,23 +52,24 @@ export const Header: React.FC<HeaderProps> = ({
     markAllAsRead,
   } = useNotifications()
   const navigate = useNavigate()
-  const notificationsEnabled = isModuleEnabled(
-    activeCompany.id,
-    "notifications"
-  )
-  const companyNotifications = getCompanyNotifications(activeCompany.id)
-  const unreadCount = getUnreadCount(activeCompany.id)
+  const notificationsEnabled = activeCompany
+    ? isModuleEnabled(activeCompany.id, "notifications")
+    : false
+  const companyNotifications = activeCompany
+    ? getCompanyNotifications(activeCompany.id)
+    : []
+  const unreadCount = activeCompany ? getUnreadCount(activeCompany.id) : 0
 
-  const displayName = user?.name ?? currentUser.name
-  const displayEmail = user?.email ?? currentUser.email
-  const displayRole = user?.role ?? currentUser.role
-  const displayInitials = user?.initials ?? "AV"
+  const displayName = user?.name ?? "Authenticated User"
+  const displayEmail = user?.email ?? ""
+  const displayRole = user?.role ?? "Viewer"
+  const displayInitials = user?.initials ?? "EU"
 
   const handleSignOut = async () => {
     if (user) {
       recordLoginEvent({
-        companyId: activeCompany.id,
-        companyName: activeCompany.name,
+        companyId: activeCompany?.id ?? null,
+        companyName: activeCompany?.name ?? "Platform",
         userId: user.id,
         userName: user.name,
         email: user.email,
@@ -105,44 +107,52 @@ export const Header: React.FC<HeaderProps> = ({
                 <Building2 className="h-3.5 w-3.5" />
               </div>
               <span className="max-w-[140px] truncate font-semibold sm:max-w-[200px]">
-                {activeCompany.name}
+                {activeCompany ? activeCompany.name : "No Company Selected"}
               </span>
-              <Badge variant="outline" className="hidden text-[10px] md:inline-flex">
-                {activeCompany.code}
-              </Badge>
+              {activeCompany && (
+                <Badge variant="outline" className="hidden text-[10px] md:inline-flex">
+                  {activeCompany.code}
+                </Badge>
+              )}
               <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-64 p-1.5">
             <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground">
-              Switch Active Entity
+              Switch Active Company
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {initialCompanies.map((company) => {
-              const isSelected = company.id === activeCompany.id
-              return (
-                <DropdownMenuItem
-                  key={company.id}
-                  onClick={() => {
-                    onSelectCompany(company)
-                    toast.info(`Switched to ${company.name}`, {
-                      description: `Active scope: ${company.code} (${company.currency})`,
-                    })
-                  }}
-                  className="flex items-center justify-between cursor-pointer py-2"
-                >
-                  <div className="flex flex-col">
-                    <span className="font-medium text-sm text-foreground">
-                      {company.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {company.code} • {company.currency} • {company.role}
-                    </span>
-                  </div>
-                  {isSelected && <Check className="h-4 w-4 text-primary" />}
-                </DropdownMenuItem>
-              )
-            })}
+            {companies.length === 0 ? (
+              <div className="px-2 py-3 text-xs text-muted-foreground">
+                No companies in database yet.
+              </div>
+            ) : (
+              companies.map((company) => {
+                const isSelected = activeCompany?.id === company.id
+                return (
+                  <DropdownMenuItem
+                    key={company.id}
+                    onClick={() => {
+                      onSelectCompany(company)
+                      toast.info(`Switched to ${company.name}`, {
+                        description: `Active scope: ${company.code}`,
+                      })
+                    }}
+                    className="flex items-center justify-between cursor-pointer py-2"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-medium text-sm text-foreground">
+                        {company.name}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {company.code} • {company.status}
+                      </span>
+                    </div>
+                    {isSelected && <Check className="h-4 w-4 text-primary" />}
+                  </DropdownMenuItem>
+                )
+              })
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -186,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <Badge variant={unreadCount > 0 ? "info" : "outline"}>
                     {unreadCount} Unread
                   </Badge>
-                  {unreadCount > 0 && (
+                  {unreadCount > 0 && activeCompany && (
                     <button
                       type="button"
                       onClick={() => markAllAsRead(activeCompany.id)}
@@ -201,7 +211,7 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="max-h-72 space-y-1 overflow-y-auto py-1">
                 {companyNotifications.length === 0 ? (
                   <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-                    No notifications for {activeCompany.code}.
+                    No notifications for {activeCompany?.code ?? "company"}.
                   </p>
                 ) : (
                   companyNotifications.slice(0, 5).map((notif) => (

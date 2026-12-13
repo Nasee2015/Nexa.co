@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Loader2, Plus } from "lucide-react"
+import { Loader2, Pencil, Plus } from "lucide-react"
 import {
   EmailInput,
   PhoneInput,
@@ -21,7 +21,8 @@ import {
   BUSINESS_TYPE_OPTIONS,
   COMPANY_STATUS_OPTIONS,
   createRealCompany,
-  normalizeCompanySlug,
+  normalizeCompanyCode,
+  updateRealCompany,
   validateCreateCompanyInput,
 } from "@/services/super-admin"
 import type {
@@ -33,47 +34,65 @@ import type {
 
 export interface AddCompanyDialogProps {
   open: boolean
+  editingCompany?: RealCompanyRecord | null
   onOpenChange: (open: boolean) => void
-  onCompanyCreated: (company: RealCompanyRecord) => Promise<void> | void
+  onCompanySaved: (company: RealCompanyRecord) => Promise<void> | void
 }
 
-const INITIAL_FORM: CreateRealCompanyInput = {
+const EMPTY_FORM: CreateRealCompanyInput = {
   name: "",
-  slug: "",
+  companyCode: "",
   businessType: "Education / Training",
   email: "",
   phone: "",
   address: "",
+  website: "",
+  logoUrl: "",
   status: "active",
+}
+
+function toInitialForm(company?: RealCompanyRecord | null): CreateRealCompanyInput {
+  if (!company) return EMPTY_FORM
+  const matchedType = BUSINESS_TYPE_OPTIONS.includes(
+    company.business_type as RealCompanyBusinessType
+  )
+    ? (company.business_type as RealCompanyBusinessType)
+    : "Other"
+  return {
+    name: company.name,
+    companyCode: company.company_code ?? company.slug.toUpperCase(),
+    businessType: matchedType,
+    email: company.email ?? "",
+    phone: company.phone ?? "",
+    address: company.address ?? "",
+    website: company.website ?? "",
+    logoUrl: company.logo_url ?? "",
+    status: company.status === "inactive" ? "inactive" : "active",
+  }
 }
 
 export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
   open,
+  editingCompany = null,
   onOpenChange,
-  onCompanyCreated,
+  onCompanySaved,
 }) => {
   const { success, error: toastError } = useToast()
 
-  const [form, setForm] = React.useState<CreateRealCompanyInput>(INITIAL_FORM)
-  const [slugTouched, setSlugTouched] = React.useState(false)
+  const isEditMode = Boolean(editingCompany)
+  const [form, setForm] = React.useState<CreateRealCompanyInput>(() =>
+    toInitialForm(editingCompany)
+  )
+  const [codeTouched, setCodeTouched] = React.useState(Boolean(editingCompany))
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [formError, setFormError] = React.useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
   const submittingRef = React.useRef(false)
 
-  const resetForm = React.useCallback(() => {
-    setForm(INITIAL_FORM)
-    setSlugTouched(false)
-    setErrors({})
-    setFormError(null)
-  }, [])
-
+  // Reset form cleanly when editingCompany or open changes via key prop or explicit open toggle
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen && submittingRef.current) {
       return
-    }
-    if (!nextOpen) {
-      resetForm()
     }
     onOpenChange(nextOpen)
   }
@@ -82,28 +101,27 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
     setForm((prev) => ({
       ...prev,
       name: value,
-      slug: slugTouched ? prev.slug : normalizeCompanySlug(value),
+      companyCode: codeTouched ? prev.companyCode : normalizeCompanyCode(value),
     }))
     if (errors.name) {
       setErrors((prev) => ({ ...prev, name: "" }))
     }
   }
 
-  const handleSlugChange = (value: string) => {
-    setSlugTouched(true)
+  const handleCodeChange = (value: string) => {
+    setCodeTouched(true)
     setForm((prev) => ({
       ...prev,
-      slug: normalizeCompanySlug(value),
+      companyCode: normalizeCompanyCode(value),
     }))
-    if (errors.slug) {
-      setErrors((prev) => ({ ...prev, slug: "" }))
+    if (errors.companyCode) {
+      setErrors((prev) => ({ ...prev, companyCode: "" }))
     }
   }
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    // Prevent duplicate concurrent submissions
     if (submittingRef.current || isSubmitting) {
       return
     }
@@ -120,22 +138,27 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
     setFormError(null)
 
     try {
-      const created = await createRealCompany(form)
+      const saved = editingCompany
+        ? await updateRealCompany(editingCompany.id, form)
+        : await createRealCompany(form)
+
       success(
-        "Company Created",
-        `${created.name} (${created.slug}) has been added to Supabase.`
+        isEditMode ? "Company Updated" : "Company Created",
+        `${saved.name} (${saved.company_code ?? saved.slug.toUpperCase()}) has been saved to Supabase.`
       )
-      await onCompanyCreated(created)
-      resetForm()
+      await onCompanySaved(saved)
       onOpenChange(false)
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to create company."
+        err instanceof Error ? err.message : "Failed to save company record."
       setFormError(message)
-      if (message.toLowerCase().includes("slug")) {
-        setErrors((prev) => ({ ...prev, slug: message }))
+      if (message.toLowerCase().includes("code") || message.toLowerCase().includes("slug")) {
+        setErrors((prev) => ({ ...prev, companyCode: message }))
       }
-      toastError("Unable to Add Company", message)
+      toastError(
+        isEditMode ? "Unable to Update Company" : "Unable to Add Company",
+        message
+      )
     } finally {
       submittingRef.current = false
       setIsSubmitting(false)
@@ -144,15 +167,20 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <Plus className="h-4 w-4 text-primary" />
-            Add Company
+            {isEditMode ? (
+              <Pencil className="h-4 w-4 text-primary" />
+            ) : (
+              <Plus className="h-4 w-4 text-primary" />
+            )}
+            {isEditMode ? "Edit Company" : "Add Company"}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Create a tenant organization directly in the PostgreSQL{" "}
-            <code>companies</code> table. Enforced by Platform Admin RLS.
+            {isEditMode
+              ? "Update tenant organization details directly in PostgreSQL public.companies."
+              : "Create a new tenant company directly in PostgreSQL public.companies."}
           </DialogDescription>
         </DialogHeader>
 
@@ -177,13 +205,13 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
               disabled={isSubmitting}
             />
             <TextInput
-              label="Company Slug"
+              label="Company Code"
               required
-              placeholder="e.g. waytone-academy"
-              value={form.slug}
-              onChange={(e) => handleSlugChange(e.target.value)}
-              helperText="Unique lowercase URL identifier"
-              error={errors.slug}
+              placeholder="e.g. WAYTONE-01"
+              value={form.companyCode}
+              onChange={(e) => handleCodeChange(e.target.value)}
+              helperText="Unique uppercase identifier"
+              error={errors.companyCode}
               disabled={isSubmitting}
             />
           </div>
@@ -207,7 +235,7 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
               disabled={isSubmitting}
             />
             <SelectInput
-              label="Company Status"
+              label="Status"
               required
               value={form.status}
               onChange={(e) =>
@@ -218,7 +246,7 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
               }
               options={COMPANY_STATUS_OPTIONS.map((status) => ({
                 value: status,
-                label: status.charAt(0).toUpperCase() + status.slice(1),
+                label: status === "active" ? "Active" : "Inactive",
               }))}
               error={errors.status}
               disabled={isSubmitting}
@@ -239,7 +267,7 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
               disabled={isSubmitting}
             />
             <PhoneInput
-              label="Phone"
+              label="Phone Number"
               required
               placeholder="+1 555 010 2000"
               value={form.phone}
@@ -255,7 +283,7 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
           <TextareaInput
             label="Address"
             required
-            rows={3}
+            rows={2}
             placeholder="Registered business address"
             value={form.address}
             onChange={(e) => {
@@ -265,6 +293,33 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
             error={errors.address}
             disabled={isSubmitting}
           />
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextInput
+              label="Website (optional)"
+              type="url"
+              placeholder="https://company.com"
+              value={form.website ?? ""}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, website: e.target.value }))
+                if (errors.website) setErrors((p) => ({ ...p, website: "" }))
+              }}
+              error={errors.website}
+              disabled={isSubmitting}
+            />
+            <TextInput
+              label="Company Logo URL (optional)"
+              type="url"
+              placeholder="https://company.com/logo.png"
+              value={form.logoUrl ?? ""}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, logoUrl: e.target.value }))
+                if (errors.logoUrl) setErrors((p) => ({ ...p, logoUrl: "" }))
+              }}
+              error={errors.logoUrl}
+              disabled={isSubmitting}
+            />
+          </div>
 
           <DialogFooter className="pt-2">
             <Button
@@ -279,12 +334,16 @@ export const AddCompanyDialog: React.FC<AddCompanyDialogProps> = ({
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Creating Company...
+                  {isEditMode ? "Saving Changes..." : "Creating Company..."}
                 </>
               ) : (
                 <>
-                  <Plus className="h-4 w-4" />
-                  Create Company
+                  {isEditMode ? (
+                    <Pencil className="h-4 w-4" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                  {isEditMode ? "Save Changes" : "Create Company"}
                 </>
               )}
             </Button>

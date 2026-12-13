@@ -1,5 +1,6 @@
 import { BrowserRouter } from "react-router-dom"
 import { AuthProvider } from "@/context/AuthContext"
+import { CompanyProvider } from "@/context/CompanyContext"
 import { ModuleProvider } from "@/context/ModuleContext"
 import { CrmProvider } from "@/context/CrmContext"
 import { DeliveryProvider } from "@/context/DeliveryContext"
@@ -19,7 +20,8 @@ export function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <ModuleProvider>
+        <CompanyProvider>
+          <ModuleProvider>
           <CrmProvider>
             <DeliveryProvider>
               <TaskProvider>
@@ -44,7 +46,8 @@ export function App() {
               </TaskProvider>
             </DeliveryProvider>
           </CrmProvider>
-        </ModuleProvider>
+          </ModuleProvider>
+        </CompanyProvider>
       </AuthProvider>
     </BrowserRouter>
   )
