@@ -1,6 +1,0 @@
-export { ApplyLeaveDialog } from "./components/ApplyLeaveDialog"
-export { HrSubNav } from "./components/HrSubNav"
-export { RegularizationDialog } from "./components/RegularizationDialog"
-export { AdminHrPage } from "./pages/AdminHrPage"
-export { EmployeeHrPage } from "./pages/EmployeeHrPage"
-export { ManagerHrPage } from "./pages/ManagerHrPage"

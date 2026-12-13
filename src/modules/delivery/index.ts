@@ -1,8 +1,0 @@
-export { ClientDetailsPage } from "./clients/ClientDetailsPage"
-export { ClientFormDialog } from "./clients/ClientFormDialog"
-export { ClientsListPage } from "./clients/ClientsListPage"
-export { ProjectDetailsPage } from "./projects/ProjectDetailsPage"
-export { ProjectFormDialog } from "./projects/ProjectFormDialog"
-export { ProjectsListPage } from "./projects/ProjectsListPage"
-export { ServiceFormDialog } from "./services/ServiceFormDialog"
-export { ServiceLibraryPage } from "./services/ServiceLibraryPage"

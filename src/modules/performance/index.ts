@@ -1,7 +1,0 @@
-export { PerformanceSubNav } from "./components/PerformanceSubNav"
-export { PointRuleDialog } from "./components/PointRuleDialog"
-export { ProposeIncentiveDialog } from "./components/ProposeIncentiveDialog"
-export { CeoPerformancePage } from "./pages/CeoPerformancePage"
-export { EmployeePerformancePage } from "./pages/EmployeePerformancePage"
-export { LeaderboardPage } from "./pages/LeaderboardPage"
-export { ManagerPerformancePage } from "./pages/ManagerPerformancePage"
