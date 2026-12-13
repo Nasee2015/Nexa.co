@@ -1,179 +1,424 @@
-import * as React from "react"
-import { NavLink, Outlet } from "react-router-dom"
+import * as React from "react";
 import {
-  GraduationCap,
-  LayoutDashboard,
+  Bell,
+  ChevronDown,
   Menu,
+  Moon,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  Sun,
+  User,
   X,
-} from "lucide-react"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { useApp } from "@/hooks"
-import { WAYTONE_PLANNED_MODULES } from "@/modules"
-import { WAYTONE_ORGANIZATION } from "@/services"
-import { cn } from "@/utils"
+} from "lucide-react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import waytoneLogo from "@/assets/waytone-logo.svg";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
+import { Breadcrumb } from "@/components/common/Breadcrumb";
+import { EmptyState } from "@/components/common/EmptyState";
+import { SearchInput } from "@/components/common/SearchInput";
+import { useApp, useTheme } from "@/hooks";
+import { WAYTONE_ORGANIZATION } from "@/services";
+import { cn } from "@/utils";
+import {
+  DESIGN_SYSTEM_NAV_META,
+  resolveRouteMeta,
+  WAYTONE_NAV_ITEMS,
+} from "@/routes/navigation";
 
 export const MainLayout: React.FC = () => {
-  const { isSidebarCollapsed, toggleSidebarCollapsed } = useApp()
-  const [isMobileOpen, setIsMobileOpen] = React.useState(false)
+  const { isSidebarCollapsed, toggleSidebarCollapsed } = useApp();
+  const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const [isMobileOpen, setIsMobileOpen] = React.useState(false);
+  const [globalQuery, setGlobalQuery] = React.useState("");
+  const [isSearchOpen, setIsSearchOpen] = React.useState(false);
+  const searchContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const routeMeta = React.useMemo(
+    () => resolveRouteMeta(location.pathname),
+    [location.pathname],
+  );
+
+  const searchableRoutes = React.useMemo(() => {
+    const trimmed = globalQuery.trim().toLowerCase();
+    const pool = [...WAYTONE_NAV_ITEMS, DESIGN_SYSTEM_NAV_META];
+    if (!trimmed) {
+      return pool.slice(0, 6);
+    }
+    return pool.filter(
+      (item) =>
+        item.label.toLowerCase().includes(trimmed) ||
+        item.description.toLowerCase().includes(trimmed),
+    );
+  }, [globalQuery]);
+
+  React.useEffect(() => {
+    function handleOutsideClick(event: MouseEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setIsSearchOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, []);
+
+  const handleNavigateFromSearch = (path: string) => {
+    navigate(path);
+    setGlobalQuery("");
+    setIsSearchOpen(false);
+    setIsMobileOpen(false);
+  };
 
   return (
-    <div className="flex min-h-screen w-full bg-slate-50 text-slate-900">
-      {isMobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden"
-          onClick={() => setIsMobileOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Single-Company Left Navigation */}
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-50 flex flex-col border-r border-slate-200 bg-white transition-all duration-200 lg:static",
-          isSidebarCollapsed ? "lg:w-[72px]" : "lg:w-64",
-          isMobileOpen
-            ? "w-64 translate-x-0"
-            : "w-64 -translate-x-full lg:translate-x-0"
-        )}
-      >
-        <div className="flex h-16 items-center justify-between border-b border-slate-200 px-4">
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
-              <GraduationCap className="h-5 w-5" />
-            </div>
-            {!isSidebarCollapsed && (
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold tracking-tight text-slate-900">
-                  Waytone ERP
-                </div>
-                <div className="truncate text-[11px] font-medium text-slate-500">
-                  Skill Development Centre
-                </div>
-              </div>
-            )}
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
+    <TooltipProvider>
+      <div className="flex min-h-screen w-full bg-background text-foreground">
+        {isMobileOpen ? (
+          <div
+            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs lg:hidden"
             onClick={() => setIsMobileOpen(false)}
-            className="h-8 w-8 lg:hidden"
-            aria-label="Close navigation menu"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
+            aria-hidden="true"
+          />
+        ) : null}
 
-        <nav
-          aria-label="Waytone ERP Navigation"
-          className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+        {/* Left Collapsible Navigation Sidebar */}
+        <aside
+          aria-label="Waytone ERP Sidebar"
+          className={cn(
+            "fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border bg-card text-card-foreground transition-all duration-200 lg:static",
+            isSidebarCollapsed ? "lg:w-[74px]" : "lg:w-64",
+            isMobileOpen ? "w-64 translate-x-0" : "w-64 -translate-x-full lg:translate-x-0",
+          )}
         >
-          <NavLink
-            to="/"
-            end
-            onClick={() => setIsMobileOpen(false)}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors",
-                isActive
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                isSidebarCollapsed && "lg:justify-center lg:px-2"
-              )
-            }
-          >
-            <LayoutDashboard className="h-4 w-4 shrink-0" />
-            {!isSidebarCollapsed && <span>Project Foundation</span>}
-          </NavLink>
-
-          {!isSidebarCollapsed && (
-            <div className="pt-4">
-              <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Planned Modules ({WAYTONE_PLANNED_MODULES.length})
-              </div>
-              <div className="space-y-0.5">
-                {WAYTONE_PLANNED_MODULES.map((mod) => (
-                  <div
-                    key={mod.key}
-                    className="flex items-center justify-between rounded-md px-3 py-1.5 text-xs text-slate-500"
-                  >
-                    <span className="truncate">{mod.name}</span>
-                    <span className="text-[10px] text-slate-400">
-                      {mod.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </nav>
-
-        <div className="border-t border-slate-200 p-3">
-          {!isSidebarCollapsed && (
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
-              <div className="font-semibold text-slate-700">
-                {WAYTONE_ORGANIZATION.code}
-              </div>
-              <div>Step 15.1 Initialization</div>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setIsMobileOpen(true)}
-              className="h-8 w-8 lg:hidden"
-              aria-label="Open navigation"
+          {/* Waytone Brand Logo */}
+          <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
+            <NavLink
+              to="/"
+              onClick={() => setIsMobileOpen(false)}
+              className="flex min-w-0 items-center gap-2.5 overflow-hidden focus-visible:outline-none"
             >
-              <Menu className="h-4 w-4" />
-            </Button>
+              <img
+                src={waytoneLogo}
+                alt="Waytone logo"
+                className="h-9 w-9 shrink-0 rounded-lg shadow-xs"
+              />
+              {!isSidebarCollapsed ? (
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-bold tracking-tight text-foreground">
+                    Waytone
+                  </div>
+                  <div className="truncate text-[11px] font-medium text-muted-foreground">
+                    Skill Development Centre
+                  </div>
+                </div>
+              ) : null}
+            </NavLink>
+
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              onClick={toggleSidebarCollapsed}
-              className="hidden h-8 w-8 lg:inline-flex"
-              aria-label={
-                isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+              onClick={() => setIsMobileOpen(false)}
+              className="h-8 w-8 lg:hidden"
+              aria-label="Close navigation drawer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+
+          {/* 17 Navigation Items */}
+          <nav
+            aria-label="Primary Module Navigation"
+            className="flex-1 space-y-1 overflow-y-auto px-3 py-3"
+          >
+            {WAYTONE_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.key}
+                  to={item.path}
+                  end={item.path === "/"}
+                  onClick={() => setIsMobileOpen(false)}
+                  title={isSidebarCollapsed ? item.label : undefined}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isActive
+                        ? "bg-primary font-semibold text-primary-foreground shadow-xs"
+                        : "font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                      isSidebarCollapsed && "lg:justify-center lg:px-2",
+                    )
+                  }
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!isSidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                </NavLink>
+              );
+            })}
+          </nav>
+
+          {/* UI Design System Shortcut + User Profile Footer */}
+          <div className="shrink-0 space-y-2 border-t border-border p-3">
+            <NavLink
+              to={DESIGN_SYSTEM_NAV_META.path}
+              onClick={() => setIsMobileOpen(false)}
+              title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  isActive
+                    ? "border-primary bg-primary/20 font-semibold text-foreground"
+                    : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                  isSidebarCollapsed && "lg:justify-center lg:px-2",
+                )
               }
             >
-              {isSidebarCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" />
+              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!isSidebarCollapsed ? (
+                <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
+              ) : null}
+            </NavLink>
+
+            <div
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-2 py-1.5",
+                isSidebarCollapsed && "lg:justify-center lg:px-0",
               )}
-            </Button>
-            <div>
-              <h1 className="text-sm font-semibold text-slate-900 sm:text-base">
-                {WAYTONE_ORGANIZATION.name}
-              </h1>
-              <p className="text-[11px] text-slate-500">
-                Private Single-Company ERP Workspace
-              </p>
+            >
+              <Avatar size="sm">
+                <AvatarFallback>WT</AvatarFallback>
+              </Avatar>
+              {!isSidebarCollapsed ? (
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-semibold text-foreground">
+                    Waytone Workspace
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    UI Foundation Ready
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
+        </aside>
 
-          <Badge variant="outline" className="text-xs font-medium">
-            Step 15.1 Foundation
-          </Badge>
-        </header>
+        {/* Main Shell Column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Top Navigation Bar */}
+          <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur-xs sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setIsMobileOpen(true)}
+                className="h-9 w-9 shrink-0 lg:hidden"
+                aria-label="Open navigation menu"
+              >
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              </Button>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-6xl">
-            <Outlet />
-          </div>
-        </main>
+              <Tooltip
+                content={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                side="bottom"
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={toggleSidebarCollapsed}
+                  className="hidden h-9 w-9 shrink-0 lg:inline-flex"
+                  aria-label={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                >
+                  {isSidebarCollapsed ? (
+                    <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </Tooltip>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="truncate text-sm font-semibold text-foreground sm:text-base">
+                    {routeMeta.title}
+                  </span>
+                  <Badge variant="outline" className="hidden text-[10px] sm:inline-flex">
+                    {WAYTONE_ORGANIZATION.code}
+                  </Badge>
+                </div>
+                <Breadcrumb items={routeMeta.breadcrumbs} className="hidden md:flex" />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Global Search UI */}
+              <div ref={searchContainerRef} className="relative hidden w-56 md:block lg:w-72">
+                <SearchInput
+                  value={globalQuery}
+                  onValueChange={(value) => {
+                    setGlobalQuery(value);
+                    setIsSearchOpen(true);
+                  }}
+                  onFocus={() => setIsSearchOpen(true)}
+                  placeholder="Jump to module..."
+                  aria-label="Global module search"
+                  className="h-9 bg-background text-xs sm:text-sm"
+                />
+                {isSearchOpen ? (
+                  <div className="absolute right-0 top-full z-50 mt-1.5 w-full rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
+                    {searchableRoutes.length > 0 ? (
+                      <div className="space-y-0.5">
+                        {searchableRoutes.map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => handleNavigateFromSearch(item.path)}
+                              className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors hover:bg-secondary"
+                            >
+                              <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                              <span className="truncate font-medium text-foreground">
+                                {item.label}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                        No matching navigation route.
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Theme Switcher Button */}
+              <Tooltip
+                content={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+                side="bottom"
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={toggleTheme}
+                  className="h-9 w-9 shrink-0"
+                  aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+                >
+                  {theme === "light" ? (
+                    <Moon className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Sun className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </Tooltip>
+
+              {/* Notification Icon Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9 shrink-0"
+                    aria-label="Open notifications panel"
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-72 p-2">
+                  <DropdownMenuLabel className="flex items-center justify-between">
+                    <span>Notifications</span>
+                    <Badge variant="outline" className="text-[10px]">
+                      Placeholder
+                    </Badge>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <EmptyState
+                    title="No notifications"
+                    description="Alerts will populate once backend modules are connected."
+                    className="border-none bg-transparent py-6"
+                  />
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {/* Profile Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 gap-2 px-2.5"
+                    aria-label="Open workspace profile menu"
+                  >
+                    <Avatar className="h-6 w-6 text-[10px]">
+                      <AvatarFallback>
+                        <User className="h-3.5 w-3.5" aria-hidden="true" />
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="hidden text-xs font-medium sm:inline">Workspace</span>
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel>
+                    <div className="font-semibold text-foreground">Waytone ERP</div>
+                    <div className="text-[11px] font-normal text-muted-foreground">
+                      Authentication pending future step
+                    </div>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => navigate(DESIGN_SYSTEM_NAV_META.path)}>
+                    <Palette className="h-4 w-4" aria-hidden="true" />
+                    <span>UI Design System</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={toggleTheme}>
+                    {theme === "light" ? (
+                      <Moon className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Sun className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    <span>{theme === "light" ? "Enable Dark Theme" : "Enable Light Theme"}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => navigate("/settings")}>
+                    <span>Settings Placeholder</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </header>
+
+          {/* Responsive Main Content Surface */}
+          <main className="flex-1 p-4 sm:p-6 lg:p-8">
+            <div className="mx-auto w-full max-w-7xl space-y-6">
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
-  )
-}
+    </TooltipProvider>
+  );
+};

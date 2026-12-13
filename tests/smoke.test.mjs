@@ -16,6 +16,14 @@ try {
   const { WAYTONE_PLANNED_MODULES } = await vite.ssrLoadModule(
     "/frontend/src/modules/index.ts"
   )
+  const { WAYTONE_NAV_ITEMS, DESIGN_SYSTEM_NAV_META, resolveRouteMeta } =
+    await vite.ssrLoadModule("/frontend/src/routes/navigation.ts")
+  const { THEME_STORAGE_KEY } = await vite.ssrLoadModule(
+    "/frontend/src/contexts/theme-context.ts"
+  )
+  const uiComponents = await vite.ssrLoadModule(
+    "/frontend/src/components/index.ts"
+  )
 
   let passed = 0
   function test(name, fn) {
@@ -65,7 +73,76 @@ try {
     assert.equal("anonKey" in summary, false)
   })
 
-  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.1 SMOKE TESTS PASSED.`)
+  test("Step 15.2 navigation configures all 17 Waytone ERP routes and route metadata", () => {
+    const expectedLabels = [
+      "Dashboard",
+      "Admissions",
+      "Students",
+      "Parents",
+      "Courses",
+      "Batches",
+      "Classes",
+      "Mentors",
+      "Employees",
+      "HR & Attendance",
+      "Tasks",
+      "Performance",
+      "Finance",
+      "Fee Management",
+      "Reports",
+      "Notifications",
+      "Settings",
+    ]
+    assert.deepEqual(
+      WAYTONE_NAV_ITEMS.map((item) => item.label),
+      expectedLabels
+    )
+    assert.equal(DESIGN_SYSTEM_NAV_META.path, "/design-system")
+    assert.equal(resolveRouteMeta("/").title, "Dashboard")
+    assert.equal(resolveRouteMeta("/fees").title, "Fee Management")
+    assert.equal(resolveRouteMeta("/design-system").title, "UI Design System")
+    assert.equal(THEME_STORAGE_KEY, "waytone-erp-theme")
+  })
+
+  test("Step 15.2 exports all required reusable UI components", () => {
+    const requiredExports = [
+      "Button",
+      "Input",
+      "Textarea",
+      "Select",
+      "Checkbox",
+      "RadioGroup",
+      "RadioGroupItem",
+      "Switch",
+      "Modal",
+      "Dialog",
+      "ConfirmationDialog",
+      "DropdownMenu",
+      "Tabs",
+      "Badge",
+      "Avatar",
+      "Tooltip",
+      "Card",
+      "DataTable",
+      "SearchInput",
+      "FilterPanel",
+      "Pagination",
+      "EmptyState",
+      "LoadingState",
+      "ErrorState",
+      "Toaster",
+      "PageHeader",
+      "Breadcrumb",
+    ]
+    for (const exportName of requiredExports) {
+      assert.ok(
+        exportName in uiComponents,
+        `Missing exported component: ${exportName}`
+      )
+    }
+  })
+
+  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.2 SMOKE TESTS PASSED.`)
 } finally {
   await vite.close()
 }
