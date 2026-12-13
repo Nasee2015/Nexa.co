@@ -15,7 +15,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useToast } from "@/hooks/use-toast"
 
 interface UnauthorizedLocationState {
-  reason?: "module_disabled" | "unauthorized"
+  reason?: "module_disabled" | "unauthorized" | "platform_admin_required"
   moduleKey?: string
   companyName?: string
 }
@@ -28,6 +28,7 @@ export const UnauthorizedPage: React.FC = () => {
 
   const state = (location.state as UnauthorizedLocationState | null) ?? null
   const isModuleDisabled = state?.reason === "module_disabled"
+  const isPlatformAdminRequired = state?.reason === "platform_admin_required"
 
   const handleSignOut = async () => {
     await logout()
@@ -59,7 +60,9 @@ export const UnauthorizedPage: React.FC = () => {
           <CardDescription>
             {isModuleDisabled
               ? `The "${state?.moduleKey}" module is currently disabled for ${state?.companyName ?? "the active company"}.`
-              : "Your current role does not have permission to view this resource."}
+              : isPlatformAdminRequired
+                ? "Active Super Admin authorization in the platform_admins registry is required to access the Super Admin Dashboard."
+                : "Your current role does not have permission to view this resource."}
           </CardDescription>
         </CardHeader>
 
@@ -76,13 +79,15 @@ export const UnauthorizedPage: React.FC = () => {
           <p className="leading-relaxed">
             {isModuleDisabled
               ? "Disabled modules cannot be accessed via direct routes. Contact a Platform Super Admin or submit a Feature Request to enable this module."
-              : "If you believe you should have access, contact your Group Super Administrator or switch to an authorized role."}
+              : isPlatformAdminRequired
+                ? "Super Admin access is verified from the platform_admins table after authentication, never from email or client form selection alone."
+                : "If you believe you should have access, contact your Group Super Administrator or switch to an authorized role."}
           </p>
         </CardContent>
 
         <CardFooter className="flex flex-col gap-2 border-t border-border bg-muted/20 pt-4 sm:flex-row sm:justify-center">
           <Button asChild className="w-full sm:w-auto gap-2">
-            <Link to="/">
+            <Link to={user?.isPlatformAdmin ? "/super-admin/dashboard" : "/"}>
               <ArrowLeft className="h-4 w-4" />
               Return to Dashboard
             </Link>

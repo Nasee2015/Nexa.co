@@ -18,6 +18,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [session, setSession] = React.useState<UserSession | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = React.useState(false)
+  const [requestedPortal, setRequestedPortal] = React.useState<AuthRole | null>(
+    null
+  )
   const [rememberedEmail, setRememberedEmail] = React.useState<string | null>(
     () => authService.getRememberedEmail()
   )
@@ -63,6 +66,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const login = React.useCallback(async (credentials: LoginCredentials) => {
     const newSession = await authService.login(credentials)
+    setRequestedPortal(credentials.expectedRole ?? null)
     setSession(newSession)
     setIsPasswordRecovery(false)
     setRememberedEmail(authService.getRememberedEmail())
@@ -71,6 +75,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const logout = React.useCallback(async () => {
     await authService.logout()
+    setRequestedPortal(null)
     setSession(null)
     setIsPasswordRecovery(false)
   }, [])
@@ -124,6 +129,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       configError,
       isPasswordRecovery,
       rememberedEmail,
+      requestedPortal,
       login,
       logout,
       requestPasswordReset,
@@ -139,6 +145,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       configError,
       isPasswordRecovery,
       rememberedEmail,
+      requestedPortal,
       login,
       logout,
       requestPasswordReset,

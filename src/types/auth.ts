@@ -19,6 +19,7 @@ export interface AuthUserProfile {
   role: AuthRole
   initials: string
   permissions: AuthPermission[]
+  isPlatformAdmin?: boolean
   avatarUrl?: string
 }
 

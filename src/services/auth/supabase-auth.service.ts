@@ -79,23 +79,58 @@ export function resolveUserRole(user: User): AuthRole {
 
 export function validateExpectedRole(
   actualRole: AuthRole,
-  expectedRole?: AuthRole
+  expectedRole?: AuthRole,
+  isPlatformAdmin = false
 ): { valid: boolean; message?: string } {
   if (!expectedRole) {
     return { valid: true }
   }
-  if (actualRole !== expectedRole) {
+  // Allow authenticated non-platform-admins selecting "Super Admin" to proceed
+  // to /super-admin/dashboard where ProtectedRoute enforces /unauthorized cleanly
+  if (expectedRole === "Super Admin") {
+    return { valid: true }
+  }
+  if (actualRole !== expectedRole && !(isPlatformAdmin && actualRole === "Super Admin")) {
     return {
       valid: false,
-      message: `Your account is assigned '${actualRole}', not '${expectedRole}'. Select your authorized role or 'Auto (Assigned Role)'.`,
+      message: `Your account is assigned '${actualRole}', not '${expectedRole}'. Select your authorized role or 'Auto (Use Server Assigned Role)'.`,
     }
   }
   return { valid: true }
 }
 
-function mapSupabaseUser(user: User): AuthUserProfile {
+export async function verifyPlatformAdminStatus(userId: string): Promise<boolean> {
+  if (!supabase || !userId) {
+    return false
+  }
+  try {
+    const { data, error } = await supabase
+      .from("platform_admins")
+      .select("id, status")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .maybeSingle()
+
+    if (error || !data) {
+      return false
+    }
+    return data.status === "active"
+  } catch {
+    return false
+  }
+}
+
+function mapSupabaseUser(
+  user: User,
+  isPlatformAdmin = false
+): AuthUserProfile {
   const email = user.email ?? ""
-  const role = resolveUserRole(user)
+  const appRole = resolveUserRole(user)
+  const effectiveRole: AuthRole = isPlatformAdmin
+    ? "Super Admin"
+    : appRole === "Super Admin"
+      ? "Viewer"
+      : appRole
   const { name, initials } = deriveNameAndInitials(
     email,
     user.user_metadata?.full_name
@@ -105,9 +140,10 @@ function mapSupabaseUser(user: User): AuthUserProfile {
     id: user.id,
     name,
     email,
-    role,
+    role: effectiveRole,
     initials,
-    permissions: ROLE_PERMISSIONS[role],
+    permissions: ROLE_PERMISSIONS[effectiveRole],
+    isPlatformAdmin,
     avatarUrl:
       typeof user.user_metadata?.avatar_url === "string"
         ? user.user_metadata.avatar_url
@@ -115,7 +151,10 @@ function mapSupabaseUser(user: User): AuthUserProfile {
   }
 }
 
-function mapSupabaseSession(session: Session): UserSession {
+function mapSupabaseSession(
+  session: Session,
+  isPlatformAdmin = false
+): UserSession {
   const expiresAtMs = session.expires_at
     ? session.expires_at * 1000
     : Date.now() + 60 * 60 * 1000
@@ -127,8 +166,15 @@ function mapSupabaseSession(session: Session): UserSession {
     issuedAt: new Date().toISOString(),
     expiresAt: new Date(expiresAtMs).toISOString(),
     rememberMe: true,
-    user: mapSupabaseUser(session.user),
+    user: mapSupabaseUser(session.user, isPlatformAdmin),
   }
+}
+
+async function hydrateSessionWithPlatformAdmin(
+  session: Session
+): Promise<UserSession> {
+  const isPlatformAdmin = await verifyPlatformAdminStatus(session.user.id)
+  return mapSupabaseSession(session, isPlatformAdmin)
 }
 
 function mapAuthEvent(event: AuthChangeEvent): AuthChangeEventType {
@@ -238,10 +284,10 @@ export class SupabaseAuthService implements IAuthService {
           await supabase.auth.signOut()
           return null
         }
-        return mapSupabaseSession(refreshed.session)
+        return hydrateSessionWithPlatformAdmin(refreshed.session)
       }
 
-      return mapped
+      return hydrateSessionWithPlatformAdmin(data.session)
     } catch {
       return null
     }
@@ -261,10 +307,13 @@ export class SupabaseAuthService implements IAuthService {
     }
 
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      callback(
-        mapAuthEvent(event),
-        session ? mapSupabaseSession(session) : null
-      )
+      if (!session) {
+        callback(mapAuthEvent(event), null)
+        return
+      }
+      void hydrateSessionWithPlatformAdmin(session).then((hydrated) => {
+        callback(mapAuthEvent(event), hydrated)
+      })
     })
 
     return () => {
@@ -312,10 +361,11 @@ export class SupabaseAuthService implements IAuthService {
       )
     }
 
-    const mappedSession = mapSupabaseSession(data.session)
+    const mappedSession = await hydrateSessionWithPlatformAdmin(data.session)
     const roleCheck = validateExpectedRole(
       mappedSession.user.role,
-      credentials.expectedRole
+      credentials.expectedRole,
+      Boolean(mappedSession.user.isPlatformAdmin)
     )
     if (!roleCheck.valid) {
       await client.auth.signOut().catch(() => undefined)

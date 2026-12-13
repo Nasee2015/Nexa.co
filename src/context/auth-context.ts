@@ -18,6 +18,7 @@ export interface AuthContextValue {
   configError: string | null
   isPasswordRecovery: boolean
   rememberedEmail: string | null
+  requestedPortal: AuthRole | null
   login: (credentials: LoginCredentials) => Promise<UserSession>
   logout: () => Promise<void>
   requestPasswordReset: (email: string) => Promise<AuthActionResult>

@@ -96,6 +96,7 @@ import {
   CompanySecurityDashboardPage,
   SuperAdminSecurityDashboardPage,
 } from "@/modules/security"
+import { SuperAdminRealDashboardPage } from "@/modules/super-admin"
 import { PlaceholderPage } from "@/pages/PlaceholderPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import {
@@ -559,6 +560,16 @@ export const AppRoutes: React.FC = () => {
             <ModuleGuard moduleKey="documents">
               <FinanceDocumentsPage />
             </ModuleGuard>
+          }
+        />
+
+        {/* Super Admin Real Company Management Dashboard (platform_admins verified) */}
+        <Route
+          path="/super-admin/dashboard"
+          element={
+            <ProtectedRoute requirePlatformAdmin>
+              <SuperAdminRealDashboardPage />
+            </ProtectedRoute>
           }
         />
 

@@ -145,6 +145,12 @@ const navigationSections: NavSection[] = [
     title: "Administration",
     items: [
       {
+        title: "Super Admin Dashboard",
+        href: "/super-admin/dashboard",
+        icon: Building2,
+        badge: "Live DB",
+      },
+      {
         title: "Platform Overview",
         href: "/admin/overview",
         icon: Building2,
@@ -203,13 +209,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
 }) => {
   const { isModuleEnabled } = useModules()
-  const { hasRole, hasPermission } = useAuth()
+  const { user, hasRole, hasPermission } = useAuth()
 
   const visibleSections = React.useMemo(() => {
     return navigationSections
       .map((section) => ({
         ...section,
         items: section.items.filter((item) => {
+          if (item.href === "/super-admin/dashboard" && !user?.isPlatformAdmin) {
+            return false
+          }
           if (
             (item.href === "/admin/modules" || item.href === "/admin/overview") &&
             !hasRole(["Super Admin"])
@@ -230,7 +239,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }),
       }))
       .filter((section) => section.items.length > 0)
-  }, [activeCompanyId, hasPermission, hasRole, isModuleEnabled])
+  }, [activeCompanyId, hasPermission, hasRole, isModuleEnabled, user?.isPlatformAdmin])
 
   return (
     <>

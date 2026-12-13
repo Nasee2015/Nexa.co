@@ -342,3 +342,12 @@ export type {
   SecurityEventStatus,
   SecurityEventType,
 } from "./security"
+
+export type {
+  CreateRealCompanyInput,
+  RealCompanyBusinessType,
+  RealCompanyRecord,
+  RealCompanyStatus,
+  SuperAdminDashboardPayload,
+  SuperAdminLiveStats,
+} from "./super-admin"

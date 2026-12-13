@@ -7,6 +7,7 @@ import type { AuthPermission, AuthRole } from "@/types/auth"
 export interface ProtectedRouteProps {
   allowedRoles?: AuthRole[]
   requiredPermission?: AuthPermission
+  requirePlatformAdmin?: boolean
   children?: React.ReactNode
 }
 
@@ -18,9 +19,11 @@ export interface ProtectedRouteProps {
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   allowedRoles,
   requiredPermission,
+  requirePlatformAdmin = false,
   children,
 }) => {
   const {
+    user,
     isAuthenticated,
     isLoading,
     isPasswordRecovery,
@@ -44,6 +47,16 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />
+  }
+
+  if (requirePlatformAdmin && !user?.isPlatformAdmin) {
+    return (
+      <Navigate
+        to="/unauthorized"
+        state={{ from: location, reason: "platform_admin_required" }}
+        replace
+      />
+    )
   }
 
   if (allowedRoles && allowedRoles.length > 0 && !hasRole(allowedRoles)) {
