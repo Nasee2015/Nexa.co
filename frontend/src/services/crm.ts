@@ -236,7 +236,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
 
   if (sessionError || !user) {
     return createEmptyCrmWorkspaceSnapshot(
-      "Sign in with an authorized Supabase account to access live Waytone CRM records.",
+      "Direct CRM workspace active (no login gate). Live Supabase records populate once database tables and access policies are connected.",
       { schemaReady: false, isAuthenticated: false },
     );
   }

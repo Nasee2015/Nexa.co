@@ -1341,20 +1341,22 @@ export async function fetchSourcePerformanceMetrics(
 
   const [callsRes, demosRes, costs] = await Promise.all([
     supabase
-      .from("call_logs")
-      .select("lead_id, is_connected")
+      .from("lead_interactions")
+      .select("lead_id, outcome")
       .eq("company_id", companyId)
-      .eq("is_connected", true),
+      .eq("interaction_type", "Call"),
     supabase
-      .from("crm_demo_bookings")
+      .from("crm_demos")
       .select("lead_id, status")
       .eq("company_id", companyId)
-      .eq("status", "Completed"),
+      .in("status", ["Completed", "Attended"]),
     fetchLeadAcquisitionCosts(companyId),
   ]);
 
   const connectedLeadIds = new Set(
-    (callsRes.data ?? []).map((row) => String(row.lead_id)),
+    (callsRes.data ?? [])
+      .filter((row) => String(row.outcome ?? "").trim().toLowerCase() === "connected")
+      .map((row) => String(row.lead_id)),
   );
   const demoCompletedLeadIds = new Set(
     (demosRes.data ?? []).map((row) => String(row.lead_id)),

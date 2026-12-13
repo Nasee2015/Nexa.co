@@ -3,7 +3,6 @@ import {
   Bell,
   ChevronDown,
   LayoutDashboard,
-  LogOut,
   Menu,
   Moon,
   Palette,
@@ -41,7 +40,7 @@ import {
 
 export const MainLayout: React.FC = () => {
   const { isSidebarCollapsed, toggleSidebarCollapsed } = useApp();
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -562,18 +561,6 @@ export const MainLayout: React.FC = () => {
                       <Sun className="h-4 w-4" aria-hidden="true" />
                     )}
                     <span>{theme === "light" ? "Enable Dark Theme" : "Enable Light Theme"}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      void signOut().then(() => {
-                        navigate("/login", { replace: true });
-                      });
-                    }}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                    <span>Sign Out</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

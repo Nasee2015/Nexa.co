@@ -7,18 +7,32 @@ import {
   supabase,
 } from "@/services";
 import type { AuthenticatedStaffSession } from "@/types";
-import { normalizeErrorMessage } from "@/utils";
 import { AuthContext } from "./auth-context";
+
+const DEFAULT_WAYTONE_DIRECT_SESSION: AuthenticatedStaffSession = {
+  userId: "waytone-direct-ceo",
+  email: "nasim19v@gmail.com",
+  fullName: "Nasim",
+  phone: "",
+  companyId: "11111111-1111-4111-8111-111111111111",
+  membershipId: null,
+  role: "ceo",
+  roleLabel: "CEO",
+  isPlatformAdmin: false,
+  accountStatus: "active",
+};
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const config = useMemo(() => getSupabaseConfigurationSummary(), []);
-  const [session, setSession] = useState<AuthenticatedStaffSession | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(Boolean(config.isConfigured && supabase));
+  const [session, setSession] = useState<AuthenticatedStaffSession | null>(
+    DEFAULT_WAYTONE_DIRECT_SESSION,
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const hydrateCurrentSession = useCallback(async () => {
     if (!config.isConfigured || !supabase) {
-      setSession(null);
+      setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
       setIsLoading(false);
       return;
     }
@@ -27,16 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data } = await supabase.auth.getSession();
       const user = data?.session?.user ?? null;
       if (!user) {
-        setSession(null);
+        setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
         setAuthError(null);
         return;
       }
       const verified = await resolveStaffSessionFromSupabaseUser(user);
       setSession(verified);
       setAuthError(null);
-    } catch (err) {
-      setSession(null);
-      setAuthError(normalizeErrorMessage(err, "Unable to verify authenticated staff session."));
+    } catch {
+      setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
+      setAuthError(null);
     } finally {
       setIsLoading(false);
     }
@@ -54,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         const user = data?.session?.user ?? null;
         if (!user) {
-          setSession(null);
+          setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
           setAuthError(null);
           return;
         }
@@ -64,10 +78,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAuthError(null);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!cancelled) {
-          setSession(null);
-          setAuthError(normalizeErrorMessage(err, "Unable to verify authenticated staff session."));
+          setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
+          setAuthError(null);
         }
       })
       .finally(() => {
@@ -78,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextAuthSession) => {
       if (event === "SIGNED_OUT" || !nextAuthSession?.user) {
-        setSession(null);
+        setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
         setAuthError(null);
         setIsLoading(false);
         return;
@@ -104,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await signOutStaffSession();
-    setSession(null);
+    setSession(DEFAULT_WAYTONE_DIRECT_SESSION);
     setAuthError(null);
   }, []);
 

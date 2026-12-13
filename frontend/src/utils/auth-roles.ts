@@ -157,6 +157,7 @@ export function resolveWaytoneRoleFromDbName(
   }
   if (
     normalized === "marketing manager" ||
+    normalized === "marketing head" ||
     normalized === "crm manager" ||
     normalized === "manager"
   ) {
@@ -164,6 +165,9 @@ export function resolveWaytoneRoleFromDbName(
   }
   if (normalized === "demo mentor" || normalized === "mentor") {
     return "demo_mentor";
+  }
+  if (normalized === "admission counsellor" || normalized === "academic counsellor") {
+    return "academic_counsellor";
   }
   return "academic_counsellor";
 }

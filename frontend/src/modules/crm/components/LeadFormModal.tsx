@@ -165,7 +165,7 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
 
     if (!companyId) {
       setSubmitError(
-        "Database company workspace is not active. Sign in after running CRM migrations to store leads in Supabase.",
+        "Database CRM workspace is not connected. Verify Supabase migrations and database access to save leads.",
       );
       return;
     }
