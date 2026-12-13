@@ -11,12 +11,13 @@ export { ModuleStatusCard, type ModuleStatusCardProps } from "./common/ModuleSta
 export { PageHeader, type PageHeaderProps } from "./common/PageHeader";
 export { Pagination, type PaginationProps } from "./common/Pagination";
 export { SearchInput, type SearchInputProps } from "./common/SearchInput";
-export {
-  DataTable,
-  type DataTableColumn,
-  type DataTableProps,
-  type SortDirection,
-} from "./data-table/DataTable";
+export * from "./data-display";
+export * from "./feedback";
+export * from "./filters";
+export * from "./forms";
+export * from "./modals";
+export * from "./tables";
+export * from "./upload";
 export { Avatar, AvatarFallback, AvatarImage, type AvatarProps } from "./ui/avatar";
 export * from "./ui/badge";
 export * from "./ui/button";
@@ -33,6 +34,19 @@ export * from "./ui/skeleton";
 export { Toaster } from "./ui/sonner";
 export { Switch, type SwitchProps } from "./ui/switch";
 export * from "./ui/table";
-export { Tabs, TabsContent, TabsList, TabsTrigger, type TabsContentProps, type TabsProps, type TabsTriggerProps } from "./ui/tabs";
+export {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  type TabsContentProps,
+  type TabsProps,
+  type TabsTriggerProps,
+} from "./ui/tabs";
 export * from "./ui/textarea";
-export { Tooltip, TooltipProvider, type TooltipProps, type TooltipProviderProps } from "./ui/tooltip";
+export {
+  Tooltip,
+  TooltipProvider,
+  type TooltipProps,
+  type TooltipProviderProps,
+} from "./ui/tooltip";

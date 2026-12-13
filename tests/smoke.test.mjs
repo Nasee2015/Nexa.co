@@ -13,15 +13,43 @@ try {
     getSupabaseConfigurationSummary,
     createEmptyDashboardSnapshot,
     fetchWaytoneDashboardSnapshot,
+    computeCrmDashboardMetrics,
+    createEmptyCrmWorkspaceSnapshot,
+    exportCrmLeadsToCsv,
   } = await vite.ssrLoadModule("/frontend/src/services/index.ts")
-  const { getSupabaseEnvStatus } = await vite.ssrLoadModule(
-    "/frontend/src/utils/index.ts"
-  )
+  const {
+    getSupabaseEnvStatus,
+    formatDate,
+    formatDateTime,
+    formatCurrencyINR,
+    normalizePhoneNumber,
+    formatPhoneNumber,
+    paginateItems,
+    filterCollection,
+    formatFileSize,
+    normalizeErrorMessage,
+    validateRequired,
+    validateEmail,
+    validatePhone,
+    validateNumberRange,
+    validateDateRange,
+    validateRecordFields,
+    parseCsvContent,
+    parseSpreadsheetFile,
+    autoSuggestColumnMapping,
+    evaluateImportRows,
+    buildImportErrorCsv,
+    resolveCrmPermissions,
+  } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { WAYTONE_PLANNED_MODULES } = await vite.ssrLoadModule(
     "/frontend/src/modules/index.ts"
   )
-  const { WAYTONE_NAV_ITEMS, DESIGN_SYSTEM_NAV_META, resolveRouteMeta } =
-    await vite.ssrLoadModule("/frontend/src/routes/navigation.ts")
+  const {
+    WAYTONE_NAV_ITEMS,
+    WAYTONE_CRM_SUBMENUS,
+    DESIGN_SYSTEM_NAV_META,
+    resolveRouteMeta,
+  } = await vite.ssrLoadModule("/frontend/src/routes/navigation.ts")
   const { THEME_STORAGE_KEY } = await vite.ssrLoadModule(
     "/frontend/src/contexts/theme-context.ts"
   )
@@ -80,7 +108,7 @@ try {
   test("Step 15.2 navigation configures all 17 Waytone ERP routes and route metadata", () => {
     const expectedLabels = [
       "Dashboard",
-      "Admissions",
+      "CRM",
       "Students",
       "Parents",
       "Courses",
@@ -102,13 +130,17 @@ try {
       expectedLabels
     )
     assert.equal(DESIGN_SYSTEM_NAV_META.path, "/design-system")
+    assert.equal(WAYTONE_CRM_SUBMENUS.length, 9)
+    assert.equal(resolveRouteMeta("/crm").title, "CRM Dashboard")
+    assert.equal(resolveRouteMeta("/crm/leads").title, "All Leads")
+    assert.equal(resolveRouteMeta("/crm/import").title, "Import Leads")
     assert.equal(resolveRouteMeta("/").title, "Dashboard")
     assert.equal(resolveRouteMeta("/fees").title, "Fee Management")
     assert.equal(resolveRouteMeta("/design-system").title, "UI Design System")
     assert.equal(THEME_STORAGE_KEY, "waytone-erp-theme")
   })
 
-  test("Step 15.2 exports all required reusable UI components", () => {
+  test("Step 15.4 exports all required data management, form, modal, filter, feedback, and upload components", () => {
     const requiredExports = [
       "Button",
       "Input",
@@ -121,19 +153,45 @@ try {
       "Modal",
       "Dialog",
       "ConfirmationDialog",
+      "RecordFormModal",
+      "ViewDetailsModal",
+      "DeleteConfirmationDialog",
+      "ApprovalConfirmationDialog",
       "DropdownMenu",
       "Tabs",
       "Badge",
+      "StatusBadge",
+      "PriorityBadge",
       "Avatar",
       "Tooltip",
       "Card",
       "DataTable",
       "SearchInput",
+      "TableSearch",
       "FilterPanel",
+      "AdvancedFilterPanel",
+      "DateFilter",
+      "StatusFilter",
+      "CategoryFilter",
+      "ResetFiltersButton",
       "Pagination",
       "EmptyState",
       "LoadingState",
       "ErrorState",
+      "ErrorMessage",
+      "SuccessMessage",
+      "ProgressIndicator",
+      "ConfirmationAlert",
+      "FileUpload",
+      "FormSection",
+      "FormField",
+      "TextInputField",
+      "EmailInputField",
+      "PhoneInputField",
+      "NumberInputField",
+      "DatePickerField",
+      "DateRangePickerField",
+      "MultiSelectField",
       "Toaster",
       "PageHeader",
       "Breadcrumb",
@@ -144,6 +202,43 @@ try {
         `Missing exported component: ${exportName}`
       )
     }
+  })
+
+  await test("Step 15.4 data management utilities format, paginate, filter, and validate cleanly", async () => {
+    assert.equal(formatDate("2026-12-13").includes("2026"), true)
+    assert.equal(formatDateTime("2026-12-13T10:30:00Z").includes("2026"), true)
+    assert.equal(formatCurrencyINR(12500), "₹12,500.00")
+    assert.equal(normalizePhoneNumber("+91 98765-43210"), "+919876543210")
+    assert.equal(formatPhoneNumber("9876543210"), "98765 43210")
+    assert.equal(formatFileSize(1536), "1.50 KB")
+    assert.equal(normalizeErrorMessage(new Error("Boom")), "Boom")
+
+    const sliced = paginateItems([1, 2, 3, 4, 5, 6, 7], 2, 3)
+    assert.deepEqual(sliced.items, [4, 5, 6])
+    assert.equal(sliced.totalPages, 3)
+
+    const filtered = filterCollection(
+      [{ name: "Alpha" }, { name: "Beta" }],
+      "alp",
+      (item) => item.name
+    )
+    assert.equal(filtered.length, 1)
+
+    const errors = validateRecordFields(
+      { name: "", email: "bad", phone: "123", count: 0 },
+      {
+        name: [validateRequired("Name")],
+        email: [validateEmail("Email")],
+        phone: [validatePhone("Phone")],
+        count: [validateNumberRange("Count", { min: 1 })],
+      }
+    )
+    assert.ok(errors.name)
+    assert.ok(errors.email)
+    assert.ok(errors.phone)
+    assert.ok(errors.count)
+    assert.ok(validateDateRange("2026-12-15", "2026-12-10"))
+    assert.equal(validateDateRange("2026-12-10", "2026-12-15"), null)
   })
 
   await test("Step 15.3 dashboard service defaults cleanly to zero counts and empty states", async () => {
@@ -163,7 +258,114 @@ try {
     assert.equal(Array.isArray(snapshot.recentActivities), true)
   })
 
-  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.3 SMOKE TESTS PASSED.`)
+  await test("Step 15.6 CRM CSV/Excel parser, mapping, validation, duplicates, metrics, and RBAC checks", async () => {
+    const emptyCrm = createEmptyCrmWorkspaceSnapshot("Test empty")
+    assert.equal(emptyCrm.metrics.totalLeads, 0)
+    assert.equal(emptyCrm.metrics.pipelineOverview.length, 8)
+
+    // Verify RBAC boundaries
+    assert.equal(resolveCrmPermissions("crm_employee").import_leads, false)
+    assert.equal(resolveCrmPermissions("crm_employee").export_leads, false)
+    assert.equal(resolveCrmPermissions("crm_employee").delete_lead, false)
+    assert.equal(resolveCrmPermissions("crm_manager").import_leads, true)
+    assert.equal(resolveCrmPermissions("crm_manager").delete_lead, false)
+    assert.equal(resolveCrmPermissions("company_ceo").delete_lead, true)
+    assert.throws(() => exportCrmLeadsToCsv("crm_employee", []))
+
+    // Controlled CSV test fixture (never inserted into Supabase)
+    const csvSample = [
+      "Parent Name,Phone,Student,Class,Course,Source,Email",
+      "Test Parent A,+91 98765 00001,Child One,Grade 8,Web Coding,Instagram,parenta@example.com",
+      "Test Parent A,9876500001,Child One,Grade 8,Web Coding,Instagram,parenta@example.com",
+      "Test Parent B,123,Child Two,Grade 6,,UnknownSource,bad-email",
+    ].join("\n")
+
+    const parsedCsv = parseCsvContent(csvSample)
+    assert.equal(parsedCsv.headers.length, 7)
+    assert.equal(parsedCsv.rows.length, 3)
+
+    const suggested = autoSuggestColumnMapping(parsedCsv.headers)
+    assert.equal(suggested["Parent Name"], "parentName")
+    assert.equal(suggested["Phone"], "primaryPhone")
+    assert.equal(suggested["Course"], "courseInterested")
+
+    const evaluated = evaluateImportRows({
+      rows: parsedCsv.rows,
+      mapping: suggested,
+      existingLeads: [],
+      knownCourses: ["Web Coding"],
+    })
+    assert.equal(evaluated[0].bucket, "new")
+    assert.equal(evaluated[1].bucket, "duplicate")
+    assert.equal(evaluated[1].inFileDuplicateOfRow, 2)
+    assert.equal(evaluated[2].bucket, "invalid")
+    assert.ok(evaluated[2].validationErrors.length >= 3)
+
+    const errCsv = buildImportErrorCsv([
+      { rowNumber: evaluated[2].rowNumber, reason: evaluated[2].validationErrors.join(" "), raw: evaluated[2].raw },
+    ])
+    assert.ok(errCsv.includes("Row Number"))
+
+    // Build genuine minimal .xlsx archive using fflate & verify parseSpreadsheetFile
+    const { zipSync, strToU8 } = await import("fflate")
+    const xlsxBytes = zipSync({
+      "[Content_Types].xml": strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/contenttypes"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'
+      ),
+      "_rels/.rels": strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+      ),
+      "xl/workbook.xml": strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Leads" sheetId="1" r:id="rId1"/></sheets></workbook>'
+      ),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+      ),
+      "xl/worksheets/sheet1.xml": strToU8(
+        '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Parent Name</t></is></c><c r="B1" t="inlineStr"><is><t>Phone</t></is></c><c r="C1" t="inlineStr"><is><t>Student</t></is></c><c r="D1" t="inlineStr"><is><t>Course</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Fixture Parent</t></is></c><c r="B2" t="inlineStr"><is><t>9876511111</t></is></c><c r="C2" t="inlineStr"><is><t>Fixture Child</t></is></c><c r="D2" t="inlineStr"><is><t>Design Track</t></is></c></row></sheetData></worksheet>'
+      ),
+    })
+
+    const fakeXlsxFile = new File([xlsxBytes], "fixture-leads.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    })
+    const parsedXlsx = await parseSpreadsheetFile(fakeXlsxFile)
+    assert.equal(parsedXlsx.fileType, "xlsx")
+    assert.equal(parsedXlsx.rows.length, 1)
+    assert.equal(parsedXlsx.rows[0]["Parent Name"], "Fixture Parent")
+    assert.ok(parsedXlsx.idempotencyKey.startsWith("fixture-leads.xlsx:"))
+
+    // Metrics aggregation verification using isolated fixture records
+    const fixtureLeads = [
+      {
+        id: "l1", companyId: "c1", contactId: null, studentId: null, leadName: "Lead 1",
+        parentName: "P1", primaryPhone: "9876500001", normalizedPhone: "9876500001",
+        whatsappNumber: "", email: "", address: "", place: "", studentName: "S1",
+        gradeClass: "8", age: null, gender: "", courseInterested: "Web", sourceId: "s1",
+        sourceName: "Instagram", pipelineId: "p1", stageId: "st1", stageName: "New Enquiry",
+        assignedTo: "u1", assignedToName: "Emp 1", priority: "Medium", status: "Open",
+        enquiryDate: "2026-12-13", nextFollowupDate: "", nextFollowupTime: "",
+        notes: "", lossReasonId: null, lossReasonName: "", createdAt: "", updatedAt: "",
+      },
+      {
+        id: "l2", companyId: "c1", contactId: null, studentId: null, leadName: "Lead 2",
+        parentName: "P2", primaryPhone: "9876500002", normalizedPhone: "9876500002",
+        whatsappNumber: "", email: "", address: "", place: "", studentName: "S2",
+        gradeClass: "9", age: null, gender: "", courseInterested: "Web", sourceId: "s1",
+        sourceName: "Instagram", pipelineId: "p1", stageId: "st7", stageName: "Admission",
+        assignedTo: "u1", assignedToName: "Emp 1", priority: "High", status: "Converted",
+        enquiryDate: "2026-12-13", nextFollowupDate: "", nextFollowupTime: "",
+        notes: "", lossReasonId: null, lossReasonName: "", createdAt: "", updatedAt: "",
+      },
+    ]
+    const metrics = computeCrmDashboardMetrics(fixtureLeads, [], [])
+    assert.equal(metrics.totalLeads, 2)
+    assert.equal(metrics.newEnquiries, 1)
+    assert.equal(metrics.admissionsConverted, 1)
+    assert.equal(metrics.conversionRate, 50)
+  })
+
+  console.log(`\nALL ${passed} WAYTONE ERP STEP 15.6 SMOKE TESTS PASSED.`)
 } finally {
   await vite.close()
 }

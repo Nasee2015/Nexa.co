@@ -1,5 +1,5 @@
 import type { PlannedModuleMetadata } from "@/types"
-import { ADMISSIONS_MODULE_META } from "./admissions"
+import { CRM_MODULE_META } from "./crm"
 import { ATTENDANCE_MODULE_META } from "./attendance"
 import { BATCHES_MODULE_META } from "./batches"
 import { CLASSES_MODULE_META } from "./classes"
@@ -19,7 +19,7 @@ import { TASKS_MODULE_META } from "./tasks"
 
 export const WAYTONE_PLANNED_MODULES: PlannedModuleMetadata[] = [
   DASHBOARD_MODULE_META,
-  ADMISSIONS_MODULE_META,
+  CRM_MODULE_META,
   STUDENTS_MODULE_META,
   PARENTS_MODULE_META,
   COURSES_MODULE_META,

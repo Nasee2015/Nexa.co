@@ -34,6 +34,7 @@ import { cn } from "@/utils";
 import {
   DESIGN_SYSTEM_NAV_META,
   resolveRouteMeta,
+  WAYTONE_CRM_SUBMENUS,
   WAYTONE_NAV_ITEMS,
 } from "@/routes/navigation";
 
@@ -44,6 +45,9 @@ export const MainLayout: React.FC = () => {
   const navigate = useNavigate();
 
   const [isMobileOpen, setIsMobileOpen] = React.useState(false);
+  const [isCrmOpen, setIsCrmOpen] = React.useState(() =>
+    location.pathname.startsWith("/crm"),
+  );
   const [globalQuery, setGlobalQuery] = React.useState("");
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null);
@@ -55,9 +59,10 @@ export const MainLayout: React.FC = () => {
 
   const searchableRoutes = React.useMemo(() => {
     const trimmed = globalQuery.trim().toLowerCase();
-    const pool = [...WAYTONE_NAV_ITEMS, DESIGN_SYSTEM_NAV_META];
+    const baseWithoutCrmParent = WAYTONE_NAV_ITEMS.filter((i) => i.key !== "crm");
+    const pool = [...baseWithoutCrmParent, ...WAYTONE_CRM_SUBMENUS, DESIGN_SYSTEM_NAV_META];
     if (!trimmed) {
-      return pool.slice(0, 6);
+      return pool.slice(0, 7);
     }
     return pool.filter(
       (item) =>
@@ -152,6 +157,76 @@ export const MainLayout: React.FC = () => {
           >
             {WAYTONE_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
+              if (item.children && item.children.length > 0) {
+                const isGroupActive = location.pathname.startsWith(item.path);
+                const expanded = isCrmOpen || isGroupActive;
+                return (
+                  <div key={item.key} className="space-y-1">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => {
+                        if (isSidebarCollapsed) {
+                          navigate(item.path);
+                          setIsMobileOpen(false);
+                        } else {
+                          setIsCrmOpen((prev) => !prev);
+                        }
+                      }}
+                      title={isSidebarCollapsed ? item.label : undefined}
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        isGroupActive
+                          ? "bg-secondary font-semibold text-primary"
+                          : "font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                        isSidebarCollapsed && "lg:justify-center lg:px-2",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {!isSidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                      </span>
+                      {!isSidebarCollapsed ? (
+                        <ChevronDown
+                          className={cn(
+                            "h-3.5 w-3.5 shrink-0 transition-transform",
+                            expanded ? "rotate-180" : "",
+                          )}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                    </button>
+
+                    {!isSidebarCollapsed && expanded ? (
+                      <div className="space-y-0.5 pl-4">
+                        {item.children.map((child) => {
+                          const ChildIcon = child.icon;
+                          return (
+                            <NavLink
+                              key={child.key}
+                              to={child.path}
+                              end={child.path === "/crm"}
+                              onClick={() => setIsMobileOpen(false)}
+                              className={({ isActive }) =>
+                                cn(
+                                  "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                  isActive
+                                    ? "bg-primary font-semibold text-primary-foreground shadow-xs"
+                                    : "font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                                )
+                              }
+                            >
+                              <ChildIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{child.label}</span>
+                            </NavLink>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              }
+
               return (
                 <NavLink
                   key={item.key}

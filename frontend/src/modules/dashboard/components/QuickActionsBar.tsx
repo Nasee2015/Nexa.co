@@ -19,7 +19,7 @@ interface QuickActionDefinition {
 }
 
 const QUICK_ACTIONS: QuickActionDefinition[] = [
-  { label: "Add New Enquiry", targetPath: "/admissions", icon: UserPlus },
+  { label: "Add New Enquiry", targetPath: "/crm/leads", icon: UserPlus },
   { label: "Register Student", targetPath: "/students", icon: GraduationCap },
   { label: "Create Batch", targetPath: "/batches", icon: Layers },
   { label: "Add Employee", targetPath: "/employees", icon: Users },
@@ -27,7 +27,12 @@ const QUICK_ACTIONS: QuickActionDefinition[] = [
   { label: "Create Task", targetPath: "/tasks", icon: CheckSquare },
 ];
 
-const ACTIVE_ROUTE_SET = new Set(WAYTONE_NAV_ITEMS.map((item) => item.path));
+const ACTIVE_ROUTE_SET = new Set(
+  WAYTONE_NAV_ITEMS.flatMap((item) => [
+    item.path,
+    ...(item.children?.map((child) => child.path) ?? []),
+  ]),
+);
 
 export const QuickActionsBar: React.FC = () => {
   const availableActions = React.useMemo(

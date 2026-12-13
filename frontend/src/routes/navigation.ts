@@ -4,24 +4,31 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  CalendarCheck,
   CalendarClock,
+  CheckCircle2,
   CheckSquare,
   Clock,
   CreditCard,
+  FileUp,
   GraduationCap,
   Layers,
   LayoutDashboard,
+  ListFilter,
   Palette,
   Settings,
+  Sliders,
   UserCheck,
+  UserCircle2,
   UserPlus,
   Users,
   UsersRound,
   Wallet,
+  XCircle,
 } from "lucide-react";
 import type { BreadcrumbItem } from "@/components/common/Breadcrumb";
 
-export interface NavItemConfig {
+export interface NavSubItemConfig {
   key: string;
   label: string;
   path: string;
@@ -29,20 +36,96 @@ export interface NavItemConfig {
   description: string;
 }
 
+export interface NavItemConfig {
+  key: string;
+  label: string;
+  path: string;
+  icon: LucideIcon;
+  description: string;
+  children?: NavSubItemConfig[];
+}
+
+export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
+  {
+    key: "crm-dashboard",
+    label: "CRM Dashboard",
+    path: "/crm",
+    icon: LayoutDashboard,
+    description: "Real-time enquiries, conversion rate, pipeline overview, and CRM metrics.",
+  },
+  {
+    key: "crm-all-leads",
+    label: "All Leads",
+    path: "/crm/leads",
+    icon: ListFilter,
+    description: "Complete enquiry directory and drag-and-drop Kanban pipeline.",
+  },
+  {
+    key: "crm-my-leads",
+    label: "My Leads",
+    path: "/crm/my-leads",
+    icon: UserCircle2,
+    description: "Leads assigned directly to the signed-in employee.",
+  },
+  {
+    key: "crm-followups",
+    label: "Follow-ups",
+    path: "/crm/follow-ups",
+    icon: Clock,
+    description: "Today's, upcoming, overdue, and completed lead follow-up calls.",
+  },
+  {
+    key: "crm-demo-bookings",
+    label: "Demo Bookings",
+    path: "/crm/demo-bookings",
+    icon: CalendarCheck,
+    description: "Scheduled and completed demo class bookings.",
+  },
+  {
+    key: "crm-converted-leads",
+    label: "Converted Leads",
+    path: "/crm/converted-leads",
+    icon: CheckCircle2,
+    description: "Enquiries transactionally converted into Waytone admissions.",
+  },
+  {
+    key: "crm-lost-leads",
+    label: "Lost Leads",
+    path: "/crm/lost-leads",
+    icon: XCircle,
+    description: "Closed enquiries marked as Lost with loss reason analysis.",
+  },
+  {
+    key: "crm-import-leads",
+    label: "Import Leads",
+    path: "/crm/import",
+    icon: FileUp,
+    description: "Bulk upload CSV and Excel (.xlsx) enquiries with duplicate detection.",
+  },
+  {
+    key: "crm-settings",
+    label: "CRM Settings",
+    path: "/crm/settings",
+    icon: Sliders,
+    description: "Configurable lead sources, pipeline stages, and CRM permissions.",
+  },
+];
+
 export const WAYTONE_NAV_ITEMS: NavItemConfig[] = [
   {
     key: "dashboard",
     label: "Dashboard",
     path: "/",
     icon: LayoutDashboard,
-    description: "Waytone ERP workspace overview and UI foundation readiness.",
+    description: "Waytone ERP workspace overview and executive indicators.",
   },
   {
-    key: "admissions",
-    label: "Admissions",
-    path: "/admissions",
+    key: "crm",
+    label: "CRM",
+    path: "/crm",
     icon: UserPlus,
-    description: "Navigation placeholder for future student enquiries and admissions.",
+    description: "Waytone CRM & Lead Management System.",
+    children: WAYTONE_CRM_SUBMENUS,
   },
   {
     key: "students",
@@ -182,6 +265,31 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
         { label: DESIGN_SYSTEM_NAV_META.label },
       ],
       description: DESIGN_SYSTEM_NAV_META.description,
+    };
+  }
+
+  const crmSub = WAYTONE_CRM_SUBMENUS.find((sub) => sub.path === pathname);
+  if (crmSub) {
+    return {
+      title: crmSub.label,
+      breadcrumbs: [
+        { label: "Waytone ERP", href: "/" },
+        { label: "CRM", href: "/crm" },
+        { label: crmSub.label },
+      ],
+      description: crmSub.description,
+    };
+  }
+
+  if (pathname.startsWith("/crm/leads/")) {
+    return {
+      title: "Lead Details",
+      breadcrumbs: [
+        { label: "Waytone ERP", href: "/" },
+        { label: "CRM", href: "/crm" },
+        { label: "All Leads", href: "/crm/leads" },
+        { label: "Lead Details" },
+      ],
     };
   }
 

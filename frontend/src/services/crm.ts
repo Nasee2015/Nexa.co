@@ -1,0 +1,1188 @@
+import type {
+  CrmAssignmentHistoryItem,
+  CrmBatchImportResult,
+  CrmDashboardMetrics,
+  CrmEmployeeOption,
+  CrmEvaluatedImportRow,
+  CrmFollowupItem,
+  CrmFollowupType,
+  CrmImportColumnMapping,
+  CrmImportJobRecord,
+  CrmInteractionItem,
+  CrmLeadFormInput,
+  CrmLeadPriority,
+  CrmLeadRecord,
+  CrmLeadSource,
+  CrmLeadStatus,
+  CrmPipelineStage,
+  CrmRoleKey,
+  CrmStageHistoryItem,
+  CrmWorkspaceSnapshot,
+} from "@/types";
+import { WAYTONE_CRM_STAGE_NAMES } from "@/types";
+import {
+  buildCsvDocument,
+  hasCrmPermission,
+  mapDatabaseRoleNameToCrmRole,
+  normalizePhoneNumber,
+} from "@/utils";
+import { getSupabaseConfigurationSummary, supabase } from "./supabase";
+
+const IMPORT_BATCH_SIZE = 25;
+
+export function createEmptyCrmMetrics(): CrmDashboardMetrics {
+  return {
+    totalLeads: 0,
+    newEnquiries: 0,
+    contacted: 0,
+    interested: 0,
+    followupsDue: 0,
+    demoBooked: 0,
+    admissionsConverted: 0,
+    lostLeads: 0,
+    conversionRate: 0,
+    sourceOverview: [],
+    pipelineOverview: WAYTONE_CRM_STAGE_NAMES.map((stageName, index) => ({
+      stageName,
+      count: 0,
+      sortOrder: index + 1,
+    })),
+    employeePerformance: [],
+    recentActivities: [],
+    todaysFollowups: [],
+  };
+}
+
+export function createEmptyCrmWorkspaceSnapshot(
+  statusMessage: string,
+  flags: { schemaReady?: boolean; isAuthenticated?: boolean } = {},
+): CrmWorkspaceSnapshot {
+  return {
+    schemaReady: flags.schemaReady ?? false,
+    isAuthenticated: flags.isAuthenticated ?? false,
+    statusMessage,
+    companyId: null,
+    currentUserId: null,
+    roleKey: "crm_employee",
+    stages: [],
+    sources: [],
+    employees: [],
+    courses: [],
+    lossReasons: [],
+    leads: [],
+    followups: [],
+    importJobs: [],
+    metrics: createEmptyCrmMetrics(),
+  };
+}
+
+export function computeCrmDashboardMetrics(
+  leads: readonly CrmLeadRecord[],
+  stages: readonly CrmPipelineStage[],
+  followups: readonly CrmFollowupItem[],
+  activities: CrmDashboardMetrics["recentActivities"] = [],
+  todayIso: string = new Date().toISOString().slice(0, 10),
+): CrmDashboardMetrics {
+  const totalLeads = leads.length;
+
+  const countByStage = (targetStage: string) =>
+    leads.filter((lead) => lead.stageName.toLowerCase() === targetStage.toLowerCase()).length;
+
+  const newEnquiries = countByStage("New Enquiry");
+  const contacted = countByStage("Contacted");
+  const interested = countByStage("Interested");
+  const demoBooked = countByStage("Demo Booked");
+  const admissionsConverted = leads.filter(
+    (lead) =>
+      lead.status === "Converted" ||
+      lead.status === "Won" ||
+      lead.stageName.toLowerCase() === "admission",
+  ).length;
+  const lostLeads = leads.filter(
+    (lead) => lead.status === "Lost" || lead.stageName.toLowerCase() === "lost",
+  ).length;
+
+  const todaysFollowups = followups.filter(
+    (f) => f.status === "Scheduled" && (f.scheduledDate || f.followupDate.slice(0, 10)) === todayIso,
+  );
+
+  const followupsDue = followups.filter(
+    (f) =>
+      f.status === "Scheduled" &&
+      (f.scheduledDate || f.followupDate.slice(0, 10)) <= todayIso,
+  ).length;
+
+  const conversionRate =
+    totalLeads > 0 ? Math.round((admissionsConverted / totalLeads) * 1000) / 10 : 0;
+
+  const sourceCounts = new Map<string, number>();
+  for (const lead of leads) {
+    const label = lead.sourceName || "Unassigned Source";
+    sourceCounts.set(label, (sourceCounts.get(label) ?? 0) + 1);
+  }
+  const sourceOverview = Array.from(sourceCounts.entries())
+    .map(([sourceName, count]) => ({ sourceName, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const pipelineOverview =
+    stages.length > 0
+      ? [...stages]
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((stage) => ({
+            stageName: stage.name,
+            count: leads.filter((lead) => lead.stageId === stage.id).length,
+            sortOrder: stage.sortOrder,
+          }))
+      : WAYTONE_CRM_STAGE_NAMES.map((stageName, idx) => ({
+          stageName,
+          count: countByStage(stageName),
+          sortOrder: idx + 1,
+        }));
+
+  const employeeStats = new Map<
+    string,
+    { employeeId: string; employeeName: string; totalLeads: number; convertedLeads: number }
+  >();
+
+  for (const lead of leads) {
+    const key = lead.assignedTo ?? "unassigned";
+    const name = lead.assignedToName || "Unassigned";
+    const current = employeeStats.get(key) ?? {
+      employeeId: key,
+      employeeName: name,
+      totalLeads: 0,
+      convertedLeads: 0,
+    };
+    current.totalLeads += 1;
+    if (
+      lead.status === "Converted" ||
+      lead.status === "Won" ||
+      lead.stageName.toLowerCase() === "admission"
+    ) {
+      current.convertedLeads += 1;
+    }
+    employeeStats.set(key, current);
+  }
+
+  const employeePerformance = Array.from(employeeStats.values())
+    .map((entry) => ({
+      ...entry,
+      conversionRate:
+        entry.totalLeads > 0
+          ? Math.round((entry.convertedLeads / entry.totalLeads) * 1000) / 10
+          : 0,
+    }))
+    .sort((a, b) => b.totalLeads - a.totalLeads);
+
+  return {
+    totalLeads,
+    newEnquiries,
+    contacted,
+    interested,
+    followupsDue,
+    demoBooked,
+    admissionsConverted,
+    lostLeads,
+    conversionRate,
+    sourceOverview,
+    pipelineOverview,
+    employeePerformance,
+    recentActivities: activities,
+    todaysFollowups,
+  };
+}
+
+interface RawRelationRecord {
+  [key: string]: unknown;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asNullableNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function isMissingSchemaError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) {
+    return false;
+  }
+  const code = error.code ?? "";
+  const message = (error.message ?? "").toLowerCase();
+  return (
+    code === "PGRST205" ||
+    code === "42P01" ||
+    message.includes("could not find the table") ||
+    message.includes("does not exist")
+  );
+}
+
+/**
+ * Loads live CRM workspace data from Supabase when authenticated and migrated.
+ * Cleanly returns zeroed empty workspace state otherwise without inventing demo data.
+ */
+export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot> {
+  const config = getSupabaseConfigurationSummary();
+  if (!config.isConfigured || !supabase) {
+    return createEmptyCrmWorkspaceSnapshot(
+      "Supabase environment is not configured; displaying empty CRM workspace.",
+      { schemaReady: false, isAuthenticated: false },
+    );
+  }
+
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  const user = sessionData?.session?.user ?? null;
+
+  if (sessionError || !user) {
+    return createEmptyCrmWorkspaceSnapshot(
+      "Sign in with an authorized Supabase account to access live Waytone CRM records.",
+      { schemaReady: false, isAuthenticated: false },
+    );
+  }
+
+  // Determine Waytone company context cleanly without failing loudly if schema isn't migrated yet
+  const { data: companyRow, error: companyErr } = await supabase
+    .from("companies")
+    .select("id")
+    .eq("slug", "waytone")
+    .maybeSingle();
+
+  if (companyErr) {
+    if (isMissingSchemaError(companyErr)) {
+      return createEmptyCrmWorkspaceSnapshot(
+        "Database CRM migrations have not been executed yet; displaying zero-value empty states.",
+        { schemaReady: false, isAuthenticated: true },
+      );
+    }
+    throw new Error(companyErr.message);
+  }
+
+  const companyId = companyRow?.id ?? null;
+  if (!companyId) {
+    return createEmptyCrmWorkspaceSnapshot(
+      "Waytone company record was not found in the database.",
+      { schemaReady: false, isAuthenticated: true },
+    );
+  }
+
+  const [adminRes, membershipRes] = await Promise.all([
+    supabase
+      .from("platform_admins")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .maybeSingle(),
+    supabase
+      .from("company_memberships")
+      .select("id, roles(name)")
+      .eq("company_id", companyId)
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .maybeSingle(),
+  ]);
+
+  const roleRelation = membershipRes.data?.roles as { name?: string } | null | undefined;
+  const roleKey = mapDatabaseRoleNameToCrmRole(
+    roleRelation?.name,
+    Boolean(adminRes.data?.id),
+  );
+
+  const [
+    stagesRes,
+    sourcesRes,
+    employeesRes,
+    lossReasonsRes,
+    leadsRes,
+    followupsRes,
+    importJobsRes,
+    auditRes,
+  ] = await Promise.all([
+    supabase
+      .from("pipeline_stages")
+      .select("id, company_id, pipeline_id, name, color, probability, sort_order, is_won_stage, is_lost_stage")
+      .eq("company_id", companyId)
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("lead_sources")
+      .select("id, company_id, name, is_active, created_at")
+      .eq("company_id", companyId)
+      .order("name", { ascending: true }),
+    supabase
+      .from("company_memberships")
+      .select("id, user_id, designation, user_profiles(full_name)")
+      .eq("company_id", companyId)
+      .eq("status", "active"),
+    supabase
+      .from("lead_loss_reasons")
+      .select("id, name")
+      .eq("company_id", companyId)
+      .eq("is_active", true)
+      .order("name", { ascending: true }),
+    supabase
+      .from("leads")
+      .select(
+        "id, company_id, lead_name, contact_id, student_id, email, phone, normalized_phone, source_id, pipeline_id, stage_id, assigned_to, loss_reason_id, priority, status, course_interested, enquiry_date, next_followup_date, next_followup_time, notes, created_at, updated_at, contacts(id, contact_name, phone, whatsapp_number, email, address, place), students(id, student_name, grade_class, age, gender)",
+      )
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("lead_followups")
+      .select(
+        "id, company_id, lead_id, assigned_to, followup_date, scheduled_date, scheduled_time, followup_type, status, outcome, notes, completed_at, created_at",
+      )
+      .eq("company_id", companyId)
+      .order("followup_date", { ascending: true }),
+    supabase
+      .from("lead_import_jobs")
+      .select(
+        "id, file_name, file_type, idempotency_key, total_rows, imported_count, skipped_count, failed_count, duplicate_count, status, created_at, completed_at",
+      )
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    supabase
+      .from("crm_audit_logs")
+      .select("id, action, metadata, created_at")
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false })
+      .limit(15),
+  ]);
+
+  if (leadsRes.error && isMissingSchemaError(leadsRes.error)) {
+    return createEmptyCrmWorkspaceSnapshot(
+      "CRM migrations (Step 15.6) are pending execution on Supabase.",
+      { schemaReady: false, isAuthenticated: true },
+    );
+  }
+
+  const stages: CrmPipelineStage[] = (stagesRes.data ?? []).map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    pipelineId: row.pipeline_id,
+    name: row.name,
+    color: row.color,
+    probability: row.probability,
+    sortOrder: row.sort_order,
+    isWonStage: Boolean(row.is_won_stage),
+    isLostStage: Boolean(row.is_lost_stage),
+  }));
+
+  const sources: CrmLeadSource[] = (sourcesRes.data ?? []).map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    name: row.name,
+    isActive: Boolean(row.is_active),
+    createdAt: row.created_at,
+  }));
+
+  const employees: CrmEmployeeOption[] = (employeesRes.data ?? []).map((row) => {
+    const profile = row.user_profiles as { full_name?: string } | null | undefined;
+    return {
+      userId: row.user_id,
+      membershipId: row.id,
+      fullName: profile?.full_name || row.designation || "Team Member",
+      designation: row.designation ?? "",
+    };
+  });
+
+  const stageById = new Map(stages.map((stage) => [stage.id, stage.name]));
+  const sourceById = new Map(sources.map((src) => [src.id, src.name]));
+  const empByUserId = new Map(employees.map((emp) => [emp.userId, emp.fullName]));
+  const reasonById = new Map((lossReasonsRes.data ?? []).map((r) => [r.id, r.name]));
+
+  const leads: CrmLeadRecord[] = (leadsRes.data ?? []).map((rawRow) => {
+    const row = rawRow as RawRelationRecord;
+    const contact = (row.contacts as RawRelationRecord | null) ?? null;
+    const student = (row.students as RawRelationRecord | null) ?? null;
+    const primaryPhone = asString(contact?.phone) || asString(row.phone);
+
+    return {
+      id: asString(row.id),
+      companyId: asString(row.company_id),
+      contactId: asString(row.contact_id) || null,
+      studentId: asString(row.student_id) || null,
+      leadName: asString(row.lead_name),
+      parentName: asString(contact?.contact_name) || asString(row.lead_name),
+      primaryPhone,
+      normalizedPhone:
+        asString(row.normalized_phone) || normalizePhoneNumber(primaryPhone),
+      whatsappNumber: asString(contact?.whatsapp_number) || primaryPhone,
+      email: asString(contact?.email) || asString(row.email),
+      address: asString(contact?.address),
+      place: asString(contact?.place),
+      studentName: asString(student?.student_name) || asString(row.lead_name),
+      gradeClass: asString(student?.grade_class),
+      age: asNullableNumber(student?.age),
+      gender: asString(student?.gender),
+      courseInterested: asString(row.course_interested),
+      sourceId: asString(row.source_id) || null,
+      sourceName: sourceById.get(asString(row.source_id)) ?? "",
+      pipelineId: asString(row.pipeline_id),
+      stageId: asString(row.stage_id),
+      stageName: stageById.get(asString(row.stage_id)) ?? "New Enquiry",
+      assignedTo: asString(row.assigned_to) || null,
+      assignedToName: empByUserId.get(asString(row.assigned_to)) ?? "Unassigned",
+      priority: (asString(row.priority, "Medium") as CrmLeadPriority),
+      status: (asString(row.status, "Open") as CrmLeadStatus),
+      enquiryDate: asString(row.enquiry_date),
+      nextFollowupDate: asString(row.next_followup_date),
+      nextFollowupTime: asString(row.next_followup_time),
+      notes: asString(row.notes),
+      lossReasonId: asString(row.loss_reason_id) || null,
+      lossReasonName: reasonById.get(asString(row.loss_reason_id)) ?? "",
+      createdAt: asString(row.created_at),
+      updatedAt: asString(row.updated_at),
+    };
+  });
+
+  const leadById = new Map(leads.map((lead) => [lead.id, lead]));
+
+  const followups: CrmFollowupItem[] = (followupsRes.data ?? []).map((row) => {
+    const parentLead = leadById.get(row.lead_id);
+    return {
+      id: row.id,
+      companyId: row.company_id,
+      leadId: row.lead_id,
+      leadName: parentLead?.leadName ?? "Lead",
+      parentName: parentLead?.parentName ?? "",
+      primaryPhone: parentLead?.primaryPhone ?? "",
+      assignedTo: row.assigned_to,
+      assignedToName: row.assigned_to
+        ? empByUserId.get(row.assigned_to) ?? "Staff"
+        : "Unassigned",
+      followupDate: row.followup_date,
+      scheduledDate: row.scheduled_date ?? row.followup_date.slice(0, 10),
+      scheduledTime: row.scheduled_time ?? "",
+      followupType: row.followup_type as CrmFollowupType,
+      status: row.status,
+      outcome: row.outcome ?? "",
+      notes: row.notes ?? "",
+      completedAt: row.completed_at,
+      createdAt: row.created_at,
+    };
+  });
+
+  const importJobs: CrmImportJobRecord[] = (importJobsRes.data ?? []).map((row) => ({
+    id: row.id,
+    fileName: row.file_name,
+    fileType: row.file_type,
+    idempotencyKey: row.idempotency_key,
+    totalRows: row.total_rows,
+    importedCount: row.imported_count,
+    skippedCount: row.skipped_count,
+    failedCount: row.failed_count,
+    duplicateCount: row.duplicate_count,
+    status: row.status,
+    createdAt: row.created_at,
+    completedAt: row.completed_at,
+  }));
+
+  const recentActivities = (auditRes.data ?? []).map((row) => {
+    const meta = (row.metadata as Record<string, unknown> | null) ?? {};
+    const leadLabel = typeof meta.lead_name === "string" ? ` (${meta.lead_name})` : "";
+    return {
+      id: row.id,
+      action: row.action,
+      description: `${row.action.replace(/_/g, " ")}${leadLabel}`,
+      createdAt: row.created_at,
+    };
+  });
+
+  const courses = Array.from(
+    new Set(leads.map((l) => l.courseInterested.trim()).filter(Boolean)),
+  ).sort();
+
+  const metrics = computeCrmDashboardMetrics(
+    leads,
+    stages,
+    followups,
+    recentActivities,
+  );
+
+  return {
+    schemaReady: true,
+    isAuthenticated: true,
+    statusMessage: "Live CRM records loaded from Supabase.",
+    companyId,
+    currentUserId: user.id,
+    roleKey,
+    stages,
+    sources,
+    employees,
+    courses,
+    lossReasons: (lossReasonsRes.data ?? []).map((r) => ({ id: r.id, name: r.name })),
+    leads,
+    followups,
+    importJobs,
+    metrics,
+  };
+}
+
+export async function createWaytoneLead(
+  companyId: string,
+  input: CrmLeadFormInput,
+): Promise<string> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const parsedAge = input.age.trim() ? Number(input.age.trim()) : null;
+  const { data, error } = await supabase.rpc("create_waytone_lead_atomic", {
+    p_company_id: companyId,
+    p_parent_name: input.parentName.trim(),
+    p_primary_phone: input.primaryPhone.trim(),
+    p_whatsapp_number: input.whatsappNumber.trim() || null,
+    p_email: input.email.trim() || null,
+    p_address: input.address.trim() || null,
+    p_place: input.place.trim() || null,
+    p_student_name: input.studentName.trim() || null,
+    p_grade_class: input.gradeClass.trim(),
+    p_age: parsedAge,
+    p_gender: input.gender.trim() || null,
+    p_course_interested: input.courseInterested.trim(),
+    p_source_id: input.sourceId || null,
+    p_pipeline_id: null,
+    p_stage_id: input.stageId || null,
+    p_assigned_to: input.assignedTo || null,
+    p_priority: input.priority,
+    p_enquiry_date: input.enquiryDate || new Date().toISOString().slice(0, 10),
+    p_next_followup_date: input.nextFollowupDate || null,
+    p_next_followup_time: input.nextFollowupTime.trim() || null,
+    p_notes: input.notes.trim(),
+  });
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Failed to create lead record.");
+  }
+  return String(data);
+}
+
+export async function updateWaytoneLead(
+  companyId: string,
+  lead: CrmLeadRecord,
+  input: CrmLeadFormInput,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  if (lead.contactId) {
+    const { error: contactErr } = await supabase
+      .from("contacts")
+      .update({
+        contact_name: input.parentName.trim(),
+        phone: input.primaryPhone.trim(),
+        whatsapp_number: input.whatsappNumber.trim() || null,
+        email: input.email.trim() || null,
+        address: input.address.trim() || null,
+        place: input.place.trim() || null,
+      })
+      .eq("id", lead.contactId)
+      .eq("company_id", companyId);
+    if (contactErr) throw new Error(contactErr.message);
+  }
+
+  if (lead.studentId && input.studentName.trim()) {
+    const { error: studentErr } = await supabase
+      .from("students")
+      .update({
+        student_name: input.studentName.trim(),
+        grade_class: input.gradeClass.trim(),
+        age: input.age.trim() ? Number(input.age.trim()) : null,
+        gender: input.gender.trim() || null,
+      })
+      .eq("id", lead.studentId)
+      .eq("company_id", companyId);
+    if (studentErr) throw new Error(studentErr.message);
+  }
+
+  const displayName = input.studentName.trim()
+    ? `${input.studentName.trim()} (${input.parentName.trim()})`
+    : input.parentName.trim();
+
+  const { error: leadErr } = await supabase
+    .from("leads")
+    .update({
+      lead_name: displayName,
+      phone: input.primaryPhone.trim(),
+      email: input.email.trim() || null,
+      source_id: input.sourceId || null,
+      priority: input.priority,
+      course_interested: input.courseInterested.trim(),
+      enquiry_date: input.enquiryDate,
+      next_followup_date: input.nextFollowupDate || null,
+      next_followup_time: input.nextFollowupTime.trim() || null,
+      notes: input.notes.trim(),
+    })
+    .eq("id", lead.id)
+    .eq("company_id", companyId);
+
+  if (leadErr) {
+    throw new Error(leadErr.message);
+  }
+
+  if (input.stageId && input.stageId !== lead.stageId) {
+    await changeWaytoneLeadStage(companyId, lead.id, input.stageId, "Updated via lead edit form");
+  }
+
+  if (input.assignedTo !== (lead.assignedTo ?? "")) {
+    await reassignWaytoneLead(
+      companyId,
+      lead.id,
+      input.assignedTo || null,
+      "Reassigned via lead edit form",
+    );
+  }
+}
+
+export async function changeWaytoneLeadStage(
+  companyId: string,
+  leadId: string,
+  toStageId: string,
+  reason = "",
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { error } = await supabase.rpc("move_lead_pipeline_stage", {
+    p_company_id: companyId,
+    p_lead_id: leadId,
+    p_to_stage_id: toStageId,
+    p_reason: reason,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function markWaytoneLeadLost(
+  companyId: string,
+  leadId: string,
+  lostStageId: string,
+  lossReasonId: string | null,
+  reason: string,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  if (lossReasonId) {
+    const { error: reasonErr } = await supabase
+      .from("leads")
+      .update({ loss_reason_id: lossReasonId })
+      .eq("id", leadId)
+      .eq("company_id", companyId);
+    if (reasonErr) throw new Error(reasonErr.message);
+  }
+
+  await changeWaytoneLeadStage(companyId, leadId, lostStageId, reason);
+}
+
+export async function reassignWaytoneLead(
+  companyId: string,
+  leadId: string,
+  assignedTo: string | null,
+  reason = "",
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+
+  const { error: updateErr } = await supabase
+    .from("leads")
+    .update({ assigned_to: assignedTo })
+    .eq("id", leadId)
+    .eq("company_id", companyId);
+  if (updateErr) throw new Error(updateErr.message);
+
+  if (assignedTo) {
+    const { error: historyErr } = await supabase.from("lead_assignments").insert({
+      company_id: companyId,
+      lead_id: leadId,
+      assigned_to: assignedTo,
+      assigned_by: userData.user?.id ?? null,
+      assignment_type: "Reassignment",
+      reason,
+    });
+    if (historyErr) throw new Error(historyErr.message);
+  }
+}
+
+export async function scheduleWaytoneFollowup(params: {
+  companyId: string;
+  leadId: string;
+  assignedTo: string | null;
+  scheduledDate: string;
+  scheduledTime: string;
+  followupType: CrmFollowupType;
+  notes: string;
+}): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  const timestamp = new Date(
+    `${params.scheduledDate}T${params.scheduledTime || "10:00"}:00`,
+  ).toISOString();
+
+  const { error } = await supabase.from("lead_followups").insert({
+    company_id: params.companyId,
+    lead_id: params.leadId,
+    assigned_to: params.assignedTo,
+    followup_date: timestamp,
+    scheduled_date: params.scheduledDate,
+    scheduled_time: params.scheduledTime || null,
+    followup_type: params.followupType,
+    status: "Scheduled",
+    notes: params.notes.trim(),
+    created_by: userData.user?.id ?? null,
+  });
+
+  if (error) throw new Error(error.message);
+
+  await supabase
+    .from("leads")
+    .update({
+      next_followup_date: params.scheduledDate,
+      next_followup_time: params.scheduledTime || null,
+    })
+    .eq("id", params.leadId)
+    .eq("company_id", params.companyId);
+}
+
+export async function completeWaytoneFollowup(
+  companyId: string,
+  followupId: string,
+  outcome: string,
+  notes: string,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { error } = await supabase
+    .from("lead_followups")
+    .update({
+      status: "Completed",
+      outcome: outcome.trim(),
+      notes: notes.trim(),
+      completed_at: new Date().toISOString(),
+    })
+    .eq("id", followupId)
+    .eq("company_id", companyId);
+
+  if (error) throw new Error(error.message);
+}
+
+export async function rescheduleWaytoneFollowup(
+  companyId: string,
+  followupId: string,
+  scheduledDate: string,
+  scheduledTime: string,
+  notes: string,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const timestamp = new Date(
+    `${scheduledDate}T${scheduledTime || "10:00"}:00`,
+  ).toISOString();
+
+  const { error } = await supabase
+    .from("lead_followups")
+    .update({
+      status: "Scheduled",
+      followup_date: timestamp,
+      scheduled_date: scheduledDate,
+      scheduled_time: scheduledTime || null,
+      notes: notes.trim(),
+    })
+    .eq("id", followupId)
+    .eq("company_id", companyId);
+
+  if (error) throw new Error(error.message);
+}
+
+export async function addWaytoneLeadNote(
+  companyId: string,
+  leadId: string,
+  notes: string,
+  interactionType = "Note",
+  outcome = "",
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  const { error } = await supabase.from("lead_interactions").insert({
+    company_id: companyId,
+    lead_id: leadId,
+    employee_id: userData.user?.id ?? null,
+    interaction_type: interactionType,
+    outcome: outcome.trim(),
+    notes: notes.trim(),
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchWaytoneLeadDetails(
+  companyId: string,
+  leadId: string,
+  employees: readonly CrmEmployeeOption[],
+  stages: readonly CrmPipelineStage[],
+): Promise<{
+  interactions: CrmInteractionItem[];
+  stageHistory: CrmStageHistoryItem[];
+  assignmentHistory: CrmAssignmentHistoryItem[];
+}> {
+  if (!supabase) {
+    return { interactions: [], stageHistory: [], assignmentHistory: [] };
+  }
+
+  const empMap = new Map(employees.map((e) => [e.userId, e.fullName]));
+  const stageMap = new Map(stages.map((s) => [s.id, s.name]));
+
+  const [interactionsRes, stagesRes, assignmentsRes] = await Promise.all([
+    supabase
+      .from("lead_interactions")
+      .select("id, lead_id, employee_id, interaction_type, interaction_date, outcome, notes")
+      .eq("company_id", companyId)
+      .eq("lead_id", leadId)
+      .order("interaction_date", { ascending: false }),
+    supabase
+      .from("lead_stage_history")
+      .select("id, lead_id, from_stage_id, to_stage_id, changed_by, changed_at, reason")
+      .eq("company_id", companyId)
+      .eq("lead_id", leadId)
+      .order("changed_at", { ascending: false }),
+    supabase
+      .from("lead_assignments")
+      .select("id, lead_id, assigned_to, assigned_by, assignment_type, assigned_at, reason")
+      .eq("company_id", companyId)
+      .eq("lead_id", leadId)
+      .order("assigned_at", { ascending: false }),
+  ]);
+
+  return {
+    interactions: (interactionsRes.data ?? []).map((row) => ({
+      id: row.id,
+      leadId: row.lead_id,
+      employeeId: row.employee_id,
+      employeeName: row.employee_id ? empMap.get(row.employee_id) ?? "Staff" : "System",
+      interactionType: row.interaction_type,
+      interactionDate: row.interaction_date,
+      outcome: row.outcome ?? "",
+      notes: row.notes ?? "",
+    })),
+    stageHistory: (stagesRes.data ?? []).map((row) => ({
+      id: row.id,
+      leadId: row.lead_id,
+      fromStageName: row.from_stage_id ? stageMap.get(row.from_stage_id) ?? "Stage" : "Initial",
+      toStageName: stageMap.get(row.to_stage_id) ?? "Stage",
+      changedByName: row.changed_by ? empMap.get(row.changed_by) ?? "Staff" : "System",
+      changedAt: row.changed_at,
+      reason: row.reason ?? "",
+    })),
+    assignmentHistory: (assignmentsRes.data ?? []).map((row) => ({
+      id: row.id,
+      leadId: row.lead_id,
+      assignedToName: empMap.get(row.assigned_to) ?? "Staff",
+      assignedByName: row.assigned_by ? empMap.get(row.assigned_by) ?? "Manager" : "System",
+      assignmentType: row.assignment_type,
+      assignedAt: row.assigned_at,
+      reason: row.reason ?? "",
+    })),
+  };
+}
+
+export async function upsertWaytoneLeadSource(
+  companyId: string,
+  name: string,
+  existingId?: string,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  if (existingId) {
+    const { error } = await supabase
+      .from("lead_sources")
+      .update({ name: name.trim() })
+      .eq("id", existingId)
+      .eq("company_id", companyId);
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const { error } = await supabase.from("lead_sources").insert({
+    company_id: companyId,
+    name: name.trim(),
+    is_active: true,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function toggleWaytoneLeadSource(
+  companyId: string,
+  sourceId: string,
+  isActive: boolean,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { error } = await supabase
+    .from("lead_sources")
+    .update({ is_active: isActive })
+    .eq("id", sourceId)
+    .eq("company_id", companyId);
+  if (error) throw new Error(error.message);
+}
+
+export async function executeWaytoneBatchImport(params: {
+  companyId: string;
+  roleKey: CrmRoleKey;
+  fileName: string;
+  fileType: "csv" | "xlsx";
+  idempotencyKey: string;
+  mapping: CrmImportColumnMapping;
+  rows: CrmEvaluatedImportRow[];
+  sources: readonly CrmLeadSource[];
+  employees: readonly CrmEmployeeOption[];
+}): Promise<CrmBatchImportResult> {
+  if (!hasCrmPermission(params.roleKey, "import_leads")) {
+    throw new Error("Current role does not have permission to execute bulk lead imports.");
+  }
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { data: existingJob } = await supabase
+    .from("lead_import_jobs")
+    .select("id, total_rows, imported_count, skipped_count, failed_count, duplicate_count")
+    .eq("company_id", params.companyId)
+    .eq("idempotency_key", params.idempotencyKey)
+    .maybeSingle();
+
+  if (existingJob?.id) {
+    return {
+      jobId: existingJob.id,
+      duplicateRetryBlocked: true,
+      totalRows: existingJob.total_rows,
+      importedCount: existingJob.imported_count,
+      skippedCount: existingJob.skipped_count,
+      failedCount: existingJob.failed_count,
+      duplicateCount: existingJob.duplicate_count,
+      errorRows: [],
+    };
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  const { data: createdJob, error: jobErr } = await supabase
+    .from("lead_import_jobs")
+    .insert({
+      company_id: params.companyId,
+      file_name: params.fileName,
+      file_type: params.fileType,
+      idempotency_key: params.idempotencyKey,
+      column_mapping: params.mapping,
+      total_rows: params.rows.length,
+      status: "Processing",
+      created_by: userData.user?.id ?? null,
+    })
+    .select("id")
+    .single();
+
+  if (jobErr || !createdJob?.id) {
+    throw new Error(jobErr?.message ?? "Failed to initialize import job record.");
+  }
+
+  const sourceLookup = new Map(
+    params.sources.map((src) => [src.name.trim().toLowerCase(), src.id]),
+  );
+  const empLookup = new Map(
+    params.employees.map((emp) => [emp.fullName.trim().toLowerCase(), emp.userId]),
+  );
+
+  let importedCount = 0;
+  let skippedCount = 0;
+  let failedCount = 0;
+  let duplicateCount = 0;
+  const errorRows: CrmBatchImportResult["errorRows"] = [];
+  const auditRowsPayload: Array<Record<string, unknown>> = [];
+
+  for (let start = 0; start < params.rows.length; start += IMPORT_BATCH_SIZE) {
+    const batch = params.rows.slice(start, start + IMPORT_BATCH_SIZE);
+
+    for (const row of batch) {
+      if (row.bucket === "invalid") {
+        failedCount += 1;
+        const reason = row.validationErrors.join(" ");
+        errorRows.push({ rowNumber: row.rowNumber, reason, raw: row.raw });
+        auditRowsPayload.push({
+          company_id: params.companyId,
+          import_job_id: createdJob.id,
+          row_number: row.rowNumber,
+          raw_payload: row.raw,
+          mapped_payload: row.mapped,
+          row_status: "Invalid",
+          error_messages: row.validationErrors,
+        });
+        continue;
+      }
+
+      if (row.bucket === "duplicate") {
+        duplicateCount += 1;
+        if (row.duplicateResolution === "skip") {
+          skippedCount += 1;
+          auditRowsPayload.push({
+            company_id: params.companyId,
+            import_job_id: createdJob.id,
+            row_number: row.rowNumber,
+            raw_payload: row.raw,
+            mapped_payload: row.mapped,
+            row_status: "Skipped",
+            duplicate_lead_ids: row.existingDuplicateMatches.map((m) => m.leadId),
+          });
+          continue;
+        }
+      }
+
+      try {
+        const sourceId =
+          sourceLookup.get(row.mapped.leadSource.trim().toLowerCase()) ?? null;
+        const assigneeId =
+          empLookup.get(row.mapped.assignedEmployee.trim().toLowerCase()) ?? null;
+
+        const leadId = await createWaytoneLead(params.companyId, {
+          parentName: row.mapped.parentName,
+          primaryPhone: row.mapped.primaryPhone,
+          whatsappNumber: row.mapped.whatsappNumber,
+          email: row.mapped.email,
+          address: row.mapped.address,
+          place: row.mapped.place,
+          studentName: row.mapped.studentName,
+          gradeClass: row.mapped.gradeClass,
+          age: row.mapped.age,
+          gender: row.mapped.gender,
+          courseInterested: row.mapped.courseInterested,
+          sourceId: sourceId ?? "",
+          enquiryDate: row.mapped.enquiryDate,
+          assignedTo: assigneeId ?? "",
+          priority: row.mapped.priority,
+          stageId: "",
+          nextFollowupDate: "",
+          nextFollowupTime: "",
+          notes: row.mapped.notes,
+        });
+
+        importedCount += 1;
+        auditRowsPayload.push({
+          company_id: params.companyId,
+          import_job_id: createdJob.id,
+          row_number: row.rowNumber,
+          raw_payload: row.raw,
+          mapped_payload: row.mapped,
+          row_status: "Imported",
+          created_lead_id: leadId,
+        });
+      } catch (err) {
+        failedCount += 1;
+        const msg = err instanceof Error ? err.message : "Database insertion failed.";
+        errorRows.push({ rowNumber: row.rowNumber, reason: msg, raw: row.raw });
+        auditRowsPayload.push({
+          company_id: params.companyId,
+          import_job_id: createdJob.id,
+          row_number: row.rowNumber,
+          raw_payload: row.raw,
+          mapped_payload: row.mapped,
+          row_status: "Failed",
+          error_messages: [msg],
+        });
+      }
+    }
+  }
+
+  if (auditRowsPayload.length > 0) {
+    await supabase.from("lead_import_rows").insert(auditRowsPayload);
+  }
+
+  await supabase
+    .from("lead_import_jobs")
+    .update({
+      imported_count: importedCount,
+      skipped_count: skippedCount,
+      failed_count: failedCount,
+      duplicate_count: duplicateCount,
+      status: "Completed",
+      completed_at: new Date().toISOString(),
+    })
+    .eq("id", createdJob.id)
+    .eq("company_id", params.companyId);
+
+  return {
+    jobId: createdJob.id,
+    duplicateRetryBlocked: false,
+    totalRows: params.rows.length,
+    importedCount,
+    skippedCount,
+    failedCount,
+    duplicateCount,
+    errorRows,
+  };
+}
+
+export function exportCrmLeadsToCsv(
+  roleKey: CrmRoleKey,
+  leads: readonly CrmLeadRecord[],
+): string {
+  if (!hasCrmPermission(roleKey, "export_leads")) {
+    throw new Error("Current role does not have permission to export CRM leads.");
+  }
+
+  const headers = [
+    "Parent Name",
+    "Primary Phone",
+    "WhatsApp",
+    "Email",
+    "Place",
+    "Student Name",
+    "Class / Grade",
+    "Course Interested",
+    "Lead Source",
+    "Stage",
+    "Status",
+    "Priority",
+    "Assigned Employee",
+    "Enquiry Date",
+    "Next Follow-up",
+  ];
+
+  const matrix = leads.map((lead) => [
+    lead.parentName,
+    lead.primaryPhone,
+    lead.whatsappNumber,
+    lead.email,
+    lead.place,
+    lead.studentName,
+    lead.gradeClass,
+    lead.courseInterested,
+    lead.sourceName,
+    lead.stageName,
+    lead.status,
+    lead.priority,
+    lead.assignedToName,
+    lead.enquiryDate,
+    lead.nextFollowupDate,
+  ]);
+
+  return buildCsvDocument(headers, matrix);
+}

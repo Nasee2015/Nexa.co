@@ -39,7 +39,7 @@ export const DashboardSectionsGrid: React.FC<DashboardSectionsGridProps> = ({
         description="Enquiry funnel progression across admission stages"
         icon={UserPlus}
         hasDatabaseTables={hasDatabaseTables}
-        actionPath="/admissions"
+        actionPath="/crm"
         metrics={[
           { label: "New Enquiries", value: admissions.newEnquiries },
           { label: "Contacted", value: admissions.contacted },

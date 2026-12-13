@@ -1,6 +1,6 @@
 export type PlannedModuleKey =
   | "dashboard"
-  | "admissions"
+  | "crm"
   | "students"
   | "parents"
   | "courses"
