@@ -8,18 +8,28 @@ import {
   EmptyState,
   ProgressIndicator,
 } from "@/components";
-import type { CrmDashboardMetrics, CrmFollowupItem, CrmLeadRecord } from "@/types";
+import type {
+  CrmDashboardMetrics,
+  CrmFollowupItem,
+  CrmLeadRecord,
+  CrmLeadSource,
+} from "@/types";
+import { SourcePerformanceCard } from "./SourcePerformanceCard";
 
 export interface CrmReportsSectionProps {
+  companyId?: string | null;
   leads: readonly CrmLeadRecord[];
   followups: readonly CrmFollowupItem[];
   metrics: CrmDashboardMetrics;
+  sources?: readonly CrmLeadSource[];
 }
 
 export const CrmReportsSection: React.FC<CrmReportsSectionProps> = ({
+  companyId = null,
   leads,
   followups,
   metrics,
+  sources = [],
 }) => {
   const courseCounts = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -66,7 +76,13 @@ export const CrmReportsSection: React.FC<CrmReportsSectionProps> = ({
   }, [followups]);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="space-y-4">
+      <SourcePerformanceCard
+        companyId={companyId}
+        leads={leads}
+        sources={sources}
+      />
+      <div className="grid gap-4 md:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Source-wise Enquiries</CardTitle>
@@ -179,6 +195,7 @@ export const CrmReportsSection: React.FC<CrmReportsSectionProps> = ({
           )}
         </CardContent>
       </Card>
+    </div>
     </div>
   );
 };

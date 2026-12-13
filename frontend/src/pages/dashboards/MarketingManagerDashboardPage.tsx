@@ -49,6 +49,7 @@ import {
   LeaderboardCard,
   LeadFormModal,
   MultiCounsellorAssignModal,
+  SourcePerformanceCard,
   WorkAssignmentModal,
 } from "@/modules/crm";
 import { updateCrmWorkAssignmentStatus } from "@/services";
@@ -793,6 +794,12 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                   buckets={data.callTrends.monthly}
                 />
               </div>
+
+              <SourcePerformanceCard
+                companyId={data.workspace.companyId}
+                leads={data.workspace.leads}
+                sources={data.workspace.sources}
+              />
             </section>
           ) : null}
 

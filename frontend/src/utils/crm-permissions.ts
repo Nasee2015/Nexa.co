@@ -74,7 +74,12 @@ export function mapDatabaseRoleNameToCrmRole(roleName: string | null | undefined
   if (normalized === "company ceo" || normalized === "company admin") {
     return "company_ceo";
   }
-  if (normalized === "crm manager" || normalized === "manager") {
+  if (
+    normalized === "crm manager" ||
+    normalized === "manager" ||
+    normalized === "marketing manager" ||
+    normalized === "marketing head"
+  ) {
     return "crm_manager";
   }
   return "crm_employee";

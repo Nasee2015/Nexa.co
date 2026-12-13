@@ -1,5 +1,15 @@
 import * as React from "react";
-import { ArrowLeft, CalendarPlus, CheckCircle2, Edit3, MessageSquarePlus, UserCheck, XCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarPlus,
+  CheckCircle2,
+  Edit3,
+  History,
+  IndianRupee,
+  MessageSquarePlus,
+  UserCheck,
+  XCircle,
+} from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   Badge,
@@ -9,8 +19,11 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DatePickerField,
   EmptyState,
+  FormSection,
   LoadingState,
+  NumberInputField,
   PageHeader,
   PriorityBadge,
   RecordFormModal,
@@ -18,22 +31,29 @@ import {
   SelectField,
   StatusBadge,
   TextareaField,
+  TextInputField,
 } from "@/components";
 import { toast, useCrmWorkspace } from "@/hooks";
 import { LeadFormModal, ScheduleFollowupModal } from "@/modules/crm";
 import {
   addWaytoneLeadNote,
   changeWaytoneLeadStage,
+  fetchLeadAcquisitionCosts,
+  fetchLeadCostAuditHistory,
   fetchWaytoneLeadDetails,
   markWaytoneLeadLost,
   reassignWaytoneLead,
+  upsertAdmissionLeadCost,
 } from "@/services";
 import type {
   CrmAssignmentHistoryItem,
   CrmInteractionItem,
+  CrmLeadAcquisitionCostRecord,
+  CrmLeadCostAuditRecord,
   CrmStageHistoryItem,
 } from "@/types";
 import {
+  formatCurrencyINR,
   formatDate,
   formatDateTime,
   formatPhoneNumber,
@@ -53,7 +73,19 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const [interactions, setInteractions] = React.useState<CrmInteractionItem[]>([]);
   const [stageHistory, setStageHistory] = React.useState<CrmStageHistoryItem[]>([]);
   const [assignmentHistory, setAssignmentHistory] = React.useState<CrmAssignmentHistoryItem[]>([]);
+  const [acquisitionCost, setAcquisitionCost] = React.useState<CrmLeadAcquisitionCostRecord | null>(null);
+  const [costAuditLogs, setCostAuditLogs] = React.useState<CrmLeadCostAuditRecord[]>([]);
   const [historyLoading, setHistoryLoading] = React.useState(false);
+
+  const [isCostModalOpen, setIsCostModalOpen] = React.useState(false);
+  const [costAmountInput, setCostAmountInput] = React.useState("");
+  const [costCategoryInput, setCostCategoryInput] = React.useState("");
+  const [costDescriptionInput, setCostDescriptionInput] = React.useState("");
+  const [costDateInput, setCostDateInput] = React.useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
+  const [costSaving, setCostSaving] = React.useState(false);
+  const [costError, setCostError] = React.useState<string | null>(null);
 
   const [isEditOpen, setIsEditOpen] = React.useState(false);
   const [isFollowupOpen, setIsFollowupOpen] = React.useState(false);
@@ -80,16 +112,22 @@ export const CrmLeadDetailsPage: React.FC = () => {
 
     async function fetchDetails() {
       try {
-        const details = await fetchWaytoneLeadDetails(
-          workspace.companyId!,
-          leadId,
-          workspace.employees,
-          workspace.stages,
-        );
+        const [details, costs, costAudits] = await Promise.all([
+          fetchWaytoneLeadDetails(
+            workspace.companyId!,
+            leadId,
+            workspace.employees,
+            workspace.stages,
+          ),
+          fetchLeadAcquisitionCosts(workspace.companyId!, workspace.employees, leadId),
+          fetchLeadCostAuditHistory(workspace.companyId!, leadId, workspace.employees),
+        ]);
         if (!isCancelled) {
           setInteractions(details.interactions);
           setStageHistory(details.stageHistory);
           setAssignmentHistory(details.assignmentHistory);
+          setAcquisitionCost(costs[0] ?? null);
+          setCostAuditLogs(costAudits);
         }
       } finally {
         if (!isCancelled) {
@@ -107,6 +145,62 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const wonStage = workspace.stages.find((s) => s.isWonStage) ?? null;
   const lostStage = workspace.stages.find((s) => s.isLostStage) ?? null;
   const canAssign = hasCrmPermission(workspace.roleKey, "assign_lead");
+  const isAdmissionWon = Boolean(
+    lead &&
+      (lead.status === "Converted" ||
+        lead.stageName.trim().toLowerCase() === "admission"),
+  );
+  const canManageCostRecords = hasCrmPermission(workspace.roleKey, "manage_sources");
+  const canOpenCostModal =
+    isAdmissionWon && (acquisitionCost === null || canManageCostRecords);
+
+  const openCostModal = () => {
+    setCostAmountInput(acquisitionCost ? String(acquisitionCost.costAmount) : "");
+    setCostCategoryInput(acquisitionCost?.costCategory ?? "");
+    setCostDescriptionInput(acquisitionCost?.costDescription ?? "");
+    setCostDateInput(
+      acquisitionCost?.recordedDate || new Date().toISOString().slice(0, 10),
+    );
+    setCostError(null);
+    setIsCostModalOpen(true);
+  };
+
+  const handleSaveCost = async () => {
+    if (costSaving || !workspace.companyId || !lead) return;
+    if (costAmountInput.trim() === "") {
+      setCostError("Please enter the Lead Cost (₹).");
+      return;
+    }
+    const parsed = Number(costAmountInput);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      setCostError("Lead Cost (₹) must be 0 or higher.");
+      return;
+    }
+
+    setCostSaving(true);
+    setCostError(null);
+    try {
+      await upsertAdmissionLeadCost({
+        companyId: workspace.companyId,
+        leadId: lead.id,
+        costAmount: parsed,
+        costCategory: costCategoryInput,
+        costDescription: costDescriptionInput,
+        recordedDate: costDateInput,
+      });
+      toast.success(
+        acquisitionCost
+          ? "Lead acquisition cost updated and logged in audit history"
+          : "Lead acquisition cost recorded",
+      );
+      setIsCostModalOpen(false);
+      void loadHistory();
+    } catch (err) {
+      setCostError(normalizeErrorMessage(err));
+    } finally {
+      setCostSaving(false);
+    }
+  };
 
   if (isLoading) {
     return <LoadingState label="Loading lead record..." rows={5} />;
@@ -287,6 +381,118 @@ export const CrmLeadDetailsPage: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Acquisition Cost Section — Strictly shown ONLY after Admission Won */}
+      {isAdmissionWon ? (
+        <Card className="border-primary/25 bg-card">
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <IndianRupee className="h-4 w-4 text-primary" aria-hidden="true" />
+                Lead Acquisition Cost (Admission Won)
+              </CardTitle>
+              <CardDescription>
+                Recorded post-admission attribution cost. Authorized CEO and Marketing Head can edit cost records with full audit history.
+              </CardDescription>
+            </div>
+            {canOpenCostModal ? (
+              <Button type="button" size="sm" variant="outline" onClick={openCostModal}>
+                <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                {acquisitionCost ? "Edit Acquisition Cost" : "Record Acquisition Cost"}
+              </Button>
+            ) : null}
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {acquisitionCost ? (
+              <div className="grid gap-3 rounded-lg border border-border bg-secondary/50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-5">
+                <div>
+                  <p className="text-xs text-muted-foreground">Lead Cost (₹)</p>
+                  <p className="font-semibold text-foreground">
+                    {formatCurrencyINR(acquisitionCost.costAmount)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Cost Category</p>
+                  <p className="font-medium text-foreground">
+                    {acquisitionCost.costCategory || "—"}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Recorded Date</p>
+                  <p className="font-medium text-foreground">
+                    {formatDate(acquisitionCost.recordedDate)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Recorded By</p>
+                  <p className="font-medium text-foreground">
+                    {acquisitionCost.recordedByName}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Cost Description</p>
+                  <p className="font-medium text-foreground">
+                    {acquisitionCost.costDescription || "—"}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-border bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
+                <strong className="text-foreground">Not Recorded</strong> — No acquisition cost has been logged for this admission yet.
+              </div>
+            )}
+
+            {costAuditLogs.length > 0 ? (
+              <div className="space-y-2">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  Cost Audit History ({costAuditLogs.length})
+                </p>
+                <ul className="space-y-2">
+                  {costAuditLogs.map((entry) => {
+                    const oldAmt = entry.oldValues?.cost_amount;
+                    const newAmt = entry.newValues.cost_amount;
+                    const newCat =
+                      typeof entry.newValues.cost_category === "string"
+                        ? entry.newValues.cost_category
+                        : "";
+                    const newDesc =
+                      typeof entry.newValues.cost_description === "string"
+                        ? entry.newValues.cost_description
+                        : "";
+                    const metaText = [newCat, newDesc].filter(Boolean).join(" · ");
+
+                    return (
+                      <li
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <span className="font-semibold text-foreground">
+                            {entry.action === "Created" ? "Initial Cost Recorded" : "Cost Updated"}:{" "}
+                            {oldAmt !== undefined && oldAmt !== null
+                              ? `${formatCurrencyINR(Number(oldAmt))} → `
+                              : ""}
+                            {newAmt !== undefined && newAmt !== null
+                              ? formatCurrencyINR(Number(newAmt))
+                              : "—"}
+                          </span>
+                          {metaText ? (
+                            <p className="text-muted-foreground">{metaText}</p>
+                          ) : null}
+                        </div>
+                        <span className="text-muted-foreground">
+                          By {entry.changedByName} · {formatDateTime(entry.changedAt)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Audit & Activity Histories */}
       {historyLoading ? <LoadingState rows={3} /> : null}
@@ -501,6 +707,59 @@ export const CrmLeadDetailsPage: React.FC = () => {
           value={lossNotes}
           onChange={setLossNotes}
         />
+      </RecordFormModal>
+
+      <RecordFormModal
+        open={isCostModalOpen}
+        onOpenChange={setIsCostModalOpen}
+        mode={acquisitionCost ? "edit" : "add"}
+        title={acquisitionCost ? "Edit Lead Acquisition Cost" : "Record Lead Acquisition Cost"}
+        description="Optional attribution cost recorded after Admission Won. Edits preserve immutable audit history."
+        submitLabel={acquisitionCost ? "Update Cost" : "Save Cost"}
+        isSubmitting={costSaving}
+        errorMessage={costError}
+        onSubmit={() => {
+          void handleSaveCost();
+        }}
+      >
+        <FormSection title="Acquisition Cost Details" columns={2}>
+          <NumberInputField
+            id="admission-lead-cost-amount"
+            label="Lead Cost (₹)"
+            required
+            min={0}
+            value={costAmountInput}
+            onChange={setCostAmountInput}
+            placeholder="e.g., 450"
+          />
+          <SelectField
+            id="admission-lead-cost-category"
+            label="Cost Category (Optional)"
+            value={costCategoryInput}
+            onChange={setCostCategoryInput}
+            placeholder="Select category..."
+            options={[
+              { value: "Ad Spend", label: "Ad Spend" },
+              { value: "Referral / Commission", label: "Referral / Commission" },
+              { value: "Event / Stall", label: "Event / Stall" },
+              { value: "Partner / Agent", label: "Partner / Agent" },
+              { value: "Other", label: "Other" },
+            ]}
+          />
+          <DatePickerField
+            id="admission-lead-cost-date"
+            label="Recorded Date"
+            value={costDateInput}
+            onChange={setCostDateInput}
+          />
+          <TextInputField
+            id="admission-lead-cost-description"
+            label="Cost Description (Optional)"
+            value={costDescriptionInput}
+            onChange={setCostDescriptionInput}
+            placeholder="Campaign, ad set, or reference remarks..."
+          />
+        </FormSection>
       </RecordFormModal>
     </div>
   );

@@ -25,6 +25,7 @@ import {
 } from "@/components";
 import { toast } from "@/hooks";
 import { executeWaytoneBatchImport } from "@/services";
+import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import type {
   CrmBatchImportResult,
   CrmEmployeeOption,
@@ -88,6 +89,8 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   const [rawRows, setRawRows] = React.useState<Record<string, string>[]>([]);
   const [mapping, setMapping] = React.useState<CrmImportColumnMapping>({});
   const [showMappingEditor, setShowMappingEditor] = React.useState(false);
+  const [defaultSourceId, setDefaultSourceId] = React.useState("");
+  const [defaultCustomSourceName, setDefaultCustomSourceName] = React.useState("");
   const [evaluatedRows, setEvaluatedRows] = React.useState<CrmEvaluatedImportRow[]>([]);
   const [importResult, setImportResult] = React.useState<CrmBatchImportResult | null>(null);
   const [parseError, setParseError] = React.useState<string | null>(null);
@@ -103,6 +106,8 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     setRawRows([]);
     setMapping({});
     setShowMappingEditor(false);
+    setDefaultSourceId("");
+    setDefaultCustomSourceName("");
     setEvaluatedRows([]);
     setImportResult(null);
     setParseError(null);
@@ -217,6 +222,10 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       );
       return;
     }
+    if (defaultSourceId === CUSTOM_SOURCE_VALUE && !defaultCustomSourceName.trim()) {
+      setParseError("Please enter the custom Lead Source name or choose another source option.");
+      return;
+    }
     setIsImporting(true);
     setParseError(null);
     try {
@@ -230,6 +239,8 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
         rows: evaluatedRows,
         sources,
         employees,
+        defaultSourceId,
+        defaultCustomSourceName,
       });
       setImportResult(result);
       if (result.duplicateRetryBlocked) {
@@ -708,6 +719,24 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                     </CardContent>
                   </Card>
                 </div>
+
+                <Card>
+                  <CardContent className="space-y-3 p-4">
+                    <LeadSourceSelectField
+                      id="bulk-import-default-source"
+                      label="Default Lead Source for Imported Batch (Optional)"
+                      value={defaultSourceId}
+                      customSourceName={defaultCustomSourceName}
+                      sources={sources}
+                      onSourceChange={setDefaultSourceId}
+                      onCustomSourceNameChange={setDefaultCustomSourceName}
+                      placeholder="Use spreadsheet Lead Source column or pick fallback..."
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Spreadsheet rows with their own Lead Source keep or create that source automatically; Lead Cost is not collected during import.
+                    </p>
+                  </CardContent>
+                </Card>
 
                 <ConfirmationAlert
                   tone="info"

@@ -14,8 +14,10 @@ try {
     createEmptyDashboardSnapshot,
     fetchWaytoneDashboardSnapshot,
     computeCrmDashboardMetrics,
+    computeSourcePerformanceRows,
     createEmptyCrmWorkspaceSnapshot,
     exportCrmLeadsToCsv,
+    normalizeLeadSourceName,
   } = await vite.ssrLoadModule("/frontend/src/services/index.ts")
   const {
     getSupabaseEnvStatus,
@@ -41,6 +43,7 @@ try {
     buildImportErrorCsv,
     buildLeadImportTemplateXlsx,
     CRM_TEMPLATE_HEADERS,
+    mapDatabaseRoleNameToCrmRole,
     validateAndNormalizeIndianMobile,
     resolveCrmPermissions,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
@@ -530,6 +533,154 @@ try {
       "Ask a Question",
       "My Profile",
     ])
+  })
+
+  await test("Flexible lead source normalization, Marketing Head source permission, and Source Performance cost attribution rules", () => {
+    assert.equal(normalizeLeadSourceName("  Personal   Data   Collection "), "Personal Data Collection")
+    assert.equal(mapDatabaseRoleNameToCrmRole("Marketing Manager"), "crm_manager")
+    assert.equal(mapDatabaseRoleNameToCrmRole("Marketing Head"), "crm_manager")
+    assert.equal(resolveCrmPermissions("crm_manager").manage_sources, true)
+
+    const sources = [
+      { id: "src-fb", name: "Facebook Ads", isActive: true },
+      { id: "src-walkin", name: "Walk-in", isActive: true },
+    ]
+    const leads = [
+      {
+        id: "l1",
+        companyId: "c1",
+        contactId: null,
+        studentId: null,
+        leadName: "A",
+        parentName: "PA",
+        primaryPhone: "+919876543210",
+        whatsappNumber: "",
+        email: "",
+        address: "",
+        place: "",
+        studentName: "A",
+        gradeClass: "",
+        age: null,
+        gender: "",
+        courseInterested: "Spoken English",
+        sourceId: "src-fb",
+        sourceName: "Facebook Ads",
+        pipelineId: null,
+        stageId: "st-adm",
+        stageName: "Admission",
+        assignedTo: null,
+        assignedToName: "Unassigned",
+        priority: "Medium",
+        status: "Converted",
+        enquiryDate: "2026-12-01",
+        nextFollowupDate: "",
+        nextFollowupTime: "",
+        lastContactedAt: null,
+        notes: "",
+        lossReasonId: null,
+        lossReasonName: "",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "l2",
+        companyId: "c1",
+        contactId: null,
+        studentId: null,
+        leadName: "B",
+        parentName: "PB",
+        primaryPhone: "+919876543211",
+        whatsappNumber: "",
+        email: "",
+        address: "",
+        place: "",
+        studentName: "B",
+        gradeClass: "",
+        age: null,
+        gender: "",
+        courseInterested: "Spoken English",
+        sourceId: "src-fb",
+        sourceName: "Facebook Ads",
+        pipelineId: null,
+        stageId: "st-lost",
+        stageName: "Lost",
+        assignedTo: null,
+        assignedToName: "Unassigned",
+        priority: "Medium",
+        status: "Lost",
+        enquiryDate: "2026-12-01",
+        nextFollowupDate: "",
+        nextFollowupTime: "",
+        lastContactedAt: null,
+        notes: "",
+        lossReasonId: null,
+        lossReasonName: "",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+      {
+        id: "l3",
+        companyId: "c1",
+        contactId: null,
+        studentId: null,
+        leadName: "C",
+        parentName: "PC",
+        primaryPhone: "+919876543212",
+        whatsappNumber: "",
+        email: "",
+        address: "",
+        place: "",
+        studentName: "C",
+        gradeClass: "",
+        age: null,
+        gender: "",
+        courseInterested: "Spoken English",
+        sourceId: "src-walkin",
+        sourceName: "Walk-in",
+        pipelineId: null,
+        stageId: "st-adm",
+        stageName: "Admission",
+        assignedTo: null,
+        assignedToName: "Unassigned",
+        priority: "Medium",
+        status: "Converted",
+        enquiryDate: "2026-12-01",
+        nextFollowupDate: "",
+        nextFollowupTime: "",
+        lastContactedAt: null,
+        notes: "",
+        lossReasonId: null,
+        lossReasonName: "",
+        createdAt: "2026-12-01T00:00:00Z",
+        updatedAt: "2026-12-01T00:00:00Z",
+      },
+    ]
+
+    const report = computeSourcePerformanceRows({
+      leads,
+      sources,
+      connectedLeadIds: new Set(["l1"]),
+      demoCompletedLeadIds: new Set(["l1", "l3"]),
+      acquisitionCosts: [{ leadId: "l1", costAmount: 1200 }],
+    })
+
+    const fb = report.find((r) => r.sourceName === "Facebook Ads")
+    const walkin = report.find((r) => r.sourceName === "Walk-in")
+    assert.ok(fb && walkin)
+    assert.equal(fb.totalLeads, 2)
+    assert.equal(fb.connectedLeads, 1)
+    assert.equal(fb.demoCompleted, 1)
+    assert.equal(fb.admissionWon, 1)
+    assert.equal(fb.lostLeads, 1)
+    assert.equal(fb.closingRate, 50)
+    assert.equal(fb.totalRecordedCost, 1200)
+    assert.equal(fb.avgCostPerAdmission, 1200)
+
+    // Walk-in has NO recorded cost -> must remain null (renders "Not Recorded"), NEVER 0
+    assert.equal(walkin.admissionWon, 1)
+    assert.equal(walkin.closingRate, 100)
+    assert.equal(walkin.totalRecordedCost, null)
+    assert.equal(walkin.avgCostPerAdmission, null)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

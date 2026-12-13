@@ -260,3 +260,41 @@ export interface CrmFaqQuestionRecord {
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+
+export interface CrmLeadAcquisitionCostRecord {
+  readonly id: string;
+  readonly leadId: string;
+  readonly costAmount: number;
+  readonly costCategory: string;
+  readonly costDescription: string;
+  readonly recordedDate: string;
+  readonly recordedBy: string | null;
+  readonly recordedByName: string;
+  readonly updatedByName: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CrmLeadCostAuditRecord {
+  readonly id: string;
+  readonly costId: string;
+  readonly leadId: string;
+  readonly action: "Created" | "Updated";
+  readonly oldValues: Record<string, unknown> | null;
+  readonly newValues: Record<string, unknown>;
+  readonly changedByName: string;
+  readonly changedAt: string;
+}
+
+export interface CrmSourcePerformanceRow {
+  readonly sourceName: string;
+  readonly totalLeads: number;
+  readonly connectedLeads: number;
+  readonly demoCompleted: number;
+  readonly admissionWon: number;
+  readonly lostLeads: number;
+  readonly closingRate: number;
+  readonly recordedCostCount: number;
+  readonly totalRecordedCost: number | null;
+  readonly avgCostPerAdmission: number | null;
+}

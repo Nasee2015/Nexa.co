@@ -12,7 +12,12 @@ import {
   TextInputField,
 } from "@/components";
 import { toast } from "@/hooks";
-import { createWaytoneLead, updateWaytoneLead } from "@/services";
+import {
+  createWaytoneLead,
+  resolveSourceSelectionToId,
+  updateWaytoneLead,
+} from "@/services";
+import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import type {
   CrmEmployeeOption,
   CrmLeadFormInput,
@@ -113,6 +118,7 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     buildInitialValues(initialLead, defaultStageId),
   );
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string | null>>({});
+  const [customSourceName, setCustomSourceName] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -122,11 +128,6 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
       : existingLeads;
     return findDuplicateLeadsInMemory(candidates, values.primaryPhone, values.email);
   }, [existingLeads, initialLead, values.email, values.primaryPhone]);
-
-  const activeSources = React.useMemo(
-    () => sources.filter((src) => src.isActive),
-    [sources],
-  );
 
   const handleSubmit = async () => {
     if (isSubmitting) {
@@ -152,8 +153,13 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
       },
     );
 
-    setFieldErrors(errors as Record<string, string | null>);
-    if (Object.values(errors).some(Boolean)) {
+    const nextErrors: Record<string, string | null> = { ...errors };
+    if (values.sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
+      nextErrors.sourceId = "Please enter the custom lead source name.";
+    }
+
+    setFieldErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
       return;
     }
 
@@ -168,13 +174,21 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     setSubmitError(null);
 
     try {
+      const resolvedSourceId = values.sourceId
+        ? await resolveSourceSelectionToId(companyId, values.sourceId, customSourceName)
+        : "";
+      const payload: CrmLeadFormInput = {
+        ...values,
+        sourceId: resolvedSourceId,
+      };
+
       if (mode === "edit" && initialLead) {
-        await updateWaytoneLead(companyId, initialLead, values);
+        await updateWaytoneLead(companyId, initialLead, payload);
         toast.success("Lead updated cleanly");
         onOpenChange(false);
         onSaved(initialLead.id);
       } else {
-        const createdId = await createWaytoneLead(companyId, values);
+        const createdId = await createWaytoneLead(companyId, payload);
         toast.success("New lead created and logged in CRM");
         onOpenChange(false);
         onSaved(createdId);
@@ -307,13 +321,16 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
           error={fieldErrors.courseInterested}
           placeholder="Enter course or skill program..."
         />
-        <SelectField
+        <LeadSourceSelectField
           id="crm-source"
           label="Lead Source"
           value={values.sourceId}
-          onChange={(val) => setValues((p) => ({ ...p, sourceId: val }))}
-          options={activeSources.map((src) => ({ value: src.id, label: src.name }))}
-          placeholder={activeSources.length > 0 ? "Select source..." : "No configured sources"}
+          customSourceName={customSourceName}
+          sources={sources}
+          onSourceChange={(val) => setValues((p) => ({ ...p, sourceId: val }))}
+          onCustomSourceNameChange={setCustomSourceName}
+          error={fieldErrors.sourceId}
+          placeholder="Select lead source..."
         />
         <DatePickerField
           id="crm-enquiry-date"

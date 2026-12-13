@@ -158,9 +158,11 @@ export const CeoDashboardPage: React.FC = () => {
           </div>
 
           <CrmReportsSection
+            companyId={workspace.companyId}
             leads={workspace.leads}
             followups={workspace.followups}
             metrics={workspace.metrics}
+            sources={workspace.sources}
           />
 
           <Card>

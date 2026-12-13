@@ -277,9 +277,11 @@ export const CrmDashboardPage: React.FC = () => {
 
           <TabsContent value="reports">
             <CrmReportsSection
+              companyId={workspace.companyId}
               leads={workspace.leads}
               followups={workspace.followups}
               metrics={workspace.metrics}
+              sources={workspace.sources}
             />
           </TabsContent>
         </Tabs>

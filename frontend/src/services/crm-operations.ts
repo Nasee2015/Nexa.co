@@ -12,11 +12,16 @@ import type {
   CrmEmployeeOption,
   CrmFaqQuestionRecord,
   CrmFaqRecord,
+  CrmLeadAcquisitionCostRecord,
+  CrmLeadCostAuditRecord,
   CrmLeadCounsellorRecord,
   CrmLeaderboardEntry,
   CrmLeadPriority,
+  CrmLeadRecord,
+  CrmLeadSource,
   CrmPackageOption,
   CrmPointTransactionRecord,
+  CrmSourcePerformanceRow,
   CrmTeamMemberRecord,
   CrmWorkAssignmentRecord,
   DemoLeaderboardPeriod,
@@ -1011,8 +1016,18 @@ export async function confirmCounsellorAdmission(input: {
   paymentMode: CrmAdmissionPaymentMode;
   transactionReference?: string;
   admissionNotes?: string;
+  costAmount?: number | null;
+  costCategory?: string;
+  costDescription?: string;
+  costRecordedDate?: string;
 }): Promise<string> {
   if (!supabase) throw new Error("Supabase is not configured.");
+
+  const hasValidCost =
+    input.costAmount !== undefined &&
+    input.costAmount !== null &&
+    Number.isFinite(input.costAmount) &&
+    input.costAmount >= 0;
 
   const { data, error } = await supabase.rpc("confirm_counsellor_admission", {
     p_company_id: input.companyId,
@@ -1027,10 +1042,287 @@ export async function confirmCounsellorAdmission(input: {
     p_payment_mode: input.paymentMode,
     p_transaction_reference: input.transactionReference ?? "",
     p_admission_notes: input.admissionNotes ?? "",
+    p_cost_amount: hasValidCost ? input.costAmount : null,
+    p_cost_category: input.costCategory?.trim() ?? "",
+    p_cost_description: input.costDescription?.trim() ?? "",
+    p_cost_recorded_date:
+      input.costRecordedDate?.trim() || new Date().toISOString().slice(0, 10),
   });
 
   if (error) throw new Error(error.message);
   return String(data ?? "");
+}
+
+export async function fetchLeadAcquisitionCosts(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[] = [],
+  leadId?: string,
+): Promise<CrmLeadAcquisitionCostRecord[]> {
+  if (!supabase) return [];
+
+  let query = supabase
+    .from("crm_lead_acquisition_costs")
+    .select(
+      "id, lead_id, cost_amount, cost_category, cost_description, recorded_date, recorded_by, updated_by, created_at, updated_at",
+    )
+    .eq("company_id", companyId);
+
+  if (leadId) {
+    query = query.eq("lead_id", leadId);
+  }
+
+  const { data, error } = await query;
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((row) => ({
+    id: row.id,
+    leadId: row.lead_id,
+    costAmount: Number(row.cost_amount),
+    costCategory: row.cost_category ?? "",
+    costDescription: row.cost_description ?? "",
+    recordedDate: row.recorded_date ?? "",
+    recordedBy: row.recorded_by ?? null,
+    recordedByName: row.recorded_by
+      ? nameMap.get(row.recorded_by) ?? "Authorized Staff"
+      : "System",
+    updatedByName: row.updated_by
+      ? nameMap.get(row.updated_by) ?? "Authorized Staff"
+      : row.recorded_by
+        ? nameMap.get(row.recorded_by) ?? "Authorized Staff"
+        : "System",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function fetchLeadCostAuditHistory(
+  companyId: string,
+  leadId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[] = [],
+): Promise<CrmLeadCostAuditRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_lead_cost_audit_logs")
+    .select("id, cost_id, lead_id, action, old_values, new_values, changed_by, changed_at")
+    .eq("company_id", companyId)
+    .eq("lead_id", leadId)
+    .order("changed_at", { ascending: false });
+
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  return data.map((row) => ({
+    id: row.id,
+    costId: row.cost_id,
+    leadId: row.lead_id,
+    action: row.action as CrmLeadCostAuditRecord["action"],
+    oldValues: (row.old_values as Record<string, unknown> | null) ?? null,
+    newValues: (row.new_values as Record<string, unknown>) ?? {},
+    changedByName: row.changed_by
+      ? nameMap.get(row.changed_by) ?? "Authorized Staff"
+      : "System",
+    changedAt: row.changed_at,
+  }));
+}
+
+export async function upsertAdmissionLeadCost(input: {
+  companyId: string;
+  leadId: string;
+  costAmount: number;
+  costCategory?: string;
+  costDescription?: string;
+  recordedDate?: string;
+}): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("upsert_admission_lead_cost", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_cost_amount: input.costAmount,
+    p_cost_category: input.costCategory?.trim() ?? "",
+    p_cost_description: input.costDescription?.trim() ?? "",
+    p_recorded_date:
+      input.recordedDate?.trim() || new Date().toISOString().slice(0, 10),
+  });
+
+  if (error) throw new Error(error.message);
+  return String(data ?? "");
+}
+
+const CONNECTED_STAGE_NAMES = new Set([
+  "contacted",
+  "interested",
+  "demo booked",
+  "demo completed",
+  "follow-up",
+  "admission",
+]);
+
+export function computeSourcePerformanceRows(input: {
+  leads: readonly CrmLeadRecord[];
+  sources: readonly CrmLeadSource[];
+  connectedLeadIds?: ReadonlySet<string>;
+  demoCompletedLeadIds?: ReadonlySet<string>;
+  acquisitionCosts?: readonly Pick<CrmLeadAcquisitionCostRecord, "leadId" | "costAmount">[];
+}): CrmSourcePerformanceRow[] {
+  const costByLeadId = new Map<string, number>();
+  for (const c of input.acquisitionCosts ?? []) {
+    costByLeadId.set(c.leadId, c.costAmount);
+  }
+
+  const buckets = new Map<
+    string,
+    {
+      hasSourceDef: boolean;
+      sourceName: string;
+      totalLeads: number;
+      connectedLeads: number;
+      demoCompleted: number;
+      admissionWon: number;
+      lostLeads: number;
+      recordedCostSum: number;
+      recordedCostCount: number;
+    }
+  >();
+
+  for (const src of input.sources) {
+    buckets.set(src.id, {
+      hasSourceDef: true,
+      sourceName: src.name,
+      totalLeads: 0,
+      connectedLeads: 0,
+      demoCompleted: 0,
+      admissionWon: 0,
+      lostLeads: 0,
+      recordedCostSum: 0,
+      recordedCostCount: 0,
+    });
+  }
+
+  for (const lead of input.leads) {
+    const key =
+      lead.sourceId && buckets.has(lead.sourceId)
+        ? lead.sourceId
+        : `label:${(lead.sourceName || "Unattributed").trim().toLowerCase()}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        hasSourceDef: false,
+        sourceName: lead.sourceName || "Unattributed",
+        totalLeads: 0,
+        connectedLeads: 0,
+        demoCompleted: 0,
+        admissionWon: 0,
+        lostLeads: 0,
+        recordedCostSum: 0,
+        recordedCostCount: 0,
+      };
+      buckets.set(key, bucket);
+    }
+
+    bucket.totalLeads += 1;
+
+    const normalizedStage = lead.stageName.trim().toLowerCase();
+    const isConnected =
+      Boolean(input.connectedLeadIds?.has(lead.id)) ||
+      CONNECTED_STAGE_NAMES.has(normalizedStage) ||
+      lead.status === "Won" ||
+      lead.status === "Converted";
+    if (isConnected) {
+      bucket.connectedLeads += 1;
+    }
+
+    const isDemoCompleted =
+      Boolean(input.demoCompletedLeadIds?.has(lead.id)) ||
+      normalizedStage === "demo completed";
+    if (isDemoCompleted) {
+      bucket.demoCompleted += 1;
+    }
+
+    const isWon =
+      lead.status === "Won" ||
+      lead.status === "Converted" ||
+      normalizedStage === "admission";
+    if (isWon) {
+      bucket.admissionWon += 1;
+    }
+
+    if (lead.status === "Lost" || normalizedStage === "lost") {
+      bucket.lostLeads += 1;
+    }
+
+    const recordedCost = costByLeadId.get(lead.id);
+    if (recordedCost !== undefined) {
+      bucket.recordedCostSum += recordedCost;
+      bucket.recordedCostCount += 1;
+    }
+  }
+
+  return Array.from(buckets.values())
+    .filter((b) => b.totalLeads > 0 || b.hasSourceDef)
+    .map((b) => {
+      const closingRate =
+        b.totalLeads > 0 ? Math.round((b.admissionWon / b.totalLeads) * 1000) / 10 : 0;
+      const totalRecordedCost = b.recordedCostCount > 0 ? b.recordedCostSum : null;
+      const avgCostPerAdmission =
+        totalRecordedCost !== null && b.admissionWon > 0
+          ? Math.round((totalRecordedCost / b.admissionWon) * 100) / 100
+          : null;
+      return {
+        sourceName: b.sourceName,
+        totalLeads: b.totalLeads,
+        connectedLeads: b.connectedLeads,
+        demoCompleted: b.demoCompleted,
+        admissionWon: b.admissionWon,
+        lostLeads: b.lostLeads,
+        closingRate,
+        recordedCostCount: b.recordedCostCount,
+        totalRecordedCost,
+        avgCostPerAdmission,
+      };
+    })
+    .sort((a, b) => b.totalLeads - a.totalLeads || b.admissionWon - a.admissionWon);
+}
+
+export async function fetchSourcePerformanceMetrics(
+  companyId: string,
+  leads: readonly CrmLeadRecord[],
+  sources: readonly CrmLeadSource[],
+): Promise<CrmSourcePerformanceRow[]> {
+  if (!supabase) {
+    return computeSourcePerformanceRows({ leads, sources });
+  }
+
+  const [callsRes, demosRes, costs] = await Promise.all([
+    supabase
+      .from("call_logs")
+      .select("lead_id, is_connected")
+      .eq("company_id", companyId)
+      .eq("is_connected", true),
+    supabase
+      .from("crm_demo_bookings")
+      .select("lead_id, status")
+      .eq("company_id", companyId)
+      .eq("status", "Completed"),
+    fetchLeadAcquisitionCosts(companyId),
+  ]);
+
+  const connectedLeadIds = new Set(
+    (callsRes.data ?? []).map((row) => String(row.lead_id)),
+  );
+  const demoCompletedLeadIds = new Set(
+    (demosRes.data ?? []).map((row) => String(row.lead_id)),
+  );
+
+  return computeSourcePerformanceRows({
+    leads,
+    sources,
+    connectedLeadIds,
+    demoCompletedLeadIds,
+    acquisitionCosts: costs,
+  });
 }
 
 export async function fetchCrmFaqQuestions(

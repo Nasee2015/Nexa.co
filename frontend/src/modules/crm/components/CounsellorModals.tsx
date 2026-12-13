@@ -26,9 +26,11 @@ import {
   confirmCounsellorAdmission,
   createWaytoneLead,
   grabNextUnassignedLeads,
+  resolveSourceSelectionToId,
   scheduleCounsellorDemoBooking,
   submitCounsellorCallReport,
 } from "@/services";
+import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import type {
   CrmAdmissionPaymentMode,
   CrmAvailableUnassignedLead,
@@ -189,6 +191,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
   const [studentClass, setStudentClass] = React.useState("");
   const [courseInterested, setCourseInterested] = React.useState("");
   const [sourceId, setSourceId] = React.useState("");
+  const [customSourceName, setCustomSourceName] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -202,6 +205,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
     setStudentClass("");
     setCourseInterested("");
     setSourceId("");
+    setCustomSourceName("");
     setNotes("");
     setError(null);
     onOpenChange(false);
@@ -216,6 +220,10 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
       setError(phoneRes.error ?? "Valid phone number is required.");
       return;
     }
+    if (sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
+      setError("Please enter the custom lead source name.");
+      return;
+    }
     if (!newStage) {
       setError("CRM pipeline stage configuration missing.");
       return;
@@ -224,6 +232,10 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
     setIsSubmitting(true);
     setError(null);
     try {
+      const resolvedSourceId = sourceId
+        ? await resolveSourceSelectionToId(companyId, sourceId, customSourceName)
+        : "";
+
       await createWaytoneLead(
         companyId,
         {
@@ -238,7 +250,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
           age: "",
           gender: "",
           courseInterested: courseInterested.trim(),
-          sourceId,
+          sourceId: resolvedSourceId,
           enquiryDate: new Date().toISOString().slice(0, 10),
           assignedTo: counsellorUserId ?? "",
           priority: "NORMAL",
@@ -306,12 +318,15 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
           onChange={setCourseInterested}
           placeholder={courses[0] || "Course or skill track"}
         />
-        <SelectField
+        <LeadSourceSelectField
+          id="counsellor-add-lead-source"
           label="Lead Source"
           value={sourceId}
-          onChange={setSourceId}
-          placeholder="Select source"
-          options={sources.filter((s) => s.isActive).map((s) => ({ value: s.id, label: s.name }))}
+          customSourceName={customSourceName}
+          sources={sources}
+          onSourceChange={setSourceId}
+          onCustomSourceNameChange={setCustomSourceName}
+          placeholder="Select source..."
         />
       </FormSection>
       <TextareaField
@@ -705,6 +720,12 @@ const ConfirmAdmissionFormBody: React.FC<{
   const [paymentMode, setPaymentMode] = React.useState<CrmAdmissionPaymentMode>("UPI");
   const [txRef, setTxRef] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [costAmount, setCostAmount] = React.useState("");
+  const [costCategory, setCostCategory] = React.useState("");
+  const [costDescription, setCostDescription] = React.useState("");
+  const [costRecordedDate, setCostRecordedDate] = React.useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -748,6 +769,15 @@ const ConfirmAdmissionFormBody: React.FC<{
       return;
     }
 
+    let parsedCost: number | null = null;
+    if (costAmount.trim() !== "") {
+      parsedCost = Number(costAmount);
+      if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+        setError("Lead Cost (₹) must be 0 or higher when entered.");
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setError(null);
     try {
@@ -764,6 +794,10 @@ const ConfirmAdmissionFormBody: React.FC<{
         paymentMode,
         transactionReference: txRef.trim(),
         admissionNotes: notes.trim(),
+        costAmount: parsedCost,
+        costCategory: parsedCost !== null ? costCategory.trim() : "",
+        costDescription: parsedCost !== null ? costDescription.trim() : "",
+        costRecordedDate: parsedCost !== null ? costRecordedDate : "",
       });
       toast.success(
         "Admission confirmed! Counsellor (+5) and Demo Mentor (+10, if demo completed) points processed.",
@@ -874,6 +908,44 @@ const ConfirmAdmissionFormBody: React.FC<{
         onChange={setNotes}
         placeholder="Batch preference, installment agreement, or onboarding remarks..."
       />
+
+      <FormSection
+        title="Lead Acquisition Cost (Optional — Recorded on Admission Won)"
+        description="Leave blank if acquisition cost is unknown; missing cost displays as Not Recorded instead of ₹0."
+        columns={2}
+      >
+        <NumberInputField
+          label="Lead Cost (₹)"
+          min={0}
+          value={costAmount}
+          onChange={setCostAmount}
+          placeholder="Optional (leave empty if unknown)"
+        />
+        <SelectField
+          label="Cost Category (Optional)"
+          value={costCategory}
+          onChange={setCostCategory}
+          placeholder="Select category..."
+          options={[
+            { value: "Ad Spend", label: "Ad Spend" },
+            { value: "Referral / Commission", label: "Referral / Commission" },
+            { value: "Event / Stall", label: "Event / Stall" },
+            { value: "Partner / Agent", label: "Partner / Agent" },
+            { value: "Other", label: "Other" },
+          ]}
+        />
+        <DatePickerField
+          label="Recorded Date"
+          value={costRecordedDate}
+          onChange={setCostRecordedDate}
+        />
+        <TextInputField
+          label="Cost Description (Optional)"
+          value={costDescription}
+          onChange={setCostDescription}
+          placeholder="Campaign, ad set, or reference remarks..."
+        />
+      </FormSection>
 
       <div className="flex items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
         <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />

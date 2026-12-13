@@ -904,6 +904,55 @@ export async function fetchWaytoneLeadDetails(
   };
 }
 
+export function normalizeLeadSourceName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+export async function resolveOrCreateWaytoneLeadSource(
+  companyId: string,
+  rawName: string,
+): Promise<string> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const normalized = normalizeLeadSourceName(rawName);
+  if (!normalized) {
+    throw new Error("Please enter a valid lead source name.");
+  }
+
+  const { data, error } = await supabase.rpc("resolve_or_create_lead_source", {
+    p_company_id: companyId,
+    p_source_name: normalized,
+  });
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Failed to save custom lead source.");
+  }
+
+  return String(data);
+}
+
+export async function resolveSourceSelectionToId(
+  companyId: string,
+  selectedValue: string,
+  customSourceName = "",
+): Promise<string> {
+  if (selectedValue === "__custom__") {
+    const trimmed = normalizeLeadSourceName(customSourceName);
+    if (!trimmed) {
+      throw new Error("Please enter a custom lead source name.");
+    }
+    return resolveOrCreateWaytoneLeadSource(companyId, trimmed);
+  }
+
+  if (selectedValue.startsWith("name:")) {
+    return resolveOrCreateWaytoneLeadSource(companyId, selectedValue.slice(5));
+  }
+
+  return selectedValue.trim();
+}
+
 export async function upsertWaytoneLeadSource(
   companyId: string,
   name: string,
@@ -913,10 +962,30 @@ export async function upsertWaytoneLeadSource(
     throw new Error("Supabase client is not configured.");
   }
 
+  const normalized = normalizeLeadSourceName(name);
+  if (!normalized) {
+    throw new Error("Lead source name cannot be empty.");
+  }
+
+  const { data: existingRows, error: lookupErr } = await supabase
+    .from("lead_sources")
+    .select("id, name")
+    .eq("company_id", companyId);
+  if (lookupErr) throw new Error(lookupErr.message);
+
+  const duplicate = (existingRows ?? []).find(
+    (row) =>
+      row.id !== existingId &&
+      normalizeLeadSourceName(row.name).toLowerCase() === normalized.toLowerCase(),
+  );
+  if (duplicate) {
+    throw new Error(`Lead source "${duplicate.name}" already exists.`);
+  }
+
   if (existingId) {
     const { error } = await supabase
       .from("lead_sources")
-      .update({ name: name.trim() })
+      .update({ name: normalized })
       .eq("id", existingId)
       .eq("company_id", companyId);
     if (error) throw new Error(error.message);
@@ -925,7 +994,7 @@ export async function upsertWaytoneLeadSource(
 
   const { error } = await supabase.from("lead_sources").insert({
     company_id: companyId,
-    name: name.trim(),
+    name: normalized,
     is_active: true,
   });
   if (error) throw new Error(error.message);
@@ -958,6 +1027,8 @@ export async function executeWaytoneBatchImport(params: {
   rows: CrmEvaluatedImportRow[];
   sources: readonly CrmLeadSource[];
   employees: readonly CrmEmployeeOption[];
+  defaultSourceId?: string;
+  defaultCustomSourceName?: string;
 }): Promise<CrmBatchImportResult> {
   if (!hasCrmPermission(params.roleKey, "import_leads")) {
     throw new Error("Current role does not have permission to execute bulk lead imports.");
@@ -1007,8 +1078,16 @@ export async function executeWaytoneBatchImport(params: {
   }
 
   const sourceLookup = new Map(
-    params.sources.map((src) => [src.name.trim().toLowerCase(), src.id]),
+    params.sources.map((src) => [normalizeLeadSourceName(src.name).toLowerCase(), src.id]),
   );
+
+  const batchDefaultSourceId = params.defaultSourceId
+    ? await resolveSourceSelectionToId(
+        params.companyId,
+        params.defaultSourceId,
+        params.defaultCustomSourceName ?? "",
+      )
+    : "";
 
   let importedCount = 0;
   let skippedCount = 0;
@@ -1055,8 +1134,22 @@ export async function executeWaytoneBatchImport(params: {
       }
 
       try {
-        const sourceId =
-          sourceLookup.get(row.mapped.leadSource.trim().toLowerCase()) ?? null;
+        const rowSourceNormalized = normalizeLeadSourceName(row.mapped.leadSource);
+        let resolvedRowSourceId = batchDefaultSourceId || null;
+
+        if (rowSourceNormalized) {
+          const cachedId = sourceLookup.get(rowSourceNormalized.toLowerCase());
+          if (cachedId) {
+            resolvedRowSourceId = cachedId;
+          } else {
+            const createdId = await resolveOrCreateWaytoneLeadSource(
+              params.companyId,
+              rowSourceNormalized,
+            );
+            sourceLookup.set(rowSourceNormalized.toLowerCase(), createdId);
+            resolvedRowSourceId = createdId;
+          }
+        }
 
         const leadId = await createWaytoneLead(params.companyId, {
           parentName: row.mapped.parentName,
@@ -1070,7 +1163,7 @@ export async function executeWaytoneBatchImport(params: {
           age: row.mapped.age,
           gender: row.mapped.gender,
           courseInterested: row.mapped.courseInterested,
-          sourceId: sourceId ?? "",
+          sourceId: resolvedRowSourceId ?? "",
           enquiryDate: row.mapped.enquiryDate || new Date().toISOString().slice(0, 10),
           assignedTo: "",
           priority: row.mapped.priority,

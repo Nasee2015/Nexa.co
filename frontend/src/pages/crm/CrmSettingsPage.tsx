@@ -129,7 +129,7 @@ export const CrmSettingsPage: React.FC = () => {
               <div>
                 <CardTitle className="text-base">Configurable Lead Sources</CardTitle>
                 <CardDescription>
-                  Database-stored sources (add, rename, or deactivate without hardcoded limits).
+                  Database-stored and custom-typed sources shared across manuals & bulk imports. Duplicate names differing only by case or spacing are blocked cleanly.
                 </CardDescription>
               </div>
               {canManageSources ? (
@@ -153,7 +153,7 @@ export const CrmSettingsPage: React.FC = () => {
                 <ConfirmationAlert
                   tone="info"
                   title="Read-Only Access"
-                  description="Source management requires Company CEO, Super Admin, or CRM Manager permissions."
+                  description="Source management requires Company CEO, Super Admin, or Marketing Head permissions."
                   className="mb-3"
                 />
               ) : null}
