@@ -2,7 +2,7 @@ import * as React from "react";
 import {
   Bell,
   ChevronDown,
-  LogOut,
+  LayoutDashboard,
   Menu,
   Moon,
   Palette,
@@ -29,9 +29,9 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { Breadcrumb } from "@/components/common/Breadcrumb";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SearchInput } from "@/components/common/SearchInput";
-import { toast, useApp, useAuth, useTheme } from "@/hooks";
+import { useApp, useAuth, useTheme } from "@/hooks";
 import { WAYTONE_ORGANIZATION } from "@/services";
-import { cn, WAYTONE_ROLE_HOME_PATH } from "@/utils";
+import { cn } from "@/utils";
 import {
   DESIGN_SYSTEM_NAV_META,
   filterNavigationForRole,
@@ -40,7 +40,7 @@ import {
 
 export const MainLayout: React.FC = () => {
   const { isSidebarCollapsed, toggleSidebarCollapsed } = useApp();
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -54,7 +54,7 @@ export const MainLayout: React.FC = () => {
   const searchContainerRef = React.useRef<HTMLDivElement | null>(null);
 
   const visibleNavItems = React.useMemo(
-    () => filterNavigationForRole(session?.role),
+    () => filterNavigationForRole(session?.role ?? "ceo"),
     [session?.role],
   );
 
@@ -68,10 +68,7 @@ export const MainLayout: React.FC = () => {
     const flattened = visibleNavItems.flatMap((item) =>
       item.children ? item.children : [item],
     );
-    const pool =
-      session?.role === "ceo"
-        ? [...flattened, DESIGN_SYSTEM_NAV_META]
-        : flattened;
+    const pool = [...flattened, DESIGN_SYSTEM_NAV_META];
     if (!trimmed) {
       return pool.slice(0, 7);
     }
@@ -80,7 +77,7 @@ export const MainLayout: React.FC = () => {
         item.label.toLowerCase().includes(trimmed) ||
         item.description.toLowerCase().includes(trimmed),
     );
-  }, [globalQuery, session?.role, visibleNavItems]);
+  }, [globalQuery, visibleNavItems]);
 
   React.useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -262,29 +259,27 @@ export const MainLayout: React.FC = () => {
             })}
           </nav>
 
-          {/* UI Design System (CEO Only) + User Profile Footer */}
+          {/* UI Design System + Workspace Profile Footer */}
           <div className="shrink-0 space-y-2 border-t border-border p-3">
-            {session?.role === "ceo" ? (
-              <NavLink
-                to={DESIGN_SYSTEM_NAV_META.path}
-                onClick={() => setIsMobileOpen(false)}
-                title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isActive
-                      ? "border-primary/40 bg-secondary font-semibold text-primary"
-                      : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
-                    isSidebarCollapsed && "lg:justify-center lg:px-2",
-                  )
-                }
-              >
-                <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {!isSidebarCollapsed ? (
-                  <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
-                ) : null}
-              </NavLink>
-            ) : null}
+            <NavLink
+              to={DESIGN_SYSTEM_NAV_META.path}
+              onClick={() => setIsMobileOpen(false)}
+              title={isSidebarCollapsed ? DESIGN_SYSTEM_NAV_META.label : undefined}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-3 rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  isActive
+                    ? "border-primary/40 bg-secondary font-semibold text-primary"
+                    : "border-border/80 bg-secondary/50 font-medium text-muted-foreground hover:bg-secondary hover:text-foreground",
+                  isSidebarCollapsed && "lg:justify-center lg:px-2",
+                )
+              }
+            >
+              <Palette className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!isSidebarCollapsed ? (
+                <span className="truncate">{DESIGN_SYSTEM_NAV_META.label}</span>
+              ) : null}
+            </NavLink>
 
             <div
               className={cn(
@@ -294,7 +289,7 @@ export const MainLayout: React.FC = () => {
             >
               <Avatar size="sm">
                 <AvatarFallback>
-                  {(session?.fullName ?? "WT")
+                  {(session?.fullName ?? "Nasim")
                     .split(" ")
                     .map((p) => p[0])
                     .join("")
@@ -305,10 +300,10 @@ export const MainLayout: React.FC = () => {
               {!isSidebarCollapsed ? (
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-semibold text-foreground">
-                    {session?.fullName ?? "Waytone Staff"}
+                    {session?.fullName ?? "Nasim"}
                   </div>
                   <div className="truncate text-[11px] text-primary font-medium">
-                    {session?.roleLabel ?? "Authenticated"}
+                    {session?.roleLabel ?? "CEO Workspace"}
                   </div>
                 </div>
               ) : null}
@@ -474,7 +469,7 @@ export const MainLayout: React.FC = () => {
                       </AvatarFallback>
                     </Avatar>
                     <span className="hidden text-xs font-medium sm:inline">
-                      {session?.fullName ?? "Staff"}
+                      {session?.fullName ?? "Nasim"}
                     </span>
                     <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                   </Button>
@@ -482,26 +477,21 @@ export const MainLayout: React.FC = () => {
                 <DropdownMenuContent align="end" className="w-60">
                   <DropdownMenuLabel>
                     <div className="font-semibold text-foreground">
-                      {session?.fullName ?? "Waytone Staff"}
+                      {session?.fullName ?? "Nasim"}
                     </div>
                     <div className="text-[11px] font-normal text-muted-foreground">
-                      {session?.roleLabel ?? "Staff"} · {session?.email ?? ""}
+                      {session?.roleLabel ?? "CEO"} · {WAYTONE_ORGANIZATION.name}
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {session ? (
-                    <DropdownMenuItem
-                      onSelect={() => navigate(WAYTONE_ROLE_HOME_PATH[session.role])}
-                    >
-                      <span>My Role Dashboard</span>
-                    </DropdownMenuItem>
-                  ) : null}
-                  {session?.role === "ceo" ? (
-                    <DropdownMenuItem onSelect={() => navigate(DESIGN_SYSTEM_NAV_META.path)}>
-                      <Palette className="h-4 w-4" aria-hidden="true" />
-                      <span>UI Design System</span>
-                    </DropdownMenuItem>
-                  ) : null}
+                  <DropdownMenuItem onSelect={() => navigate("/dashboard/ceo")}>
+                    <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                    <span>CEO Dashboard</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => navigate(DESIGN_SYSTEM_NAV_META.path)}>
+                    <Palette className="h-4 w-4" aria-hidden="true" />
+                    <span>UI Design System</span>
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={toggleTheme}>
                     {theme === "light" ? (
                       <Moon className="h-4 w-4" aria-hidden="true" />
@@ -509,19 +499,6 @@ export const MainLayout: React.FC = () => {
                       <Sun className="h-4 w-4" aria-hidden="true" />
                     )}
                     <span>{theme === "light" ? "Enable Dark Theme" : "Enable Light Theme"}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      void signOut().then(() => {
-                        toast.info("Signed out cleanly");
-                        navigate("/login", { replace: true });
-                      });
-                    }}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                    <span>Sign Out</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>

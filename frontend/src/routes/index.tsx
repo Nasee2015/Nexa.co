@@ -1,6 +1,5 @@
 import * as React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { ProtectedRoute, PublicRoute, RoleDashboardRedirect } from "@/components";
 import { MainLayout } from "@/layouts";
 import {
   CeoDashboardPage,
@@ -14,14 +13,10 @@ import {
   DemoMentorDashboardPage,
   DesignSystemPage,
   FaqManagementPage,
-  ForgotPasswordPage,
   HomePage,
-  LoginPage,
   MarketingManagerDashboardPage,
   ModulePlaceholderPage,
   NotFoundPage,
-  ResetPasswordPage,
-  UnauthorizedPage,
   UserManagementPage,
 } from "@/pages";
 import { DESIGN_SYSTEM_NAV_META, WAYTONE_NAV_ITEMS } from "./navigation";
@@ -33,189 +28,53 @@ const PLACEHOLDER_NAV_ITEMS = WAYTONE_NAV_ITEMS.filter(
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
-      {/* Public Authentication Routes */}
-      <Route element={<PublicRoute />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      </Route>
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      {/* Redirect legacy login routes straight into the ERP workspace */}
+      <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="/forgot-password" element={<Navigate to="/" replace />} />
+      <Route path="/reset-password" element={<Navigate to="/" replace />} />
+      <Route path="/unauthorized" element={<Navigate to="/" replace />} />
 
-      {/* Authenticated Application Routes */}
-      <Route element={<ProtectedRoute />}>
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<RoleDashboardRedirect />} />
+      {/* Direct Waytone ERP Application Routes (no login gate) */}
+      <Route element={<MainLayout />}>
+        <Route path="/" element={<HomePage />} />
 
-          {/* Role-Based CRM Dashboards */}
-          <Route
-            path="/dashboard/ceo"
-            element={
-              <ProtectedRoute allowedRoles={["ceo"]}>
-                <CeoDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/dashboard/marketing"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
-                <MarketingManagerDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/dashboard/counsellor"
-            element={
-              <ProtectedRoute allowedRoles={["academic_counsellor"]}>
-                <CounsellorDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/dashboard/mentor"
-            element={
-              <ProtectedRoute allowedRoles={["demo_mentor"]}>
-                <DemoMentorDashboardPage />
-              </ProtectedRoute>
-            }
-          />
+        {/* Dashboards */}
+        <Route path="/dashboard/ceo" element={<CeoDashboardPage />} />
+        <Route path="/dashboard/marketing" element={<MarketingManagerDashboardPage />} />
+        <Route path="/dashboard/counsellor" element={<CounsellorDashboardPage />} />
+        <Route path="/dashboard/mentor" element={<DemoMentorDashboardPage />} />
 
-          {/* Staff User Management (CEO Only) */}
-          <Route
-            path="/admin/users"
-            element={
-              <ProtectedRoute allowedRoles={["ceo"]}>
-                <UserManagementPage />
-              </ProtectedRoute>
-            }
-          />
+        {/* Staff User Management */}
+        <Route path="/admin/users" element={<UserManagementPage />} />
 
-          {/* Role-Scoped CRM Routes */}
-          <Route path="/admissions" element={<Navigate to="/crm" replace />} />
-          <Route
-            path="/crm"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
-                <CrmDashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/leads"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
-                <CrmLeadsPage presetView="all" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/my-leads"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager", "academic_counsellor"]}>
-                <CrmLeadsPage presetView="mine" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/follow-ups"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager", "academic_counsellor"]}>
-                <CrmFollowupsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/demo-bookings"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager", "academic_counsellor"]}>
-                <CrmLeadsPage presetView="demo" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/converted-leads"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
-                <CrmLeadsPage presetView="converted" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/lost-leads"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
-                <CrmLeadsPage presetView="lost" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/import"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
-                <CrmImportPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/faqs"
-            element={
-              <ProtectedRoute
-                allowedRoles={["ceo", "marketing_manager", "academic_counsellor", "demo_mentor"]}
-              >
-                <FaqManagementPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/settings"
-            element={
-              <ProtectedRoute allowedRoles={["ceo"]}>
-                <CrmSettingsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/crm/leads/:leadId"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "marketing_manager", "academic_counsellor"]}>
-                <CrmLeadDetailsPage />
-              </ProtectedRoute>
-            }
-          />
+        {/* CRM & Lead Management Routes */}
+        <Route path="/admissions" element={<Navigate to="/crm" replace />} />
+        <Route path="/crm" element={<CrmDashboardPage />} />
+        <Route path="/crm/leads" element={<CrmLeadsPage presetView="all" />} />
+        <Route path="/crm/my-leads" element={<CrmLeadsPage presetView="mine" />} />
+        <Route path="/crm/follow-ups" element={<CrmFollowupsPage />} />
+        <Route path="/crm/demo-bookings" element={<CrmLeadsPage presetView="demo" />} />
+        <Route path="/crm/converted-leads" element={<CrmLeadsPage presetView="converted" />} />
+        <Route path="/crm/lost-leads" element={<CrmLeadsPage presetView="lost" />} />
+        <Route path="/crm/import" element={<CrmImportPage />} />
+        <Route path="/crm/faqs" element={<FaqManagementPage />} />
+        <Route path="/crm/settings" element={<CrmSettingsPage />} />
+        <Route path="/crm/leads/:leadId" element={<CrmLeadDetailsPage />} />
 
-          {/* Design System & Future CEO Placeholders */}
-          <Route
-            path="/overview"
-            element={
-              <ProtectedRoute allowedRoles={["ceo"]}>
-                <HomePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path={DESIGN_SYSTEM_NAV_META.path}
-            element={
-              <ProtectedRoute allowedRoles={["ceo"]}>
-                <DesignSystemPage />
-              </ProtectedRoute>
-            }
-          />
+        {/* UI Design System & Future Placeholders */}
+        <Route path="/overview" element={<HomePage />} />
+        <Route path={DESIGN_SYSTEM_NAV_META.path} element={<DesignSystemPage />} />
 
-          {PLACEHOLDER_NAV_ITEMS.map((item) => (
-            <Route
-              key={item.key}
-              path={item.path}
-              element={
-                <ProtectedRoute allowedRoles={["ceo"]}>
-                  <ModulePlaceholderPage moduleConfig={item} />
-                </ProtectedRoute>
-              }
-            />
-          ))}
+        {PLACEHOLDER_NAV_ITEMS.map((item) => (
+          <Route
+            key={item.key}
+            path={item.path}
+            element={<ModulePlaceholderPage moduleConfig={item} />}
+          />
+        ))}
 
-          <Route path="/unauthorized" element={<UnauthorizedPage />} />
-          <Route path="/404" element={<NotFoundPage />} />
-          <Route path="*" element={<Navigate to="/404" replace />} />
-        </Route>
+        <Route path="/404" element={<NotFoundPage />} />
+        <Route path="*" element={<Navigate to="/404" replace />} />
       </Route>
     </Routes>
   );
