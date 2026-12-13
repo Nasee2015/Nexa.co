@@ -460,13 +460,16 @@ try {
     assert.ok(ceoNavLabels.includes("User & Role Management"))
     assert.equal(mgrNavLabels.includes("User & Role Management"), false)
     assert.equal(counsellorNavLabels.includes("User & Role Management"), false)
-    assert.deepEqual(mentorNavLabels, ["Dashboard", "CRM"])
-
-    const mentorCrmChildren = navMod
-      .filterNavigationForRole("demo_mentor")
-      .find((i) => i.key === "crm")
-      ?.children?.map((c) => c.label)
-    assert.deepEqual(mentorCrmChildren, ["FAQ Management"])
+    assert.deepEqual(mentorNavLabels, [
+      "Dashboard",
+      "My Demo Students",
+      "Demo Schedule",
+      "Demo Reports",
+      "My Performance",
+      "My Points",
+      "Leaderboard",
+      "My Profile",
+    ])
 
     // Marketing Head exact 12-item sidebar & date filter math
     const mhExpectedSidebar = [

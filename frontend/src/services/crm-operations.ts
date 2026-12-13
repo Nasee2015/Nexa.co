@@ -2,7 +2,10 @@ import type {
   AuthenticatedStaffSession,
   CrmCallLogRecord,
   CrmDemoBookingRecord,
+  CrmDemoMentorLeaderboardEntry,
   CrmDemoReportInput,
+  CrmDemoReportRecord,
+  CrmDemoStatusHistoryRecord,
   CrmEmployeeOption,
   CrmFaqRecord,
   CrmLeadCounsellorRecord,
@@ -10,6 +13,8 @@ import type {
   CrmPointTransactionRecord,
   CrmTeamMemberRecord,
   CrmWorkAssignmentRecord,
+  DemoLeaderboardPeriod,
+  DemoSessionStatus,
   StaffAccountRecord,
   WaytoneAuthRole,
 } from "@/types";
@@ -198,8 +203,8 @@ export async function fetchRoleScopedDemos(
 
   return rpcRows.map((row) => {
     const meta = metaMap.get(row.demo_id);
-    const mentorId = meta?.mentor_id ?? session.userId;
-    const counsellorId = meta?.counsellor_id ?? null;
+    const mentorId = String(row.mentor_id ?? meta?.mentor_id ?? session.userId);
+    const counsellorId = (row.counsellor_id ?? meta?.counsellor_id ?? null) as string | null;
     return {
       demoId: row.demo_id,
       leadId: row.lead_id,
@@ -212,13 +217,122 @@ export async function fetchRoleScopedDemos(
       parentName: row.parent_name ?? "",
       primaryPhone: row.primary_phone ?? "",
       courseInterested: row.course_interested ?? "",
+      assignedDate: String(row.assigned_date ?? row.scheduled_date ?? ""),
       scheduledDate: row.scheduled_date,
       scheduledTime: row.scheduled_time ?? "",
       status: row.status,
+      admissionStatus: (row.admission_status ?? "Pending") as CrmDemoBookingRecord["admissionStatus"],
       notes: row.notes ?? "",
       hasReport: reportedDemoIds.has(row.demo_id),
     };
   });
+}
+
+export async function updateDemoBookingStatus(
+  companyId: string,
+  demoId: string,
+  status: DemoSessionStatus,
+  notes?: string,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const payload: { status: DemoSessionStatus; notes?: string } = { status };
+  if (typeof notes === "string" && notes.trim()) {
+    payload.notes = notes.trim();
+  }
+
+  const { error } = await supabase
+    .from("crm_demos")
+    .update(payload)
+    .eq("id", demoId)
+    .eq("company_id", companyId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function fetchDemoReports(companyId: string): Promise<CrmDemoReportRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_demo_reports")
+    .select(
+      "id, company_id, demo_id, student_name, parent_name, demo_date, demo_status, student_participation, learning_level, speaking_confidence, student_response, parent_feedback, mentor_remarks, admission_recommendation, next_followup_requirement, submitted_by, created_at, updated_at",
+    )
+    .eq("company_id", companyId)
+    .order("updated_at", { ascending: false });
+
+  if (error || !data) return [];
+
+  return data.map((r) => ({
+    id: r.id,
+    companyId: r.company_id,
+    demoId: r.demo_id,
+    studentName: r.student_name ?? "",
+    parentName: r.parent_name ?? "",
+    demoDate: r.demo_date,
+    demoStatus: r.demo_status as DemoSessionStatus,
+    studentParticipation: r.student_participation ?? "",
+    learningLevel: r.learning_level ?? "",
+    speakingConfidence: r.speaking_confidence ?? "",
+    studentResponse: r.student_response ?? "",
+    parentFeedback: r.parent_feedback ?? "",
+    mentorRemarks: r.mentor_remarks ?? "",
+    admissionRecommendation: r.admission_recommendation ?? "",
+    nextFollowupRequirement: r.next_followup_requirement ?? "",
+    submittedBy: r.submitted_by ?? null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function fetchDemoStatusHistory(
+  companyId: string,
+): Promise<CrmDemoStatusHistoryRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_demo_status_history")
+    .select("id, demo_id, from_status, to_status, changed_by, changed_at, notes")
+    .eq("company_id", companyId)
+    .order("changed_at", { ascending: false })
+    .limit(100);
+
+  if (error || !data) return [];
+
+  return data.map((row) => ({
+    id: row.id,
+    demoId: row.demo_id,
+    fromStatus: row.from_status ?? null,
+    toStatus: row.to_status,
+    changedBy: row.changed_by ?? null,
+    changedAt: row.changed_at,
+    notes: row.notes ?? "",
+  }));
+}
+
+export async function fetchDemoMentorLeaderboard(
+  companyId: string,
+  period: DemoLeaderboardPeriod,
+): Promise<CrmDemoMentorLeaderboardEntry[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_demo_mentor_leaderboard", {
+    p_company_id: companyId,
+    p_period: period,
+  });
+
+  if (error || !Array.isArray(data)) return [];
+
+  return data.map((row) => ({
+    rank: Number(row.rank_position ?? 1),
+    userId: String(row.user_id),
+    mentorName: String(row.mentor_name ?? "Demo Mentor"),
+    completedDemos: Number(row.completed_demos ?? 0),
+    admissionsWon: Number(row.admissions_won ?? 0),
+    totalPoints: Number(row.total_points ?? 0),
+  }));
 }
 
 export async function scheduleCrmDemoBooking(params: {
@@ -274,6 +388,8 @@ export async function submitDemoMentorReport(
       demo_status: report.demoStatus,
       student_participation: report.studentParticipation.trim(),
       learning_level: report.learningLevel.trim(),
+      speaking_confidence: report.speakingConfidence.trim(),
+      student_response: report.studentResponse.trim(),
       parent_feedback: report.parentFeedback.trim(),
       mentor_remarks: report.mentorRemarks.trim(),
       admission_recommendation: report.admissionRecommendation.trim(),

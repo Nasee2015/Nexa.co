@@ -9,11 +9,17 @@ import {
 } from "@/components";
 import { toast } from "@/hooks";
 import { submitDemoMentorReport } from "@/services";
-import type { CrmDemoBookingRecord, CrmDemoReportInput } from "@/types";
-import { normalizeErrorMessage, validateRequired } from "@/utils";
+import type {
+  CrmDemoBookingRecord,
+  CrmDemoReportInput,
+  CrmDemoReportRecord,
+  DemoSessionStatus,
+} from "@/types";
+import { formatDateTime, normalizeErrorMessage, validateRequired } from "@/utils";
 
 export interface DemoReportModalProps {
   demo: CrmDemoBookingRecord | null;
+  existingReport?: CrmDemoReportRecord | null;
   companyId: string | null;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
@@ -21,30 +27,37 @@ export interface DemoReportModalProps {
 
 const DemoReportFormBody: React.FC<{
   demo: CrmDemoBookingRecord;
+  existingReport?: CrmDemoReportRecord | null;
   companyId: string | null;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
-}> = ({ demo, companyId, onOpenChange, onSaved }) => {
+}> = ({ demo, existingReport, companyId, onOpenChange, onSaved }) => {
   const [form, setForm] = React.useState<CrmDemoReportInput>({
     demoId: demo.demoId,
     studentName: demo.studentName,
     parentName: demo.parentName,
-    demoDate: demo.scheduledDate,
-    demoStatus: demo.status === "Scheduled" ? "Completed" : demo.status,
-    studentParticipation: "",
-    learningLevel: "",
-    parentFeedback: "",
-    mentorRemarks: "",
-    admissionRecommendation: "",
-    nextFollowupRequirement: "",
+    demoDate: existingReport?.demoDate ?? demo.scheduledDate,
+    demoStatus:
+      existingReport?.demoStatus ??
+      (demo.status === "Scheduled" || demo.status === "In Progress" ? "Completed" : demo.status),
+    studentParticipation: existingReport?.studentParticipation ?? "",
+    learningLevel: existingReport?.learningLevel ?? "",
+    speakingConfidence: existingReport?.speakingConfidence ?? "",
+    studentResponse: existingReport?.studentResponse ?? "",
+    parentFeedback: existingReport?.parentFeedback ?? "",
+    mentorRemarks: existingReport?.mentorRemarks ?? "",
+    admissionRecommendation: existingReport?.admissionRecommendation ?? "",
+    nextFollowupRequirement: existingReport?.nextFollowupRequirement ?? "",
   });
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (isSubmitting) return;
     const reqErr =
       validateRequired("Student Name")(form.studentName) ||
+      validateRequired("Demo Date")(form.demoDate) ||
       validateRequired("Student Participation")(form.studentParticipation) ||
       validateRequired("Mentor Remarks")(form.mentorRemarks);
     if (reqErr) {
@@ -60,7 +73,9 @@ const DemoReportFormBody: React.FC<{
     setError(null);
     try {
       await submitDemoMentorReport(companyId, form);
-      toast.success("Demo feedback & performance report submitted");
+      toast.success(
+        existingReport ? "Demo report updated & version archived" : "Demo report submitted cleanly",
+      );
       onOpenChange(false);
       onSaved();
     } catch (err) {
@@ -76,28 +91,25 @@ const DemoReportFormBody: React.FC<{
       onOpenChange={onOpenChange}
       mode="edit"
       title={`Demo Performance Report — ${demo.studentName}`}
-      description="Updates demo session status and records structured evaluation for counsellor & admission review."
-      submitLabel="Submit Demo Report"
+      description={
+        existingReport
+          ? `Submitted: ${formatDateTime(existingReport.createdAt)} · Last Updated: ${formatDateTime(existingReport.updatedAt)}`
+          : "Record structured demo evaluation with automatic version history preservation."
+      }
+      submitLabel={existingReport ? "Update Demo Report" : "Submit Demo Report"}
       isSubmitting={isSubmitting}
       errorMessage={error}
-      onSubmit={() => {
-        void handleSubmit();
-      }}
+      onSubmit={handleSubmit}
       sizeClassName="sm:max-w-2xl md:max-w-3xl"
     >
       <FormSection title="Session Details" columns={2}>
         <TextInputField
           id="demo-rep-student"
-          label="Student Name"
+          label="Student Name (Read-only)"
           required
+          disabled
           value={form.studentName}
-          onChange={(val) => setForm((p) => ({ ...p, studentName: val }))}
-        />
-        <TextInputField
-          id="demo-rep-parent"
-          label="Parent Name"
-          value={form.parentName}
-          onChange={(val) => setForm((p) => ({ ...p, parentName: val }))}
+          onChange={() => {}}
         />
         <DatePickerField
           id="demo-rep-date"
@@ -106,26 +118,31 @@ const DemoReportFormBody: React.FC<{
           value={form.demoDate}
           onChange={(val) => setForm((p) => ({ ...p, demoDate: val }))}
         />
+        <TextInputField
+          id="demo-rep-parent"
+          label="Parent Name"
+          disabled
+          value={form.parentName}
+          onChange={() => {}}
+        />
         <SelectField
           id="demo-rep-status"
           label="Demo Status"
           required
           value={form.demoStatus}
-          onChange={(val) =>
-            setForm((p) => ({ ...p, demoStatus: val as CrmDemoBookingRecord["status"] }))
-          }
+          onChange={(val) => setForm((p) => ({ ...p, demoStatus: val as DemoSessionStatus }))}
           options={[
             { value: "Scheduled", label: "Scheduled" },
-            { value: "Attended", label: "Attended" },
+            { value: "In Progress", label: "In Progress" },
             { value: "Completed", label: "Completed" },
-            { value: "No Show", label: "No Show" },
             { value: "Rescheduled", label: "Rescheduled" },
             { value: "Cancelled", label: "Cancelled" },
+            { value: "Student Absent", label: "Student Absent" },
           ]}
         />
       </FormSection>
 
-      <FormSection title="Evaluation & Feedback" columns={2}>
+      <FormSection title="Student Evaluation & Confidence" columns={2}>
         <SelectField
           id="demo-rep-participation"
           label="Student Participation"
@@ -150,6 +167,33 @@ const DemoReportFormBody: React.FC<{
             { value: "Advanced", label: "Advanced" },
           ]}
         />
+        <SelectField
+          id="demo-rep-confidence"
+          label="Speaking Confidence"
+          value={form.speakingConfidence}
+          onChange={(val) => setForm((p) => ({ ...p, speakingConfidence: val }))}
+          options={[
+            { value: "Very Confident", label: "Very Confident" },
+            { value: "Confident", label: "Confident" },
+            { value: "Moderate", label: "Moderate" },
+            { value: "Shy / Hesitant", label: "Shy / Hesitant" },
+          ]}
+        />
+        <SelectField
+          id="demo-rep-response"
+          label="Student Response"
+          value={form.studentResponse}
+          onChange={(val) => setForm((p) => ({ ...p, studentResponse: val }))}
+          options={[
+            { value: "Positive & Enthusiastic", label: "Positive & Enthusiastic" },
+            { value: "Interested", label: "Interested" },
+            { value: "Neutral", label: "Neutral" },
+            { value: "Needs Follow-up", label: "Needs Follow-up" },
+          ]}
+        />
+      </FormSection>
+
+      <FormSection title="Feedback & Recommendation" columns={2}>
         <TextareaField
           id="demo-rep-parent-feedback"
           label="Parent Feedback"
@@ -170,17 +214,17 @@ const DemoReportFormBody: React.FC<{
           onChange={(val) => setForm((p) => ({ ...p, admissionRecommendation: val }))}
           options={[
             { value: "Strongly Recommend Admission", label: "Strongly Recommend Admission" },
-            { value: "Recommend Batch Placement", label: "Recommend Batch Placement" },
+            { value: "Recommend Admission", label: "Recommend Admission" },
             { value: "Needs Follow-up", label: "Needs Follow-up" },
             { value: "Not Ready Yet", label: "Not Ready Yet" },
           ]}
         />
         <TextInputField
           id="demo-rep-followup"
-          label="Next Follow-up Requirement"
+          label="Follow-up Requirement"
           value={form.nextFollowupRequirement}
           onChange={(val) => setForm((p) => ({ ...p, nextFollowupRequirement: val }))}
-          placeholder="e.g., Call parent after 2 days regarding batch fee"
+          placeholder="e.g., Counsellor follow-up within 24 hours"
         />
       </FormSection>
     </RecordFormModal>
@@ -189,14 +233,16 @@ const DemoReportFormBody: React.FC<{
 
 export const DemoReportModal: React.FC<DemoReportModalProps> = ({
   demo,
+  existingReport,
   companyId,
   onOpenChange,
   onSaved,
 }) =>
   demo ? (
     <DemoReportFormBody
-      key={demo.demoId}
+      key={`${demo.demoId}:${existingReport?.updatedAt ?? "new"}`}
       demo={demo}
+      existingReport={existingReport}
       companyId={companyId}
       onOpenChange={onOpenChange}
       onSaved={onSaved}

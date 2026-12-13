@@ -36,6 +36,9 @@ export {
   fetchCrmPointTransactions,
   fetchCrmStaffDirectory,
   fetchCrmWorkAssignments,
+  fetchDemoMentorLeaderboard,
+  fetchDemoReports,
+  fetchDemoStatusHistory,
   fetchLeadCounsellors,
   fetchMarketingTeamMembers,
   fetchRoleScopedDemos,
@@ -45,6 +48,7 @@ export {
   submitDemoMentorReport,
   toggleCrmFaqActive,
   updateCrmWorkAssignmentStatus,
+  updateDemoBookingStatus,
   type CrmCallStatsSummary,
 } from "./crm-operations";
 export {

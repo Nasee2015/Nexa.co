@@ -47,7 +47,14 @@ export const AppRoutes: React.FC = () => {
         <Route path="/marketing/leaderboard" element={<MarketingManagerDashboardPage section="leaderboard" />} />
         <Route path="/marketing/profile" element={<MarketingManagerDashboardPage section="profile" />} />
         <Route path="/dashboard/counsellor" element={<CounsellorDashboardPage />} />
-        <Route path="/dashboard/mentor" element={<DemoMentorDashboardPage />} />
+        <Route path="/dashboard/mentor" element={<DemoMentorDashboardPage section="overview" />} />
+        <Route path="/mentor/demos" element={<DemoMentorDashboardPage section="students" />} />
+        <Route path="/mentor/schedule" element={<DemoMentorDashboardPage section="schedule" />} />
+        <Route path="/mentor/reports" element={<DemoMentorDashboardPage section="reports" />} />
+        <Route path="/mentor/performance" element={<DemoMentorDashboardPage section="performance" />} />
+        <Route path="/mentor/points" element={<DemoMentorDashboardPage section="points" />} />
+        <Route path="/mentor/leaderboard" element={<DemoMentorDashboardPage section="leaderboard" />} />
+        <Route path="/mentor/profile" element={<DemoMentorDashboardPage section="profile" />} />
 
         {/* Staff, Team, Performance & Reports */}
         <Route path="/admin/users" element={<UserManagementPage />} />

@@ -1,7 +1,21 @@
 import * as React from "react";
-import { Calendar, CheckCircle2, ClipboardCheck, GraduationCap, Trophy } from "lucide-react";
-import { Link } from "react-router-dom";
 import {
+  Award,
+  Calendar,
+  CalendarCheck,
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Eye,
+  GraduationCap,
+  PlayCircle,
+  RefreshCw,
+  ShieldCheck,
+  TrendingUp,
+  Trophy,
+} from "lucide-react";
+import {
+  Badge,
   Button,
   Card,
   CardContent,
@@ -9,197 +23,866 @@ import {
   CardHeader,
   CardTitle,
   DataTable,
+  EmptyState,
   ErrorState,
+  Input,
   LoadingState,
+  Modal,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
   PageHeader,
+  ProgressIndicator,
+  SelectField,
   StatusBadge,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   type DataTableColumn,
 } from "@/components";
-import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
-import { DemoReportModal, LeaderboardCard } from "@/modules/crm";
-import type { CrmDemoBookingRecord } from "@/types";
-import { formatDate, formatPhoneNumber } from "@/utils";
+import { toast, useDemoMentorData } from "@/hooks";
+import { DemoReportModal } from "@/modules/crm";
+import { updateDemoBookingStatus } from "@/services";
+import type {
+  CrmDemoBookingRecord,
+  CrmDemoMentorLeaderboardEntry,
+  CrmDemoReportRecord,
+  CrmPointTransactionRecord,
+  DemoLeaderboardPeriod,
+  DemoSessionStatus,
+  MarketingDateFilterPreset,
+} from "@/types";
+import { formatDate, formatDateTime, formatPhoneNumber, normalizeErrorMessage } from "@/utils";
 
-export const DemoMentorDashboardPage: React.FC = () => {
-  const { session } = useAuth();
-  const { workspace, isLoading, error, refresh } = useCrmWorkspace();
-  const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
+export type DemoMentorSection =
+  | "overview"
+  | "students"
+  | "schedule"
+  | "reports"
+  | "performance"
+  | "points"
+  | "leaderboard"
+  | "profile";
 
-  const [todayIso] = React.useState(() => new Date().toISOString().slice(0, 10));
-  const [selectedDemo, setSelectedDemo] = React.useState<CrmDemoBookingRecord | null>(null);
+export interface DemoMentorDashboardPageProps {
+  section?: DemoMentorSection;
+}
 
-  const todaysDemos = React.useMemo(
-    () => roleOps.demos.filter((d) => d.scheduledDate === todayIso),
-    [roleOps.demos, todayIso],
+const DATE_PRESETS: Array<{ key: MarketingDateFilterPreset; label: string }> = [
+  { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "this_week", label: "This Week" },
+  { key: "this_month", label: "This Month" },
+  { key: "custom", label: "Custom Date Range" },
+];
+
+const DEMO_STATUS_OPTIONS: Array<{ value: DemoSessionStatus; label: string }> = [
+  { value: "Scheduled", label: "Scheduled" },
+  { value: "In Progress", label: "In Progress" },
+  { value: "Completed", label: "Completed" },
+  { value: "Rescheduled", label: "Rescheduled" },
+  { value: "Cancelled", label: "Cancelled" },
+  { value: "Student Absent", label: "Student Absent" },
+];
+
+const SECTION_HEADER: Record<DemoMentorSection, { title: string; subtitle: string }> = {
+  overview: {
+    title: "Demo Mentor Dashboard",
+    subtitle: "Assigned demo sessions, upcoming schedule, evaluation reports, and +10 admission points.",
+  },
+  students: {
+    title: "My Demo Students",
+    subtitle: "Students strictly assigned to you for demo sessions (isolated from complete CRM leads).",
+  },
+  schedule: {
+    title: "Demo Schedule",
+    subtitle: "Today's, upcoming, completed, rescheduled, and cancelled demos with live status tracking.",
+  },
+  reports: {
+    title: "Demo Reports",
+    subtitle: "Submit and update structured 10-field evaluation reports with preserved revision history.",
+  },
+  performance: {
+    title: "My Performance",
+    subtitle: "Completed demo rate, admission conversion efficiency, and session outcome summary.",
+  },
+  points: {
+    title: "My Points",
+    subtitle: "Read-only Demo Mentor conversion points (+10 pts per confirmed admission after your demo).",
+  },
+  leaderboard: {
+    title: "Demo Mentor Leaderboard",
+    subtitle: "Authorized ranking by completed demos, confirmed admissions won, and net mentor points.",
+  },
+  profile: {
+    title: "My Profile & Access Scope",
+    subtitle: "Verified Supabase session identity and strict Demo Mentor permission boundaries.",
+  },
+};
+
+export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = ({
+  section = "overview",
+}) => {
+  const data = useDemoMentorData();
+  const [selectedReportDemo, setSelectedReportDemo] = React.useState<CrmDemoBookingRecord | null>(
+    null,
   );
-  const upcomingDemos = React.useMemo(
-    () => roleOps.demos.filter((d) => d.scheduledDate > todayIso && d.status === "Scheduled"),
-    [roleOps.demos, todayIso],
-  );
-  const completedDemos = React.useMemo(
-    () => roleOps.demos.filter((d) => d.status === "Attended" || d.status === "Completed"),
-    [roleOps.demos],
-  );
+  const [detailDemo, setDetailDemo] = React.useState<CrmDemoBookingRecord | null>(null);
+  const [updatingDemoId, setUpdatingDemoId] = React.useState<string | null>(null);
 
-  const myPointsEntry = React.useMemo(
-    () => roleOps.leaderboard.find((e) => e.userId === session?.userId) ?? null,
-    [roleOps.leaderboard, session?.userId],
-  );
+  const meta = SECTION_HEADER[section];
 
-  const myAdmissionsWonCount = React.useMemo(
-    () =>
-      roleOps.pointTransactions.filter(
-        (tx) =>
-          tx.pointCategory === "DemoMentor" &&
-          tx.transactionType === "Earned" &&
-          tx.status === "Approved" &&
-          tx.mentorId === session?.userId,
-      ).length,
-    [roleOps.pointTransactions, session?.userId],
-  );
+  const handleStatusUpdate = async (demo: CrmDemoBookingRecord, nextStatus: DemoSessionStatus) => {
+    if (!data.workspace.companyId || updatingDemoId) return;
+    setUpdatingDemoId(demo.demoId);
+    try {
+      await updateDemoBookingStatus(data.workspace.companyId, demo.demoId, nextStatus);
+      toast.success(`Demo status updated to ${nextStatus}`);
+      data.refreshAll();
+    } catch (err) {
+      toast.error(normalizeErrorMessage(err));
+    } finally {
+      setUpdatingDemoId(null);
+    }
+  };
 
-  const myRank = React.useMemo(() => {
-    const idx = roleOps.leaderboard.findIndex((e) => e.userId === session?.userId);
-    return idx >= 0 ? `#${idx + 1}` : "Unranked";
-  }, [roleOps.leaderboard, session?.userId]);
+  const overviewCards = [
+    { label: "Total Assigned Demos", value: data.overview.totalAssigned, icon: GraduationCap },
+    { label: "Today's Demos", value: data.overview.todaysDemos, icon: Calendar },
+    { label: "Upcoming Demos", value: data.overview.upcomingDemos, icon: Clock },
+    { label: "Completed Demos", value: data.overview.completedDemos, icon: CheckCircle2 },
+    { label: "Pending Demo Reports", value: data.overview.pendingReports, icon: ClipboardCheck },
+    { label: "Admissions Won", value: data.overview.admissionsWon, icon: Award },
+    { label: "My Total Points", value: data.overview.totalPoints, icon: Trophy },
+  ];
 
-  const demoColumns: DataTableColumn<CrmDemoBookingRecord>[] = [
+  const studentDemoColumns: DataTableColumn<CrmDemoBookingRecord>[] = [
     {
       key: "studentName",
-      header: "Demo Student",
+      header: "Student Name",
       cell: (row) => (
         <div>
           <p className="font-medium text-foreground">{row.studentName}</p>
-          <p className="text-xs text-muted-foreground">Parent: {row.parentName || "—"}</p>
+          {row.courseInterested ? (
+            <p className="text-[11px] text-muted-foreground">{row.courseInterested}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    { key: "parentName", header: "Parent Name", cell: (r) => r.parentName || "—" },
+    {
+      key: "primaryPhone",
+      header: "Contact Number",
+      cell: (r) => formatPhoneNumber(r.primaryPhone),
+    },
+    {
+      key: "assignedDate",
+      header: "Assigned Date",
+      cell: (r) => formatDate(r.assignedDate || r.scheduledDate),
+    },
+    {
+      key: "scheduledDate",
+      header: "Demo Date",
+      cell: (r) => `${formatDate(r.scheduledDate)} ${r.scheduledTime}`.trim(),
+    },
+    { key: "status", header: "Demo Status", cell: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: "admissionStatus",
+      header: "Admission Status",
+      cell: (r) => (
+        <Badge
+          variant={
+            r.admissionStatus === "Confirmed"
+              ? "success"
+              : r.admissionStatus === "Lost"
+                ? "destructive"
+                : "secondary"
+          }
+        >
+          {r.admissionStatus}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" size="sm" variant="ghost" onClick={() => setDetailDemo(row)}>
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            View Details
+          </Button>
+          {row.status === "Scheduled" || row.status === "Rescheduled" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={updatingDemoId === row.demoId}
+              onClick={() => void handleStatusUpdate(row, "In Progress")}
+            >
+              <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Start Demo
+            </Button>
+          ) : null}
+          {row.status !== "Completed" && row.status !== "Attended" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={updatingDemoId === row.demoId}
+              onClick={() => void handleStatusUpdate(row, "Completed")}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Mark Completed
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant={row.hasReport ? "outline" : "default"}
+            onClick={() => setSelectedReportDemo(row)}
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            {row.hasReport ? "Update Demo Report" : "Submit Demo Report"}
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const scheduleColumns: DataTableColumn<CrmDemoBookingRecord>[] = [
+    { key: "studentName", header: "Student", cell: (r) => r.studentName },
+    { key: "parentName", header: "Parent", cell: (r) => r.parentName || "—" },
+    { key: "contact", header: "Contact", cell: (r) => formatPhoneNumber(r.primaryPhone) },
+    {
+      key: "demoDate",
+      header: "Demo Date & Time",
+      cell: (r) => `${formatDate(r.scheduledDate)} ${r.scheduledTime}`.trim(),
+    },
+    { key: "status", header: "Current Status", cell: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: "updateStatus",
+      header: "Update Demo Status",
+      cell: (row) => (
+        <div className="w-44">
+          <SelectField
+            value={row.status}
+            disabled={updatingDemoId === row.demoId}
+            onChange={(val) => void handleStatusUpdate(row, val as DemoSessionStatus)}
+            options={DEMO_STATUS_OPTIONS}
+          />
+        </div>
+      ),
+    },
+  ];
+
+  const reportColumns: DataTableColumn<CrmDemoReportRecord>[] = [
+    { key: "studentName", header: "Student", cell: (r) => r.studentName },
+    { key: "demoDate", header: "Demo Date", cell: (r) => formatDate(r.demoDate) },
+    {
+      key: "evaluation",
+      header: "Participation / Confidence",
+      cell: (r) => `${r.studentParticipation || "—"} · ${r.speakingConfidence || "—"}`,
+    },
+    {
+      key: "recommendation",
+      header: "Recommendation",
+      cell: (r) => r.admissionRecommendation || "—",
+    },
+    {
+      key: "dates",
+      header: "Submitted / Updated",
+      cell: (r) => (
+        <div className="text-xs text-muted-foreground">
+          <div>Submitted: {formatDateTime(r.createdAt)}</div>
+          <div>Updated: {formatDateTime(r.updatedAt)}</div>
         </div>
       ),
     },
     {
-      key: "contact",
-      header: "Parent Contact",
-      cell: (row) => formatPhoneNumber(row.primaryPhone),
-    },
-    {
-      key: "course",
-      header: "Course",
-      cell: (row) => row.courseInterested || "—",
-    },
-    {
-      key: "schedule",
-      header: "Demo Schedule",
-      cell: (row) => `${formatDate(row.scheduledDate)} ${row.scheduledTime}`.trim(),
-    },
-    {
-      key: "status",
-      header: "Demo Status",
-      cell: (row) => <StatusBadge status={row.status} />,
-    },
-    {
-      key: "action",
-      header: "Demo Report",
-      cell: (row) => (
-        <Button type="button" size="sm" variant="outline" onClick={() => setSelectedDemo(row)}>
-          <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          {row.hasReport ? "Update Report" : "Submit Report"}
-        </Button>
-      ),
+      key: "edit",
+      header: "Action",
+      cell: (row) => {
+        const linkedDemo = data.myDemos.find((d) => d.demoId === row.demoId) ?? null;
+        return (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!linkedDemo}
+            onClick={() => {
+              if (linkedDemo) setSelectedReportDemo(linkedDemo);
+            }}
+          >
+            Edit Report
+          </Button>
+        );
+      },
     },
   ];
 
-  const kpis = [
-    { label: "My Demo Students", value: roleOps.demos.length, icon: GraduationCap },
-    { label: "Today's Demos", value: todaysDemos.length, icon: Calendar },
-    { label: "Upcoming Demos", value: upcomingDemos.length, icon: Calendar },
-    { label: "Completed Demos", value: completedDemos.length, icon: CheckCircle2 },
-    { label: "Admissions Won from My Demos", value: myAdmissionsWonCount, icon: CheckCircle2 },
-    { label: "My Demo Points", value: myPointsEntry?.demoMentorPoints ?? 0, icon: Trophy },
+  const ledgerColumns: DataTableColumn<CrmPointTransactionRecord>[] = [
+    {
+      key: "type",
+      header: "Transaction",
+      cell: (r) => (
+        <Badge variant={r.transactionType === "Reversal" ? "destructive" : "success"}>
+          {r.transactionType}
+        </Badge>
+      ),
+    },
+    {
+      key: "points",
+      header: "Points",
+      cell: (r) => <span className="font-semibold text-foreground">{r.points > 0 ? `+${r.points}` : r.points}</span>,
+    },
+    {
+      key: "refs",
+      header: "Linked References",
+      cell: (r) => (
+        <div className="text-[11px] text-muted-foreground">
+          <span>Demo: {r.demoId ? r.demoId.slice(0, 8) : "—"}</span> ·{" "}
+          <span>Lead: {r.leadId ? r.leadId.slice(0, 8) : "—"}</span> ·{" "}
+          <span>Adm: {r.admissionId ? r.admissionId.slice(0, 8) : "—"}</span>
+        </div>
+      ),
+    },
+    { key: "reason", header: "Reason", cell: (r) => r.reason },
+    { key: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
+    { key: "createdAt", header: "Recorded At", cell: (r) => formatDateTime(r.createdAt) },
   ];
+
+  const leaderboardColumns: DataTableColumn<CrmDemoMentorLeaderboardEntry>[] = [
+    {
+      key: "rank",
+      header: "Rank",
+      cell: (r) => <Badge variant={r.rank === 1 ? "default" : "outline"}>#{r.rank}</Badge>,
+    },
+    {
+      key: "mentorName",
+      header: "Mentor Name",
+      cell: (r) => (
+        <span className="font-medium text-foreground">
+          {r.mentorName}
+          {data.session?.userId === r.userId ? " (You)" : ""}
+        </span>
+      ),
+    },
+    { key: "completedDemos", header: "Completed Demos", cell: (r) => r.completedDemos },
+    { key: "admissionsWon", header: "Admissions Won", cell: (r) => r.admissionsWon },
+    {
+      key: "totalPoints",
+      header: "Total Points",
+      cell: (r) => <Badge variant="info">{r.totalPoints} pts</Badge>,
+    },
+  ];
+
+  const completedTotal = data.scheduleBuckets.completed.length;
+  const demoWinRate =
+    completedTotal > 0
+      ? Math.min(100, Math.round((data.pointSummary.admissionsWon / completedTotal) * 100))
+      : 0;
+  const reportCoverage =
+    completedTotal > 0
+      ? Math.min(
+          100,
+          Math.round(
+            (data.scheduleBuckets.completed.filter((d) => d.hasReport).length / completedTotal) *
+              100,
+          ),
+        )
+      : 0;
+
+  const showDateFilter = section === "overview" || section === "students" || section === "performance";
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Demo Mentor Dashboard"
-        description={`Assigned Demo Sessions & +10 Demo Conversion Points (${myRank} on Leaderboard)`}
+        title={meta.title}
+        description={meta.subtitle}
         breadcrumbs={[
-          { label: "Waytone ERP", href: "/" },
-          { label: "Demo Mentor Dashboard" },
+          { label: "Demo Mentor", href: "/dashboard/mentor" },
+          { label: meta.title },
         ]}
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link to="/crm/faqs">Course FAQs</Link>
+          <Button type="button" variant="outline" size="sm" onClick={data.refreshAll} className="gap-1.5">
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
           </Button>
         }
       />
 
-      {error || roleOps.error ? (
-        <ErrorState
-          description={error ?? roleOps.error ?? undefined}
-          onRetry={() => {
-            refresh();
-            roleOps.refresh();
-          }}
-        />
+      {showDateFilter ? (
+        <Card className="border-border bg-card shadow-xs">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Calendar className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                Period:
+              </span>
+              {DATE_PRESETS.map((preset) => (
+                <Button
+                  key={preset.key}
+                  type="button"
+                  size="sm"
+                  variant={data.datePreset === preset.key ? "default" : "outline"}
+                  onClick={() => data.setDatePreset(preset.key)}
+                >
+                  {preset.label}
+                </Button>
+              ))}
+            </div>
+
+            {data.datePreset === "custom" ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Input
+                  type="date"
+                  aria-label="Custom start date"
+                  value={data.customStartDate}
+                  onChange={(e) => data.setCustomStartDate(e.target.value)}
+                  className="h-8 w-36"
+                />
+                <span className="text-muted-foreground">to</span>
+                <Input
+                  type="date"
+                  aria-label="Custom end date"
+                  value={data.customEndDate}
+                  onChange={(e) => data.setCustomEndDate(e.target.value)}
+                  className="h-8 w-36"
+                />
+              </div>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Showing {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
+              </span>
+            )}
+          </CardContent>
+        </Card>
       ) : null}
 
-      {isLoading ? <LoadingState label="Loading assigned demo schedule..." rows={4} /> : null}
+      {data.error ? <ErrorState description={data.error} onRetry={data.refreshAll} /> : null}
+      {data.isLoading ? <LoadingState label="Loading Demo Mentor records..." rows={4} /> : null}
 
-      {!isLoading && !error ? (
+      {!data.isLoading && !data.error ? (
         <>
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            {kpis.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Card key={item.label}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                        <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
-                      </div>
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
+          {section === "overview" ? (
+            <>
+              <section
+                aria-label="Demo Mentor Overview Cards"
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7"
+              >
+                {overviewCards.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Card key={item.label} className="border-border bg-card shadow-xs">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
+                            <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
+                          </div>
+                          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </section>
+
+              <Card className="border-border bg-card shadow-xs">
+                <CardHeader>
+                  <CardTitle className="text-base">Today&apos;s Assigned Demo Sessions</CardTitle>
+                  <CardDescription>
+                    Start your session, update live status, and submit your 10-field demo report once done.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <DataTable
+                    data={data.scheduleBuckets.today}
+                    columns={studentDemoColumns}
+                    getRowKey={(r) => r.demoId}
+                    searchable={false}
+                    emptyTitle="No Demos Scheduled Today"
+                    emptyDescription="Demos assigned to you for today appear here."
+                  />
+                </CardContent>
+              </Card>
+            </>
+          ) : null}
+
+          {section === "students" ? (
+            <Card className="border-border bg-card shadow-xs">
+              <CardHeader>
+                <CardTitle className="text-base">My Demo Students</CardTitle>
+                <CardDescription>
+                  Strictly filtered to demo assignments owned by your Mentor ID. Access to full CRM leads is blocked.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <DataTable
+                  data={data.filteredDemos}
+                  columns={studentDemoColumns}
+                  getRowKey={(r) => r.demoId}
+                  searchable
+                  searchPlaceholder="Search student or parent name..."
+                  getSearchableText={(r) => `${r.studentName} ${r.parentName} ${r.primaryPhone} ${r.status}`}
+                  emptyTitle="No Assigned Demo Students"
+                  emptyDescription="Only students assigned to you for demo classes appear in this table."
+                />
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {section === "schedule" ? (
+            <div className="space-y-4">
+              <Card className="border-border bg-card shadow-xs">
+                <CardHeader>
+                  <CardTitle className="text-base">Demo Schedule by Status</CardTitle>
+                  <CardDescription>
+                    Update session statuses cleanly; every transition logs timestamp and your user ID.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Tabs defaultValue="today" className="space-y-4">
+                    <TabsList className="flex-wrap">
+                      <TabsTrigger value="today">Today&apos;s ({data.scheduleBuckets.today.length})</TabsTrigger>
+                      <TabsTrigger value="upcoming">Upcoming ({data.scheduleBuckets.upcoming.length})</TabsTrigger>
+                      <TabsTrigger value="completed">Completed ({data.scheduleBuckets.completed.length})</TabsTrigger>
+                      <TabsTrigger value="rescheduled">Rescheduled ({data.scheduleBuckets.rescheduled.length})</TabsTrigger>
+                      <TabsTrigger value="cancelled">Cancelled / Absent ({data.scheduleBuckets.cancelled.length})</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="today">
+                      <DataTable data={data.scheduleBuckets.today} columns={scheduleColumns} getRowKey={(r) => r.demoId} emptyTitle="No Demos Today" />
+                    </TabsContent>
+                    <TabsContent value="upcoming">
+                      <DataTable data={data.scheduleBuckets.upcoming} columns={scheduleColumns} getRowKey={(r) => r.demoId} emptyTitle="No Upcoming Demos" />
+                    </TabsContent>
+                    <TabsContent value="completed">
+                      <DataTable data={data.scheduleBuckets.completed} columns={scheduleColumns} getRowKey={(r) => r.demoId} emptyTitle="No Completed Demos" />
+                    </TabsContent>
+                    <TabsContent value="rescheduled">
+                      <DataTable data={data.scheduleBuckets.rescheduled} columns={scheduleColumns} getRowKey={(r) => r.demoId} emptyTitle="No Rescheduled Demos" />
+                    </TabsContent>
+                    <TabsContent value="cancelled">
+                      <DataTable data={data.scheduleBuckets.cancelled} columns={scheduleColumns} getRowKey={(r) => r.demoId} emptyTitle="No Cancelled / Absent Demos" />
+                    </TabsContent>
+                  </Tabs>
+                </CardContent>
+              </Card>
+
+              <Card className="border-border bg-card shadow-xs">
+                <CardHeader>
+                  <CardTitle className="text-base">Recent Demo Status Change History</CardTitle>
+                  <CardDescription>Auditable timestamp & user trail from PostgreSQL.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {data.statusHistory.length === 0 ? (
+                    <EmptyState title="No Status History Recorded" description="Status changes appear automatically as sessions progress." />
+                  ) : (
+                    <div className="space-y-2">
+                      {data.statusHistory.slice(0, 12).map((h) => (
+                        <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs">
+                          <div>
+                            <span className="font-medium text-foreground">{h.fromStatus ?? "Created"}</span>
+                            <span className="mx-1.5 text-muted-foreground">→</span>
+                            <Badge variant="outline">{h.toStatus}</Badge>
+                          </div>
+                          <span className="text-muted-foreground">{formatDateTime(h.changedAt)}</span>
+                        </div>
+                      ))}
                     </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
+          {section === "reports" ? (
+            <div className="space-y-4">
+              <Card className="border-border bg-card shadow-xs">
+                <CardHeader>
+                  <CardTitle className="text-base">Pending Demo Reports ({data.overview.pendingReports})</CardTitle>
+                  <CardDescription>
+                    Submit required evaluation reports for completed or in-progress demos.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <DataTable
+                    data={data.myDemos.filter((d) => !d.hasReport)}
+                    columns={studentDemoColumns}
+                    getRowKey={(r) => r.demoId}
+                    emptyTitle="All Assigned Demos Have Reports"
+                    emptyDescription="Pending demo evaluations appear here until submitted."
+                  />
+                </CardContent>
+              </Card>
+
+              <Card className="border-border bg-card shadow-xs">
+                <CardHeader>
+                  <CardTitle className="text-base">Submitted Demo Reports ({data.reports.length})</CardTitle>
+                  <CardDescription>
+                    Revision history is preserved automatically whenever a report is updated.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <DataTable
+                    data={data.reports}
+                    columns={reportColumns}
+                    getRowKey={(r) => r.id}
+                    emptyTitle="No Demo Reports Submitted Yet"
+                    emptyDescription="Submitted demo reports will appear here with submission and last-updated dates."
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
+          {section === "performance" ? (
+            <div className="grid gap-4 md:grid-cols-3">
+              <Card className="border-border bg-card shadow-xs">
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                    <span>Demo-to-Admission Conversion</span>
+                    <TrendingUp className="h-4 w-4 text-primary" />
+                  </div>
+                  <p className="text-2xl font-bold text-foreground">{demoWinRate}%</p>
+                  <ProgressIndicator
+                    value={demoWinRate}
+                    label={`${data.pointSummary.admissionsWon} won / ${completedTotal} completed`}
+                  />
+                </CardContent>
+              </Card>
+              <Card className="border-border bg-card shadow-xs">
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                    <span>Demo Report Completion</span>
+                    <ClipboardCheck className="h-4 w-4 text-primary" />
+                  </div>
+                  <p className="text-2xl font-bold text-foreground">{reportCoverage}%</p>
+                  <ProgressIndicator value={reportCoverage} label="Submitted Reports Coverage" />
+                </CardContent>
+              </Card>
+              <Card className="border-border bg-card shadow-xs">
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                    <span>Leaderboard Position</span>
+                    <Trophy className="h-4 w-4 text-primary" />
+                  </div>
+                  <p className="text-2xl font-bold text-primary">{data.myRank}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Net Mentor Points: {data.pointSummary.totalPoints} pts
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
+          {(section === "points" || section === "overview") ? (
+            <section className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  { label: "Today's Points", value: data.pointSummary.todayPoints },
+                  { label: "Weekly Points", value: data.pointSummary.weeklyPoints },
+                  { label: "Monthly Points", value: data.pointSummary.monthlyPoints },
+                  { label: "Total Points", value: data.pointSummary.totalPoints },
+                  { label: "Admissions Won", value: data.pointSummary.admissionsWon },
+                  { label: "Leaderboard Position", value: data.myRank },
+                ].map((stat) => (
+                  <Card key={stat.label} className="border-border bg-card shadow-xs">
+                    <CardContent className="p-3.5">
+                      <p className="text-[11px] font-medium text-muted-foreground">{stat.label}</p>
+                      <p className="mt-1 text-xl font-bold text-foreground">{stat.value}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+
+              {section === "points" ? (
+                <Card className="border-border bg-card shadow-xs">
+                  <CardHeader>
+                    <CardTitle className="text-base">Demo Mentor Point Transactions (Read-Only)</CardTitle>
+                    <CardDescription>
+                      +10 points are awarded automatically once per confirmed admission matching your conducted demo. Reversals appear automatically if an admission is cancelled.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <DataTable
+                      data={data.myMentorPointsLedger}
+                      columns={leaderboardColumns.length ? ledgerColumns : ledgerColumns}
+                      getRowKey={(r) => r.id}
+                      emptyTitle="No Demo Mentor Point Transactions Yet"
+                      emptyDescription="Points are credited strictly upon verified admission confirmation in CRM."
+                    />
                   </CardContent>
                 </Card>
-              );
-            })}
-          </section>
+              ) : null}
+            </section>
+          ) : null}
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">My Assigned Demo Schedule & Reports</CardTitle>
-              <CardDescription>
-                Shows strictly students assigned to you for demos. You earn +10 Demo Mentor points automatically once a student who attended your demo confirms Admission.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <DataTable
-                data={roleOps.demos}
-                columns={demoColumns}
-                getRowKey={(r) => r.demoId}
-                pageSize={8}
-                emptyTitle="No Demo Bookings Assigned"
-                emptyDescription="Only students scheduled for your demo sessions appear here."
-              />
-            </CardContent>
-          </Card>
+          {(section === "leaderboard" || section === "overview") ? (
+            <Card className="border-border bg-card shadow-xs">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <CalendarCheck className="h-4 w-4 text-primary" />
+                    Demo Mentor Leaderboard
+                  </CardTitle>
+                  <CardDescription>
+                    Ranks Demo Mentors solely on demo completions, confirmed admissions won, and +10 conversion points.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { key: "weekly", label: "Weekly" },
+                      { key: "monthly", label: "Monthly" },
+                      { key: "all_time", label: "All Time" },
+                    ] as Array<{ key: DemoLeaderboardPeriod; label: string }>
+                  ).map((p) => (
+                    <Button
+                      key={p.key}
+                      type="button"
+                      size="sm"
+                      variant={data.leaderboardPeriod === p.key ? "default" : "outline"}
+                      onClick={() => data.setLeaderboardPeriod(p.key)}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </CardHeader>
+              <CardContent>
+                <DataTable
+                  data={data.mentorLeaderboard}
+                  columns={leaderboardColumns}
+                  getRowKey={(r) => r.userId}
+                  emptyTitle="No Demo Mentor Leaderboard Data"
+                  emptyDescription="Rankings calculate automatically from confirmed demo-to-admission conversions."
+                />
+              </CardContent>
+            </Card>
+          ) : null}
 
-          <LeaderboardCard
-            entries={roleOps.leaderboard}
-            currentUserId={session?.userId ?? null}
-            title={`Staff Leaderboard · My Position: ${myRank}`}
-          />
+          {section === "profile" ? (
+            <Card className="border-border bg-card shadow-xs">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  Demo Mentor Profile & Security Boundaries
+                </CardTitle>
+                <CardDescription>
+                  Verified Supabase identity and strict row-level isolation enforced by PostgreSQL.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm">
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-lg border border-border bg-secondary/40 p-3">
+                    <p className="text-xs text-muted-foreground">Mentor Name</p>
+                    <p className="font-semibold text-foreground">{data.session?.fullName ?? "Demo Mentor"}</p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/40 p-3">
+                    <p className="text-xs text-muted-foreground">Assigned Role</p>
+                    <p className="font-semibold text-primary">{data.session?.roleLabel ?? "Demo Mentor"}</p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/40 p-3">
+                    <p className="text-xs text-muted-foreground">Email Address</p>
+                    <p className="font-medium text-foreground">{data.session?.email || "Authenticated Staff"}</p>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2 text-xs">
+                  <div className="rounded-lg border border-border bg-secondary/30 p-3">
+                    <p className="mb-1.5 font-semibold text-foreground">Authorized Actions</p>
+                    <ul className="space-y-1 text-muted-foreground">
+                      <li>• View only demo students assigned to your Mentor ID</li>
+                      <li>• View required parent contact & student details for assigned demos</li>
+                      <li>• Update assigned demo status & submit/edit your demo reports</li>
+                      <li>• View your own conversion points & Demo Mentor Leaderboard</li>
+                    </ul>
+                  </div>
+                  <div className="rounded-lg border border-border bg-secondary/30 p-3">
+                    <p className="mb-1.5 font-semibold text-foreground">Blocked Operations (RLS)</p>
+                    <ul className="space-y-1 text-muted-foreground">
+                      <li>• Cannot view all CRM leads or assign leads</li>
+                      <li>• Cannot create staff accounts or change roles</li>
+                      <li>• Cannot modify CRM admission statuses or edit point transactions</li>
+                      <li>• Cannot view other mentors&apos; private demo reports</li>
+                    </ul>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
         </>
       ) : null}
 
+      <Modal open={Boolean(detailDemo)} onOpenChange={(o) => !o && setDetailDemo(null)}>
+        <ModalContent className="sm:max-w-lg">
+          <ModalHeader>
+            <ModalTitle>{detailDemo?.studentName ?? "Demo Details"}</ModalTitle>
+            <ModalDescription>Assigned Demo Student Contact & Session Info</ModalDescription>
+          </ModalHeader>
+          {detailDemo ? (
+            <div className="grid gap-2.5 py-2 text-sm">
+              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+                <span className="text-muted-foreground">Parent Name</span>
+                <span className="font-medium text-foreground">{detailDemo.parentName || "—"}</span>
+              </div>
+              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+                <span className="text-muted-foreground">Contact Number</span>
+                <span className="font-medium text-foreground">{formatPhoneNumber(detailDemo.primaryPhone)}</span>
+              </div>
+              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+                <span className="text-muted-foreground">Assigned Date</span>
+                <span className="font-medium text-foreground">{formatDate(detailDemo.assignedDate)}</span>
+              </div>
+              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+                <span className="text-muted-foreground">Demo Schedule</span>
+                <span className="font-medium text-foreground">
+                  {formatDate(detailDemo.scheduledDate)} {detailDemo.scheduledTime}
+                </span>
+              </div>
+              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+                <span className="text-muted-foreground">Demo Status</span>
+                <StatusBadge status={detailDemo.status} />
+              </div>
+              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+                <span className="text-muted-foreground">Admission Status</span>
+                <Badge variant={detailDemo.admissionStatus === "Confirmed" ? "success" : "secondary"}>
+                  {detailDemo.admissionStatus}
+                </Badge>
+              </div>
+              {detailDemo.notes ? (
+                <div className="rounded border border-border bg-secondary/30 p-3 text-xs">
+                  <p className="font-semibold text-foreground">Session Notes</p>
+                  <p className="mt-1 text-muted-foreground">{detailDemo.notes}</p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <ModalFooter>
+            <Button type="button" variant="outline" size="sm" onClick={() => setDetailDemo(null)}>
+              Close
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
       <DemoReportModal
-        demo={selectedDemo}
-        companyId={workspace.companyId}
+        demo={selectedReportDemo}
+        existingReport={
+          selectedReportDemo ? data.reportByDemoId.get(selectedReportDemo.demoId) ?? null : null
+        }
+        companyId={data.workspace.companyId}
         onOpenChange={(open) => {
-          if (!open) setSelectedDemo(null);
+          if (!open) setSelectedReportDemo(null);
         }}
-        onSaved={() => roleOps.refresh()}
+        onSaved={data.refreshAll}
       />
     </div>
   );

@@ -41,6 +41,16 @@ export interface CrmFaqRecord {
   readonly updatedAt: string;
 }
 
+export type DemoSessionStatus =
+  | "Scheduled"
+  | "In Progress"
+  | "Completed"
+  | "Rescheduled"
+  | "Cancelled"
+  | "Student Absent"
+  | "Attended"
+  | "No Show";
+
 export interface CrmDemoBookingRecord {
   readonly demoId: string;
   readonly leadId: string;
@@ -53,15 +63,11 @@ export interface CrmDemoBookingRecord {
   readonly parentName: string;
   readonly primaryPhone: string;
   readonly courseInterested: string;
+  readonly assignedDate: string;
   readonly scheduledDate: string;
   readonly scheduledTime: string;
-  readonly status:
-    | "Scheduled"
-    | "Attended"
-    | "Completed"
-    | "No Show"
-    | "Cancelled"
-    | "Rescheduled";
+  readonly status: DemoSessionStatus;
+  readonly admissionStatus: "Confirmed" | "Lost" | "Pending";
   readonly notes: string;
   readonly hasReport: boolean;
 }
@@ -71,13 +77,44 @@ export interface CrmDemoReportInput {
   studentName: string;
   parentName: string;
   demoDate: string;
-  demoStatus: CrmDemoBookingRecord["status"];
+  demoStatus: DemoSessionStatus;
   studentParticipation: string;
   learningLevel: string;
+  speakingConfidence: string;
+  studentResponse: string;
   parentFeedback: string;
   mentorRemarks: string;
   admissionRecommendation: string;
   nextFollowupRequirement: string;
+}
+
+export interface CrmDemoReportRecord extends CrmDemoReportInput {
+  readonly id: string;
+  readonly companyId: string;
+  readonly submittedBy: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CrmDemoStatusHistoryRecord {
+  readonly id: string;
+  readonly demoId: string;
+  readonly fromStatus: string | null;
+  readonly toStatus: string;
+  readonly changedBy: string | null;
+  readonly changedAt: string;
+  readonly notes: string;
+}
+
+export type DemoLeaderboardPeriod = "weekly" | "monthly" | "all_time";
+
+export interface CrmDemoMentorLeaderboardEntry {
+  readonly rank: number;
+  readonly userId: string;
+  readonly mentorName: string;
+  readonly completedDemos: number;
+  readonly admissionsWon: number;
+  readonly totalPoints: number;
 }
 
 export interface CrmPointTransactionRecord {

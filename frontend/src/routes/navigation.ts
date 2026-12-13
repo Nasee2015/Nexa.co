@@ -2,11 +2,14 @@ import type { LucideIcon } from "lucide-react";
 import {
   Award,
   BarChart3,
+  Calendar,
   CalendarCheck,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   Clock,
   FileUp,
+  GraduationCap,
   HelpCircle,
   LayoutDashboard,
   ListFilter,
@@ -15,6 +18,7 @@ import {
   ShieldCheck,
   Sliders,
   TrendingUp,
+  Trophy,
   UserCheck,
   UserCircle2,
   UserPlus,
@@ -272,12 +276,74 @@ export const MARKETING_HEAD_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
+export const DEMO_MENTOR_NAV_ITEMS: NavItemConfig[] = [
+  {
+    key: "dm-dashboard",
+    label: "Dashboard",
+    path: "/dashboard/mentor",
+    icon: LayoutDashboard,
+    description: "Demo Mentor KPI overview, today's sessions, and +10 points summary.",
+  },
+  {
+    key: "dm-students",
+    label: "My Demo Students",
+    path: "/mentor/demos",
+    icon: GraduationCap,
+    description: "Assigned demo students, parent contact info, and session actions.",
+  },
+  {
+    key: "dm-schedule",
+    label: "Demo Schedule",
+    path: "/mentor/schedule",
+    icon: Calendar,
+    description: "Today's, upcoming, completed, rescheduled, and cancelled demo sessions.",
+  },
+  {
+    key: "dm-reports",
+    label: "Demo Reports",
+    path: "/mentor/reports",
+    icon: ClipboardCheck,
+    description: "Submit and update structured 10-field evaluation reports.",
+  },
+  {
+    key: "dm-performance",
+    label: "My Performance",
+    path: "/mentor/performance",
+    icon: TrendingUp,
+    description: "Completed demos, report coverage, and admission conversion rate.",
+  },
+  {
+    key: "dm-points",
+    label: "My Points",
+    path: "/mentor/points",
+    icon: Award,
+    description: "Today's, weekly, monthly, and total +10 Demo Mentor points.",
+  },
+  {
+    key: "dm-leaderboard",
+    label: "Leaderboard",
+    path: "/mentor/leaderboard",
+    icon: Trophy,
+    description: "Demo Mentor ranking by completed demos, admissions won, and points.",
+  },
+  {
+    key: "dm-profile",
+    label: "My Profile",
+    path: "/mentor/profile",
+    icon: UserCircle2,
+    description: "Verified Demo Mentor identity and access boundaries.",
+  },
+];
+
 export function filterNavigationForRole(
   role: WaytoneAuthRole | undefined,
 ): NavItemConfig[] {
   if (!role) return [];
   if (role === "marketing_manager") {
     return MARKETING_HEAD_NAV_ITEMS;
+  }
+  if (role === "demo_mentor") {
+    return DEMO_MENTOR_NAV_ITEMS;
   }
   const dashboardPath = WAYTONE_ROLE_HOME_PATH[role];
 
@@ -356,7 +422,18 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   if (pathname === "/dashboard/mentor") {
     return {
       title: "Demo Mentor Dashboard",
-      breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "Demo Mentor Dashboard" }],
+      breadcrumbs: [{ label: "Demo Mentor", href: "/dashboard/mentor" }, { label: "Dashboard" }],
+    };
+  }
+  const dmMatch = DEMO_MENTOR_NAV_ITEMS.find((item) => item.path === pathname);
+  if (dmMatch) {
+    return {
+      title: dmMatch.label,
+      breadcrumbs: [
+        { label: "Demo Mentor", href: "/dashboard/mentor" },
+        { label: dmMatch.label },
+      ],
+      description: dmMatch.description,
     };
   }
   if (pathname === "/admin/users") {

@@ -59,7 +59,14 @@ export const MainLayout: React.FC = () => {
       (location.pathname === "/dashboard/marketing" ||
         location.pathname.startsWith("/marketing/")));
 
-  const effectiveRole = session?.role ?? (isMarketingView ? "marketing_manager" : "ceo");
+  const isMentorView =
+    session?.role === "demo_mentor" ||
+    (!session &&
+      (location.pathname === "/dashboard/mentor" ||
+        location.pathname.startsWith("/mentor/")));
+
+  const effectiveRole =
+    session?.role ?? (isMarketingView ? "marketing_manager" : isMentorView ? "demo_mentor" : "ceo");
 
   const visibleNavItems = React.useMemo(
     () => filterNavigationForRole(effectiveRole),
