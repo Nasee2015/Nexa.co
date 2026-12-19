@@ -236,7 +236,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
 
   if (sessionError || !user) {
     return createEmptyCrmWorkspaceSnapshot(
-      "Direct CRM workspace active (no login gate). Live Supabase records populate once database tables and access policies are connected.",
+      "Sign in with an authorized Waytone account to access live Supabase CRM records.",
       { schemaReady: false, isAuthenticated: false },
     );
   }
@@ -276,6 +276,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     stagesRes,
     sourcesRes,
     employeesRes,
+    profilesRes,
     lossReasonsRes,
     leadsRes,
     followupsRes,
@@ -294,9 +295,12 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       .order("name", { ascending: true }),
     supabase
       .from("company_memberships")
-      .select("id, user_id, designation, user_profiles(full_name)")
+      .select("id, user_id, designation")
       .eq("company_id", companyId)
       .eq("status", "active"),
+    supabase
+      .from("user_profiles")
+      .select("id, full_name, email"),
     supabase
       .from("lead_loss_reasons")
       .select("id, name")
@@ -360,15 +364,19 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     createdAt: row.created_at,
   }));
 
-  const employees: CrmEmployeeOption[] = (employeesRes.data ?? []).map((row) => {
-    const profile = row.user_profiles as { full_name?: string } | null | undefined;
-    return {
-      userId: row.user_id,
-      membershipId: row.id,
-      fullName: profile?.full_name || row.designation || "Team Member",
-      designation: row.designation ?? "",
-    };
-  });
+  const profileNameByUserId = new Map(
+    (profilesRes.data ?? []).map((p) => [
+      p.id,
+      (p.full_name as string | null) || (p.email as string | null) || "",
+    ]),
+  );
+
+  const employees: CrmEmployeeOption[] = (employeesRes.data ?? []).map((row) => ({
+    userId: row.user_id,
+    membershipId: row.id,
+    fullName: profileNameByUserId.get(row.user_id) || row.designation || "Team Member",
+    designation: row.designation ?? "",
+  }));
 
   const stageById = new Map(stages.map((stage) => [stage.id, stage.name]));
   const sourceById = new Map(sources.map((src) => [src.id, src.name]));
@@ -512,6 +520,19 @@ export async function createWaytoneLead(
     throw new Error("Supabase client is not configured.");
   }
 
+  let resolvedStageId: string | null = input.stageId || null;
+  if (resolvedStageId?.startsWith("name:")) {
+    const targetStageName = resolvedStageId.slice(5).trim().toLowerCase();
+    const { data: stageRows } = await supabase
+      .from("pipeline_stages")
+      .select("id, name")
+      .eq("company_id", companyId);
+    const matched = (stageRows ?? []).find(
+      (s) => (s.name ?? "").trim().toLowerCase() === targetStageName,
+    );
+    resolvedStageId = matched?.id ?? null;
+  }
+
   const parsedAge = input.age.trim() ? Number(input.age.trim()) : null;
   const { data, error } = await supabase.rpc("create_waytone_lead_atomic", {
     p_company_id: companyId,
@@ -528,7 +549,7 @@ export async function createWaytoneLead(
     p_course_interested: input.courseInterested.trim(),
     p_source_id: input.sourceId || null,
     p_pipeline_id: null,
-    p_stage_id: input.stageId || null,
+    p_stage_id: resolvedStageId,
     p_assigned_to: input.assignedTo || null,
     p_priority: input.priority,
     p_enquiry_date: input.enquiryDate || new Date().toISOString().slice(0, 10),
@@ -698,6 +719,34 @@ export async function reassignWaytoneLead(
   }
 }
 
+function buildFollowupTimestampIso(dateStr: string, rawTime: string): string {
+  const cleanDate = dateStr.trim();
+  const cleanTime = rawTime.trim();
+  const amPmMatch = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(cleanTime);
+  let hh = "10";
+  let mm = "00";
+  if (amPmMatch) {
+    let hour = Number(amPmMatch[1]);
+    const minute = amPmMatch[2];
+    const meridiem = amPmMatch[3].toUpperCase();
+    if (meridiem === "PM" && hour < 12) hour += 12;
+    if (meridiem === "AM" && hour === 12) hour = 0;
+    hh = String(hour).padStart(2, "0");
+    mm = minute;
+  } else {
+    const h24Match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(cleanTime);
+    if (h24Match) {
+      hh = String(Math.min(23, Math.max(0, Number(h24Match[1])))).padStart(2, "0");
+      mm = h24Match[2];
+    }
+  }
+  const parsed = new Date(`${cleanDate}T${hh}:${mm}:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return new Date(`${cleanDate}T10:00:00`).toISOString();
+  }
+  return parsed.toISOString();
+}
+
 export async function scheduleWaytoneFollowup(params: {
   companyId: string;
   leadId: string;
@@ -712,9 +761,7 @@ export async function scheduleWaytoneFollowup(params: {
   }
 
   const { data: userData } = await supabase.auth.getUser();
-  const timestamp = new Date(
-    `${params.scheduledDate}T${params.scheduledTime || "10:00"}:00`,
-  ).toISOString();
+  const timestamp = buildFollowupTimestampIso(params.scheduledDate, params.scheduledTime);
 
   const { error } = await supabase.from("lead_followups").insert({
     company_id: params.companyId,
@@ -776,9 +823,7 @@ export async function rescheduleWaytoneFollowup(
     throw new Error("Supabase client is not configured.");
   }
 
-  const timestamp = new Date(
-    `${scheduledDate}T${scheduledTime || "10:00"}:00`,
-  ).toISOString();
+  const timestamp = buildFollowupTimestampIso(scheduledDate, scheduledTime);
 
   const { error } = await supabase
     .from("lead_followups")

@@ -11,20 +11,21 @@ import {
   TextareaField,
   TextInputField,
 } from "@/components";
-import { toast } from "@/hooks";
+import { toast, useAuth } from "@/hooks";
 import {
   createWaytoneLead,
   resolveSourceSelectionToId,
   updateWaytoneLead,
 } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
-import type {
-  CrmEmployeeOption,
-  CrmLeadFormInput,
-  CrmLeadPriority,
-  CrmLeadRecord,
-  CrmLeadSource,
-  CrmPipelineStage,
+import {
+  WAYTONE_CRM_STAGE_NAMES,
+  type CrmEmployeeOption,
+  type CrmLeadFormInput,
+  type CrmLeadPriority,
+  type CrmLeadRecord,
+  type CrmLeadSource,
+  type CrmPipelineStage,
 } from "@/types";
 import {
   findDuplicateLeadsInMemory,
@@ -113,7 +114,39 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   employees,
   onSaved,
 }) => {
-  const defaultStageId = stages[0]?.id ?? "";
+  const { session } = useAuth();
+
+  const stageOptions = React.useMemo(() => {
+    const sorted = [...stages].sort((a, b) => a.sortOrder - b.sortOrder);
+    const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
+    const items: Array<{ value: string; label: string }> = sorted.map((s) => ({
+      value: s.id,
+      label: s.name,
+    }));
+    for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
+      if (!byLower.has(canonical.toLowerCase())) {
+        items.push({ value: `name:${canonical}`, label: canonical });
+      }
+    }
+    return items;
+  }, [stages]);
+
+  const employeeOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    const items: Array<{ value: string; label: string }> = [];
+    for (const emp of employees) {
+      if (!seen.has(emp.userId)) {
+        seen.add(emp.userId);
+        items.push({ value: emp.userId, label: emp.fullName });
+      }
+    }
+    if (session && session.membershipId && !seen.has(session.userId)) {
+      items.push({ value: session.userId, label: `${session.fullName} (${session.roleLabel})` });
+    }
+    return items;
+  }, [employees, session]);
+
+  const defaultStageId = stageOptions[0]?.value ?? "name:New Enquiry";
   const [values, setValues] = React.useState<CrmLeadFormInput>(() =>
     buildInitialValues(initialLead, defaultStageId),
   );
@@ -121,6 +154,8 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   const [customSourceName, setCustomSourceName] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const resolvedStageValue = values.stageId || defaultStageId;
 
   const duplicateMatches = React.useMemo(() => {
     const candidates = initialLead
@@ -160,13 +195,17 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
 
     setFieldErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) {
+      const validationMsg = "Please complete all required fields cleanly before saving.";
+      setSubmitError(validationMsg);
+      toast.error(validationMsg);
       return;
     }
 
     if (!companyId) {
-      setSubmitError(
-        "Database CRM workspace is not connected. Verify Supabase migrations and database access to save leads.",
-      );
+      const msg =
+        "Database CRM workspace is not connected. Verify Supabase migrations and sign in to save leads.";
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -179,6 +218,7 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
         : "";
       const payload: CrmLeadFormInput = {
         ...values,
+        stageId: resolvedStageValue,
         sourceId: resolvedSourceId,
       };
 
@@ -194,7 +234,9 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
         onSaved(createdId);
       }
     } catch (err) {
-      setSubmitError(normalizeErrorMessage(err, "Unable to save lead."));
+      const msg = normalizeErrorMessage(err, "Unable to save lead.");
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -343,8 +385,8 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
           label="Assigned Employee"
           value={values.assignedTo}
           onChange={(val) => setValues((p) => ({ ...p, assignedTo: val }))}
-          options={employees.map((emp) => ({ value: emp.userId, label: emp.fullName }))}
-          placeholder={employees.length > 0 ? "Unassigned" : "No team members loaded"}
+          options={employeeOptions}
+          placeholder={employeeOptions.length > 0 ? "Unassigned" : "Unassigned (No staff in DB yet)"}
         />
         <SelectField
           id="crm-priority"
@@ -363,10 +405,10 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
         <SelectField
           id="crm-stage"
           label="Pipeline Stage / Status"
-          value={values.stageId}
+          value={resolvedStageValue}
           onChange={(val) => setValues((p) => ({ ...p, stageId: val }))}
-          options={stages.map((stage) => ({ value: stage.id, label: stage.name }))}
-          placeholder={stages.length > 0 ? "Select stage..." : "Default: New Enquiry"}
+          options={stageOptions}
+          placeholder="Select stage..."
         />
         <DatePickerField
           id="crm-followup-date"

@@ -504,33 +504,44 @@ export async function fetchCrmStaffDirectory(
 ): Promise<StaffAccountRecord[]> {
   if (!supabase) return [];
 
-  const { data, error } = await supabase
-    .from("company_memberships")
-    .select(
-      "id, user_id, designation, team_name, reporting_manager_id, status, created_at, roles(name), user_profiles(full_name, email, phone, alternate_phone, account_status, last_login_at)",
-    )
-    .eq("company_id", companyId)
-    .order("created_at", { ascending: false });
+  const [{ data, error }, { data: profiles }] = await Promise.all([
+    supabase
+      .from("company_memberships")
+      .select("id, user_id, designation, team_name, reporting_manager_id, status, created_at, roles(name)")
+      .eq("company_id", companyId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("user_profiles")
+      .select("id, full_name, email, phone, alternate_phone, account_status, last_login_at"),
+  ]);
 
   if (error || !data) return [];
 
+  const profileById = new Map(
+    (profiles ?? []).map((p) => [
+      p.id as string,
+      p as {
+        id: string;
+        full_name?: string;
+        email?: string;
+        phone?: string;
+        alternate_phone?: string;
+        account_status?: string;
+        last_login_at?: string | null;
+      },
+    ]),
+  );
+
   const nameByUserId = new Map<string, string>();
   for (const row of data) {
-    const profile = row.user_profiles as { full_name?: string; email?: string } | null;
+    const profile = profileById.get(row.user_id);
     if (profile?.full_name || profile?.email) {
       nameByUserId.set(row.user_id, profile.full_name || profile.email || "Staff Member");
     }
   }
 
   return data.map((row) => {
-    const profile = row.user_profiles as {
-      full_name?: string;
-      email?: string;
-      phone?: string;
-      alternate_phone?: string;
-      account_status?: string;
-      last_login_at?: string | null;
-    } | null;
+    const profile = profileById.get(row.user_id) ?? null;
     const roleRel = row.roles as { name?: string } | null;
     const roleName = roleRel?.name ?? row.designation ?? "Academic Counsellor";
     const resolvedRole = resolveWaytoneRoleFromDbName(roleName, false);

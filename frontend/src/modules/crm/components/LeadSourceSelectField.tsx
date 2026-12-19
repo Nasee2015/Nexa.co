@@ -1,21 +1,8 @@
 import * as React from "react";
 import { SelectField, TextInputField } from "@/components";
-import type { CrmLeadSource } from "@/types";
+import { WAYTONE_SUGGESTED_SOURCE_NAMES, type CrmLeadSource } from "@/types";
 
 export const CUSTOM_SOURCE_VALUE = "__custom__";
-
-const SUGGESTED_SOURCE_NAMES = [
-  "Facebook Ads",
-  "Instagram Ads",
-  "Google Ads",
-  "Website",
-  "Referral",
-  "Walk-in",
-  "WhatsApp",
-  "Personal Data Collection",
-  "Friend Reference",
-  "Direct Contact",
-];
 
 export interface LeadSourceSelectFieldProps {
   id?: string;
@@ -57,7 +44,7 @@ export const LeadSourceSelectField: React.FC<LeadSourceSelectFieldProps> = ({
     }));
 
     // Include suggested standard sources cleanly if not yet fetched/seeded in DB
-    for (const suggested of SUGGESTED_SOURCE_NAMES) {
+    for (const suggested of WAYTONE_SUGGESTED_SOURCE_NAMES) {
       const norm = suggested.toLowerCase();
       if (!dbByNorm.has(norm)) {
         items.push({ value: `name:${suggested}`, label: suggested });

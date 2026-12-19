@@ -86,7 +86,9 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
       onOpenChange(false);
       onGrabbed();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -213,19 +215,31 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting || !companyId) return;
+    if (isSubmitting) return;
+    if (!companyId) {
+      const msg = "Database CRM workspace is not connected.";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
 
     const phoneRes = validateAndNormalizeIndianMobile(phone);
     if (!phoneRes.isValid) {
-      setError(phoneRes.error ?? "Valid phone number is required.");
+      const msg = phoneRes.error ?? "Valid phone number is required.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
     if (sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
-      setError("Please enter the custom lead source name.");
+      const msg = "Please enter the custom lead source name.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
     if (!newStage) {
-      setError("CRM pipeline stage configuration missing.");
+      const msg = "CRM pipeline stage configuration missing.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -264,7 +278,9 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
       resetAndClose();
       onSaved();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -408,7 +424,9 @@ const CallReportFormBody: React.FC<{
       onClose();
       onSaved();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -595,7 +613,9 @@ const ScheduleDemoFormBody: React.FC<{
       onClose();
       onScheduled();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -805,7 +825,9 @@ const ConfirmAdmissionFormBody: React.FC<{
       onClose();
       onConfirmed();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }

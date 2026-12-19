@@ -24,7 +24,11 @@ import {
   ScheduleFollowupModal,
 } from "@/modules/crm";
 import { changeWaytoneLeadStage, exportCrmLeadsToCsv } from "@/services";
-import type { CrmLeadRecord } from "@/types";
+import {
+  WAYTONE_CRM_STAGE_NAMES,
+  WAYTONE_SUGGESTED_SOURCE_NAMES,
+  type CrmLeadRecord,
+} from "@/types";
 import {
   formatDate,
   formatPhoneNumber,
@@ -111,6 +115,30 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
     });
   }, [presetView, workspace.currentUserId, workspace.leads, workspace.roleKey]);
 
+  const stageFilterOptions = React.useMemo(() => {
+    const sorted = [...workspace.stages].sort((a, b) => a.sortOrder - b.sortOrder);
+    const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
+    const items = sorted.map((s) => ({ value: s.id, label: s.name }));
+    for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
+      if (!byLower.has(canonical.toLowerCase())) {
+        items.push({ value: `name:${canonical}`, label: canonical });
+      }
+    }
+    return items;
+  }, [workspace.stages]);
+
+  const sourceFilterOptions = React.useMemo(() => {
+    const active = workspace.sources.filter((s) => s.isActive);
+    const byLower = new Map(active.map((s) => [s.name.trim().toLowerCase(), s]));
+    const items = active.map((s) => ({ value: s.id, label: s.name }));
+    for (const suggested of WAYTONE_SUGGESTED_SOURCE_NAMES) {
+      if (!byLower.has(suggested.toLowerCase())) {
+        items.push({ value: `name:${suggested}`, label: suggested });
+      }
+    }
+    return items;
+  }, [workspace.sources]);
+
   const filteredLeads = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return presetScopedLeads.filter((lead) => {
@@ -120,8 +148,16 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
         lead.parentName.toLowerCase().includes(q) ||
         lead.primaryPhone.includes(q) ||
         lead.courseInterested.toLowerCase().includes(q);
-      const matchesStage = stageFilter === "all" || lead.stageId === stageFilter;
-      const matchesSource = sourceFilter === "all" || lead.sourceId === sourceFilter;
+      const matchesStage =
+        stageFilter === "all" ||
+        (stageFilter.startsWith("name:")
+          ? lead.stageName.trim().toLowerCase() === stageFilter.slice(5).trim().toLowerCase()
+          : lead.stageId === stageFilter);
+      const matchesSource =
+        sourceFilter === "all" ||
+        (sourceFilter.startsWith("name:")
+          ? lead.sourceName.trim().toLowerCase() === sourceFilter.slice(5).trim().toLowerCase()
+          : lead.sourceId === sourceFilter);
       const matchesDate = !dateFilter || lead.enquiryDate === dateFilter;
       return matchesSearch && matchesStage && matchesSource && matchesDate;
     });
@@ -290,9 +326,9 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
             onMoveStage={handleMoveStage}
           />
         ) : (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <AdvancedFilterPanel activeFilterCount={activeFilterCount} onReset={resetFilters}>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <span className="text-xs font-medium text-muted-foreground">Search</span>
                 <TableSearch
                   value={searchQuery}
@@ -305,14 +341,14 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
                 allLabel="All Stages"
                 value={stageFilter}
                 onChange={setStageFilter}
-                options={workspace.stages.map((s) => ({ value: s.id, label: s.name }))}
+                options={stageFilterOptions}
               />
               <CategoryFilter
                 label="Lead Source"
                 allLabel="All Sources"
                 value={sourceFilter}
                 onChange={setSourceFilter}
-                options={workspace.sources.map((s) => ({ value: s.id, label: s.name }))}
+                options={sourceFilterOptions}
               />
               <DateFilter
                 label="Enquiry Date"
@@ -329,7 +365,7 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
               rowActions={rowActions}
               pageSize={10}
               emptyTitle={`No leads in ${meta.title}`}
-              emptyDescription="Create a lead using '+ Add New Lead' or upload a spreadsheet via Bulk Upload."
+              emptyDescription="Create a lead using 'Add New Lead' or upload a spreadsheet via Bulk Upload."
             />
           </div>
         )

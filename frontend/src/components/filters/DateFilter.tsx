@@ -23,7 +23,7 @@ export const DateFilter: React.FC<DateFilterProps> = ({
   className,
 }) => {
   return (
-    <div className={cn("space-y-1", className)}>
+    <div className={cn("min-w-0 max-w-full space-y-1 overflow-hidden", className)}>
       <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">
         {label}
       </Label>
@@ -34,7 +34,7 @@ export const DateFilter: React.FC<DateFilterProps> = ({
         min={min}
         max={max}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 bg-background"
+        className="h-9 w-full min-w-0 max-w-full bg-background"
       />
     </div>
   );

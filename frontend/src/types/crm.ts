@@ -9,6 +9,19 @@ export const WAYTONE_CRM_STAGE_NAMES = [
   "Lost",
 ] as const;
 
+export const WAYTONE_SUGGESTED_SOURCE_NAMES = [
+  "Facebook Ads",
+  "Instagram Ads",
+  "Google Ads",
+  "Website",
+  "Referral",
+  "Walk-in",
+  "WhatsApp",
+  "Personal Data Collection",
+  "Friend Reference",
+  "Direct Contact",
+] as const;
+
 export type WaytoneCrmStageName = (typeof WAYTONE_CRM_STAGE_NAMES)[number];
 
 export type CrmLeadPriority =

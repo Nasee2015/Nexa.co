@@ -61,37 +61,40 @@ export const RecordFormModal: React.FC<RecordFormModalProps> = ({
         }
       }}
     >
-      <DialogContent className={sizeClassName}>
-        <form onSubmit={handleSafeSubmit} noValidate className="space-y-4">
-          <DialogHeader>
+      <DialogContent className={`${sizeClassName} flex max-h-[90vh] flex-col overflow-hidden`}>
+        <form onSubmit={handleSafeSubmit} noValidate className="flex min-h-0 flex-1 flex-col gap-4">
+          <DialogHeader className="shrink-0">
             <DialogTitle>{resolvedTitle}</DialogTitle>
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
 
-          {errorMessage ? <ErrorMessage message={errorMessage} /> : null}
+          {errorMessage ? <ErrorMessage message={errorMessage} className="shrink-0" /> : null}
 
-          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">{children}</div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">{children}</div>
 
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isSubmitting}
-              onClick={() => onOpenChange(false)}
-            >
-              {cancelLabel}
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Saving...</span>
-                </>
-              ) : (
-                resolvedSubmitLabel
-              )}
-            </Button>
-          </DialogFooter>
+          <div className="shrink-0 space-y-2 border-t border-border pt-3">
+            {errorMessage ? <ErrorMessage message={errorMessage} /> : null}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isSubmitting}
+                onClick={() => onOpenChange(false)}
+              >
+                {cancelLabel}
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  resolvedSubmitLabel
+                )}
+              </Button>
+            </DialogFooter>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

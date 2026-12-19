@@ -21,7 +21,7 @@ export function FilterPanel({
   return (
     <div
       className={cn(
-        "rounded-lg border border-border bg-card p-3.5 shadow-xs sm:p-4",
+        "min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-card p-3.5 shadow-xs sm:p-4",
         className,
       )}
     >
@@ -42,7 +42,9 @@ export function FilterPanel({
           </Button>
         ) : null}
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+        {children}
+      </div>
     </div>
   );
 }

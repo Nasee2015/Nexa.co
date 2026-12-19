@@ -151,16 +151,25 @@ BEGIN
   END IF;
 
   IF p_next_followup_date IS NOT NULL THEN
-    INSERT INTO public.lead_followups (
-      company_id, lead_id, assigned_to, followup_date, scheduled_date, scheduled_time,
-      followup_type, status, notes, created_by
-    )
-    VALUES (
-      p_company_id, v_lead_id, p_assigned_to,
-      (p_next_followup_date::text || ' ' || COALESCE(NULLIF(trim(p_next_followup_time), ''), '10:00') || ':00')::timestamptz,
-      p_next_followup_date, NULLIF(trim(COALESCE(p_next_followup_time, '')), ''),
-      'Call', 'Scheduled', COALESCE(p_notes, ''), auth.uid()
-    );
+    DECLARE
+      v_followup_ts timestamptz;
+    BEGIN
+      BEGIN
+        v_followup_ts := (p_next_followup_date::text || ' ' || COALESCE(NULLIF(trim(p_next_followup_time), ''), '10:00'))::timestamptz;
+      EXCEPTION WHEN others THEN
+        v_followup_ts := (p_next_followup_date::text || ' 10:00:00')::timestamptz;
+      END;
+      INSERT INTO public.lead_followups (
+        company_id, lead_id, assigned_to, followup_date, scheduled_date, scheduled_time,
+        followup_type, status, notes, created_by
+      )
+      VALUES (
+        p_company_id, v_lead_id, p_assigned_to,
+        v_followup_ts,
+        p_next_followup_date, NULLIF(trim(COALESCE(p_next_followup_time, '')), ''),
+        'Call', 'Scheduled', COALESCE(p_notes, ''), auth.uid()
+      );
+    END;
   END IF;
 
   RETURN v_lead_id;

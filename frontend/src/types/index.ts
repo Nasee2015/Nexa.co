@@ -35,7 +35,7 @@ export type {
   SupabaseEnvStatus,
   WaytoneRoleKey,
 } from "./common";
-export { WAYTONE_CRM_STAGE_NAMES } from "./crm";
+export { WAYTONE_CRM_STAGE_NAMES, WAYTONE_SUGGESTED_SOURCE_NAMES } from "./crm";
 export type {
   CrmAssignmentHistoryItem,
   CrmAssignmentType,

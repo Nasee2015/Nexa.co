@@ -169,6 +169,7 @@ export const DatePickerField: React.FC<DatePickerFieldProps> = ({
       disabled={disabled}
       required={required}
       error={Boolean(error)}
+      className="w-full min-w-0 max-w-full"
     />
   </FormField>
 );

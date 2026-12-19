@@ -1564,6 +1564,7 @@ BEGIN
   IF NOT public.has_company_permission(p_company_id, 'crm', 'leads', 'Create') THEN RAISE EXCEPTION 'Unauthorized' USING ERRCODE = 'insufficient_privilege'; END IF;
   IF v_clean_phone IS NULL OR v_norm_phone IS NULL THEN RAISE EXCEPTION 'Phone number is required' USING ERRCODE = 'check_violation'; END IF;
   v_contact_label := COALESCE(NULLIF(trim(COALESCE(p_parent_name, '')), ''), v_clean_phone);
+  IF v_stage_id IS NOT NULL AND v_pipeline_id IS NULL THEN SELECT pipeline_id INTO v_pipeline_id FROM public.pipeline_stages WHERE id = v_stage_id AND company_id = p_company_id LIMIT 1; END IF;
   IF v_pipeline_id IS NULL THEN SELECT id INTO v_pipeline_id FROM public.pipelines WHERE company_id = p_company_id AND is_default = true AND is_active = true LIMIT 1; END IF;
   IF v_stage_id IS NULL AND v_pipeline_id IS NOT NULL THEN SELECT id INTO v_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_pipeline_id ORDER BY sort_order ASC LIMIT 1; END IF;
   SELECT id INTO v_contact_id FROM public.contacts WHERE company_id = p_company_id AND normalized_phone = v_norm_phone AND lower(trim(contact_name)) = lower(trim(v_contact_label)) LIMIT 1;
@@ -1586,8 +1587,17 @@ BEGIN
     INSERT INTO public.lead_assignments (company_id, lead_id, assigned_to, assigned_by, assignment_type, reason) VALUES (p_company_id, v_lead_id, p_assigned_to, auth.uid(), 'Manual', 'Initial enquiry intake assignment');
   END IF;
   IF p_next_followup_date IS NOT NULL THEN
-    INSERT INTO public.lead_followups (company_id, lead_id, assigned_to, followup_date, scheduled_date, scheduled_time, followup_type, status, notes, created_by)
-    VALUES (p_company_id, v_lead_id, p_assigned_to, (p_next_followup_date::text || ' ' || COALESCE(NULLIF(trim(p_next_followup_time), ''), '10:00') || ':00')::timestamptz, p_next_followup_date, NULLIF(trim(COALESCE(p_next_followup_time, '')), ''), 'Call', 'Scheduled', COALESCE(p_notes, ''), auth.uid());
+    DECLARE
+      v_followup_ts timestamptz;
+    BEGIN
+      BEGIN
+        v_followup_ts := (p_next_followup_date::text || ' ' || COALESCE(NULLIF(trim(p_next_followup_time), ''), '10:00'))::timestamptz;
+      EXCEPTION WHEN others THEN
+        v_followup_ts := (p_next_followup_date::text || ' 10:00:00')::timestamptz;
+      END;
+      INSERT INTO public.lead_followups (company_id, lead_id, assigned_to, followup_date, scheduled_date, scheduled_time, followup_type, status, notes, created_by)
+      VALUES (p_company_id, v_lead_id, p_assigned_to, v_followup_ts, p_next_followup_date, NULLIF(trim(COALESCE(p_next_followup_time, '')), ''), 'Call', 'Scheduled', COALESCE(p_notes, ''), auth.uid());
+    END;
   END IF;
   RETURN v_lead_id;
 END; $$;

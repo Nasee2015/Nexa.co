@@ -19,7 +19,7 @@ import type {
   CrmLeadSource,
   CrmPipelineStage,
 } from "@/types";
-import { WAYTONE_CRM_STAGE_NAMES } from "@/types";
+import { WAYTONE_CRM_STAGE_NAMES, WAYTONE_SUGGESTED_SOURCE_NAMES } from "@/types";
 import { cn, formatDate, formatPhoneNumber } from "@/utils";
 
 export interface LeadKanbanBoardProps {
@@ -64,6 +64,18 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
     }));
   }, [stages]);
 
+  const sourceFilterOptions = React.useMemo(() => {
+    const active = sources.filter((s) => s.isActive);
+    const byLower = new Map(active.map((s) => [s.name.trim().toLowerCase(), s]));
+    const items = active.map((s) => ({ value: s.id, label: s.name }));
+    for (const suggested of WAYTONE_SUGGESTED_SOURCE_NAMES) {
+      if (!byLower.has(suggested.toLowerCase())) {
+        items.push({ value: `name:${suggested}`, label: suggested });
+      }
+    }
+    return items;
+  }, [sources]);
+
   const filteredLeads = React.useMemo(() => {
     return leads.filter((lead) => {
       if (employeeFilter !== "all" && lead.assignedTo !== employeeFilter) {
@@ -72,7 +84,12 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
       if (courseFilter !== "all" && lead.courseInterested !== courseFilter) {
         return false;
       }
-      if (sourceFilter !== "all" && lead.sourceId !== sourceFilter) {
+      if (
+        sourceFilter !== "all" &&
+        (sourceFilter.startsWith("name:")
+          ? lead.sourceName.trim().toLowerCase() !== sourceFilter.slice(5).trim().toLowerCase()
+          : lead.sourceId !== sourceFilter)
+      ) {
         return false;
       }
       if (dateFilter && lead.enquiryDate !== dateFilter) {
@@ -142,7 +159,7 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
           allLabel="All Sources"
           value={sourceFilter}
           onChange={setSourceFilter}
-          options={sources.map((s) => ({ value: s.id, label: s.name }))}
+          options={sourceFilterOptions}
         />
         <DateFilter
           id="kanban-date-filter"

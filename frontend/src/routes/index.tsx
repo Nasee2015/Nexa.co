@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { ProtectedRoute, RoleDashboardRedirect } from "@/components";
+import { ProtectedRoute, PublicRoute, RoleDashboardRedirect } from "@/components";
 import { MainLayout } from "@/layouts";
 import {
   CeoDashboardPage,
@@ -14,9 +14,13 @@ import {
   DemoMentorDashboardPage,
   DesignSystemPage,
   FaqManagementPage,
+  ForgotPasswordPage,
   HomePage,
+  LoginPage,
   MarketingManagerDashboardPage,
   NotFoundPage,
+  ResetPasswordPage,
+  UnauthorizedPage,
   UserManagementPage,
 } from "@/pages";
 import { DESIGN_SYSTEM_NAV_META } from "./navigation";
@@ -24,14 +28,16 @@ import { DESIGN_SYSTEM_NAV_META } from "./navigation";
 export const AppRoutes: React.FC = () => {
   return (
     <Routes>
-      {/* Redirect legacy authentication routes straight into CRM */}
-      <Route path="/login" element={<Navigate to="/dashboard/ceo" replace />} />
-      <Route path="/forgot-password" element={<Navigate to="/dashboard/ceo" replace />} />
-      <Route path="/reset-password" element={<Navigate to="/dashboard/ceo" replace />} />
-      <Route path="/unauthorized" element={<Navigate to="/dashboard/ceo" replace />} />
+      {/* Public Authentication Routes */}
+      <Route element={<PublicRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      </Route>
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-      {/* Direct Waytone CRM Routes (no login process) */}
-      <Route element={<MainLayout />}>
+      {/* Authenticated Waytone CRM Routes */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<MainLayout />}>
           <Route path="/" element={<RoleDashboardRedirect />} />
 
           {/* Role Dashboards */}
@@ -455,9 +461,11 @@ export const AppRoutes: React.FC = () => {
             }
           />
 
+          <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route path="/404" element={<NotFoundPage />} />
           <Route path="*" element={<Navigate to="/404" replace />} />
         </Route>
+      </Route>
     </Routes>
   );
 };

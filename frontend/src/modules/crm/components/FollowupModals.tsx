@@ -47,10 +47,13 @@ const ScheduleFollowupFormInstance: React.FC<ScheduleFollowupModalProps> = ({
     const reqErr = validateRequired("Follow-up Date")(scheduledDate);
     if (reqErr) {
       setError(reqErr);
+      toast.error(reqErr);
       return;
     }
     if (!companyId) {
-      setError("Company workspace is not connected to Supabase.");
+      const msg = "Company workspace is not connected to Supabase.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -70,7 +73,9 @@ const ScheduleFollowupFormInstance: React.FC<ScheduleFollowupModalProps> = ({
       onOpenChange(false);
       onSaved();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -160,11 +165,15 @@ const CompleteFollowupFormInstance: React.FC<{
   const handleSubmit = async () => {
     if (isSubmitting) return;
     if (!outcome.trim()) {
-      setError("Outcome summary is required before marking follow-up completed.");
+      const msg = "Outcome summary is required before marking follow-up completed.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
     if (!companyId) {
-      setError("Company workspace is not connected to Supabase.");
+      const msg = "Company workspace is not connected to Supabase.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -176,7 +185,9 @@ const CompleteFollowupFormInstance: React.FC<{
       onOpenChange(false);
       onCompleted();
     } catch (err) {
-      setError(normalizeErrorMessage(err));
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }

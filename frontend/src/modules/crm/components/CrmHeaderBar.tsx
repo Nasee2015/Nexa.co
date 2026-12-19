@@ -52,7 +52,7 @@ export const CrmHeaderBar: React.FC<CrmHeaderActionsProps> = ({
             {canCreate && onAddLeadClick ? (
               <Button type="button" size="sm" onClick={onAddLeadClick} className="gap-1.5">
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                + Add New Lead
+                Add New Lead
               </Button>
             ) : null}
           </div>
