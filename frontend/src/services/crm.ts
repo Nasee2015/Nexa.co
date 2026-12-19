@@ -589,7 +589,8 @@ export async function updateWaytoneLead(
     if (contactErr) throw new Error(contactErr.message);
   }
 
-  if (lead.studentId && input.studentName.trim()) {
+  let studentId = lead.studentId;
+  if (studentId && input.studentName.trim()) {
     const { error: studentErr } = await supabase
       .from("students")
       .update({
@@ -598,9 +599,25 @@ export async function updateWaytoneLead(
         age: input.age.trim() ? Number(input.age.trim()) : null,
         gender: input.gender.trim() || null,
       })
-      .eq("id", lead.studentId)
+      .eq("id", studentId)
       .eq("company_id", companyId);
     if (studentErr) throw new Error(studentErr.message);
+  } else if (!studentId && input.studentName.trim()) {
+    const { data: createdStudent, error: createStudentErr } = await supabase
+      .from("students")
+      .insert({
+        company_id: companyId,
+        contact_id: lead.contactId,
+        student_name: input.studentName.trim(),
+        grade_class: input.gradeClass.trim(),
+        age: input.age.trim() ? Number(input.age.trim()) : null,
+        gender: input.gender.trim() || null,
+        status: lead.status === "Converted" ? "Admitted" : lead.status === "Lost" ? "Inactive" : "Enquiry",
+      })
+      .select("id")
+      .single();
+    if (createStudentErr) throw new Error(createStudentErr.message);
+    studentId = createdStudent?.id ?? null;
   }
 
   const displayName = input.studentName.trim()
@@ -611,6 +628,7 @@ export async function updateWaytoneLead(
     .from("leads")
     .update({
       lead_name: displayName,
+      student_id: studentId,
       phone: input.primaryPhone.trim(),
       email: input.email.trim() || null,
       source_id: input.sourceId || null,

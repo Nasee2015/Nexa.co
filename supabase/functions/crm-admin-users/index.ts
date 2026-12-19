@@ -81,7 +81,8 @@ Deno.serve(async (req: Request) => {
   const callerRoleName = (roleRelation?.name ?? "").trim().toLowerCase();
   const isAuthorized =
     callerRoleName === "company ceo" ||
-    callerRoleName === "company admin";
+    callerRoleName === "company admin" ||
+    callerRoleName === "ceo";
 
   if (!isAuthorized) {
     return jsonResponse({ error: "Only Company CEO can manage Waytone CRM staff accounts." }, 403);
