@@ -392,14 +392,10 @@ export function evaluateImportRows({
   rows,
   mapping,
   existingLeads,
-  knownCourses = [],
   knownEmployees = [],
 }: EvaluateImportParams): CrmEvaluatedImportRow[] {
   const emailValidator = validateEmail("Email");
 
-  const normalizedCourseSet = new Set(
-    knownCourses.map((course) => course.trim().toLowerCase()).filter(Boolean),
-  );
   const normalizedEmployeeSet = new Set(
     knownEmployees.map((emp) => emp.fullName.trim().toLowerCase()).filter(Boolean),
   );
@@ -437,14 +433,6 @@ export function evaluateImportRows({
     const phoneCheck = validateAndNormalizeIndianMobile(mappedMutable.primaryPhone);
     if (!phoneCheck.isValid) {
       validationErrors.push(phoneCheck.error ?? "Invalid Phone Number.");
-    }
-
-    if (
-      mappedMutable.courseInterested &&
-      normalizedCourseSet.size > 0 &&
-      !normalizedCourseSet.has(mappedMutable.courseInterested.toLowerCase())
-    ) {
-      validationErrors.push(`Unknown course: "${mappedMutable.courseInterested}".`);
     }
 
     if (mappedMutable.email) {
@@ -492,7 +480,7 @@ export function evaluateImportRows({
       age: mappedMutable.age,
       gender: mappedMutable.gender,
       courseInterested: mappedMutable.courseInterested,
-      leadSource: mappedMutable.leadSource || "Other",
+      leadSource: mappedMutable.leadSource,
       enquiryDate: mappedMutable.enquiryDate || new Date().toISOString().slice(0, 10),
       assignedEmployee: "",
       priority: normalizePriorityInput(mappedMutable.priority),
