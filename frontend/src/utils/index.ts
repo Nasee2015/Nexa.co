@@ -9,6 +9,15 @@ export {
 } from "./auth-roles";
 export { cn } from "./cn";
 export {
+  buildCrmActivitySeries,
+  collectActivityMonths,
+  formatIsoMonthLabel,
+  type BuildCrmActivitySeriesParams,
+  type CrmActivityBucket,
+  type CrmActivityMetricMode,
+  type CrmActivitySeriesResult,
+} from "./crm-analytics";
+export {
   autoSuggestColumnMapping,
   buildCsvDocument,
   buildImportErrorCsv,

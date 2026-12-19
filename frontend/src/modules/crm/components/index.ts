@@ -10,6 +10,10 @@ export {
   type GrabNext10ModalProps,
   type ScheduleDemoModalProps,
 } from "./CounsellorModals";
+export {
+  CrmActivityGraphCard,
+  type CrmActivityGraphCardProps,
+} from "./CrmActivityGraphCard";
 export { CrmHeaderBar, type CrmHeaderActionsProps } from "./CrmHeaderBar";
 export { CrmReportsSection, type CrmReportsSectionProps } from "./CrmReportsSection";
 export { DemoReportModal, type DemoReportModalProps } from "./DemoReportModal";

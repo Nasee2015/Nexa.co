@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  fetchCrmCallLogs,
   fetchCrmWorkAssignments,
   fetchLeadCounsellors,
   fetchMarketingTeamMembers,
 } from "@/services";
 import type {
-  CrmCallLogRecord,
   CrmLeadCounsellorRecord,
   CrmLeadRecord,
   CrmTeamMemberRecord,
@@ -99,7 +97,6 @@ export function useMarketingHeadData() {
   const [teamMembers, setTeamMembers] = useState<CrmTeamMemberRecord[]>([]);
   const [leadCounsellors, setLeadCounsellors] = useState<CrmLeadCounsellorRecord[]>([]);
   const [workAssignments, setWorkAssignments] = useState<CrmWorkAssignmentRecord[]>([]);
-  const [callLogs, setCallLogs] = useState<CrmCallLogRecord[]>([]);
   const [extError, setExtError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -124,14 +121,12 @@ export function useMarketingHeadData() {
       ),
       fetchLeadCounsellors(companyId, workspace.employees),
       fetchCrmWorkAssignments(companyId, workspace.employees),
-      fetchCrmCallLogs(companyId, workspace.employees),
     ])
-      .then(([team, lc, work, calls]) => {
+      .then(([team, lc, work]) => {
         if (cancelled) return;
         setTeamMembers(team);
         setLeadCounsellors(lc);
         setWorkAssignments(work);
-        setCallLogs(calls);
         setExtError(null);
       })
       .catch((err) => {
@@ -217,12 +212,12 @@ export function useMarketingHeadData() {
 
   const filteredCalls = useMemo(
     () =>
-      callLogs.filter(
+      roleOps.callLogs.filter(
         (c) =>
           isIsoWithinRange(c.interactionDate, dateBounds.startIso, dateBounds.endIso) &&
           (currentRole !== "marketing_manager" || !c.employeeId || teamUserIds.has(c.employeeId)),
       ),
-    [callLogs, currentRole, dateBounds.endIso, dateBounds.startIso, teamUserIds],
+    [currentRole, dateBounds.endIso, dateBounds.startIso, roleOps.callLogs, teamUserIds],
   );
 
   const filteredFollowups = useMemo(
@@ -340,7 +335,7 @@ export function useMarketingHeadData() {
     const weeklyMap = new Map<string, { totalCalls: number; connectedCalls: number }>();
     const monthlyMap = new Map<string, { totalCalls: number; connectedCalls: number }>();
 
-    for (const c of callLogs) {
+    for (const c of roleOps.callLogs) {
       const isoDay = c.interactionDate.slice(0, 10);
       if (!isoDay) continue;
       const isConn = c.outcome.trim().toLowerCase() === "connected";
@@ -379,7 +374,7 @@ export function useMarketingHeadData() {
       weekly: sortMap(weeklyMap, 6),
       monthly: sortMap(monthlyMap, 6),
     };
-  }, [callLogs]);
+  }, [roleOps.callLogs]);
 
   return {
     session,

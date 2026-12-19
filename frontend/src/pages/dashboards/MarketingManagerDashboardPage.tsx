@@ -46,6 +46,7 @@ import {
 } from "@/hooks";
 import {
   CounsellorDetailModal,
+  CrmActivityGraphCard,
   LeaderboardCard,
   LeadFormModal,
   MultiCounsellorAssignModal,
@@ -600,6 +601,28 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                 );
               })}
             </section>
+          ) : null}
+
+          {(showOverviewKpis || showReportsSection) ? (
+            <CrmActivityGraphCard
+              title="Marketing Activity Graph — Calls Connected, Demos, Admissions & Follow-ups"
+              description="Switch between Demo, Admission, Call Connected, and Follow-up trends filtered by Employee, Date, or Month."
+              leads={data.teamLeads}
+              followups={data.workspace.followups}
+              callLogs={data.roleOps.callLogs}
+              demos={data.roleOps.demos}
+              admissions={data.roleOps.admissions}
+              employees={
+                data.session?.role === "marketing_manager"
+                  ? data.authorizedCounsellors.map((c) => ({
+                      userId: c.userId,
+                      membershipId: c.membershipId,
+                      fullName: c.fullName,
+                      designation: c.roleName,
+                    }))
+                  : data.workspace.employees
+              }
+            />
           ) : null}
 
           {showTeamTable ? (

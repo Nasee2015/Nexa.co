@@ -46,6 +46,8 @@ try {
     mapDatabaseRoleNameToCrmRole,
     validateAndNormalizeIndianMobile,
     resolveCrmPermissions,
+    buildCrmActivitySeries,
+    collectActivityMonths,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { WAYTONE_PLANNED_MODULES } = await vite.ssrLoadModule(
     "/frontend/src/modules/index.ts"
@@ -754,6 +756,78 @@ try {
     assert.equal(typeof pagesMod.ResetPasswordPage, "function")
     assert.equal(typeof pagesMod.UnauthorizedPage, "function")
     assert.equal(typeof pagesMod.UserManagementPage, "function")
+  })
+
+  await test("Activity trend graph aggregates Calls Connected, Demo, Admission, Follow-up with Employee, Date & Month filters", () => {
+    const sampleLeads = [
+      { id: "l-1", stageName: "Admission", status: "Converted", assignedTo: "u-1", enquiryDate: "2026-12-10", updatedAt: "2026-12-15T10:00:00Z", createdAt: "2026-12-10T09:00:00Z" },
+      { id: "l-2", stageName: "Demo Booked", status: "Open", assignedTo: "u-2", enquiryDate: "2026-11-20", updatedAt: "2026-11-20T09:00:00Z", createdAt: "2026-11-20T09:00:00Z" },
+    ]
+    const sampleFollowups = [
+      { id: "f-1", leadId: "l-1", assignedTo: "u-1", scheduledDate: "2026-12-19", followupDate: "2026-12-19T10:30:00Z", status: "Scheduled" },
+      { id: "f-2", leadId: "l-2", assignedTo: "u-2", scheduledDate: "2026-12-19", followupDate: "2026-12-19T11:00:00Z", status: "Completed" },
+    ]
+    const sampleCalls = [
+      { id: "c-1", leadId: "l-1", employeeId: "u-1", interactionDate: "2026-12-19T09:15:00Z", outcome: "Connected" },
+      { id: "c-2", leadId: "l-1", employeeId: "u-1", interactionDate: "2026-12-19T09:30:00Z", outcome: "No Answer" },
+    ]
+    const sampleDemos = [
+      { demoId: "d-1", leadId: "l-1", counsellorId: "u-1", mentorId: "m-1", scheduledDate: "2026-12-12", assignedDate: "2026-12-11" },
+    ]
+    const sampleAdmissions = [
+      { id: "a-1", leadId: "l-1", counsellorId: "u-1", paymentDate: "2026-12-15", confirmedAt: "2026-12-15T12:00:00Z" },
+    ]
+
+    const months = collectActivityMonths({
+      leads: sampleLeads,
+      followups: sampleFollowups,
+      callLogs: sampleCalls,
+      demos: sampleDemos,
+      admissions: sampleAdmissions,
+    })
+    assert.ok(months.includes("2026-12"))
+    assert.ok(months.includes("2026-11"))
+
+    const allSeries = buildCrmActivitySeries({
+      leads: sampleLeads,
+      followups: sampleFollowups,
+      callLogs: sampleCalls,
+      demos: sampleDemos,
+      admissions: sampleAdmissions,
+    })
+    assert.equal(allSeries.totals.callConnected, 1)
+    assert.equal(allSeries.totals.demo, 2)
+    assert.equal(allSeries.totals.admission, 1)
+    assert.equal(allSeries.totals.followup, 2)
+    assert.equal(allSeries.granularity, "month")
+
+    const empSeries = buildCrmActivitySeries({
+      leads: sampleLeads,
+      followups: sampleFollowups,
+      callLogs: sampleCalls,
+      demos: sampleDemos,
+      admissions: sampleAdmissions,
+      employeeId: "u-1",
+      monthFilter: "2026-12",
+    })
+    assert.equal(empSeries.totals.callConnected, 1)
+    assert.equal(empSeries.totals.demo, 1)
+    assert.equal(empSeries.totals.admission, 1)
+    assert.equal(empSeries.totals.followup, 1)
+    assert.equal(empSeries.granularity, "day")
+
+    const daySeries = buildCrmActivitySeries({
+      leads: sampleLeads,
+      followups: sampleFollowups,
+      callLogs: sampleCalls,
+      demos: sampleDemos,
+      admissions: sampleAdmissions,
+      dateFilter: "2026-12-19",
+    })
+    assert.equal(daySeries.totals.callConnected, 1)
+    assert.equal(daySeries.totals.followup, 2)
+    assert.equal(daySeries.totals.demo, 0)
+    assert.equal(daySeries.totals.admission, 0)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

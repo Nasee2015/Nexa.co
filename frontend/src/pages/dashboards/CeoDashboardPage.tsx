@@ -19,7 +19,12 @@ import {
   type DataTableColumn,
 } from "@/components";
 import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
-import { CrmReportsSection, LeaderboardCard, LeadFormModal } from "@/modules/crm";
+import {
+  CrmActivityGraphCard,
+  CrmReportsSection,
+  LeaderboardCard,
+  LeadFormModal,
+} from "@/modules/crm";
 import type { CrmPointTransactionRecord } from "@/types";
 import { formatDateTime } from "@/utils";
 
@@ -115,6 +120,17 @@ export const CeoDashboardPage: React.FC = () => {
               );
             })}
           </section>
+
+          <CrmActivityGraphCard
+            title="CEO Activity Graph — Calls Connected, Demos, Admissions & Follow-ups"
+            description="Switch between Demo, Admission, Call Connected, and Follow-up metrics filtered by Employee, Date, or Month."
+            leads={workspace.leads}
+            followups={workspace.followups}
+            callLogs={roleOps.callLogs}
+            demos={roleOps.demos}
+            admissions={roleOps.admissions}
+            employees={workspace.employees}
+          />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>

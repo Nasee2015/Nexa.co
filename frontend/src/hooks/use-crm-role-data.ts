@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  fetchCrmAdmissionRecords,
+  fetchCrmCallLogs,
   fetchCrmCallStats,
   fetchCrmFaqs,
   fetchCrmLeaderboard,
@@ -9,6 +11,8 @@ import {
   type CrmCallStatsSummary,
 } from "@/services";
 import type {
+  CrmAdmissionRecord,
+  CrmCallLogRecord,
   CrmDemoBookingRecord,
   CrmEmployeeOption,
   CrmFaqRecord,
@@ -21,6 +25,8 @@ import { useAuth } from "./use-auth";
 
 export interface CrmRoleOperationsData {
   callStats: CrmCallStatsSummary;
+  callLogs: CrmCallLogRecord[];
+  admissions: CrmAdmissionRecord[];
   leaderboard: CrmLeaderboardEntry[];
   pointTransactions: CrmPointTransactionRecord[];
   demos: CrmDemoBookingRecord[];
@@ -47,6 +53,8 @@ export function useCrmRoleOperations(
     myTotalCallsToday: 0,
     myConnectedCalls: 0,
   });
+  const [callLogs, setCallLogs] = useState<CrmCallLogRecord[]>([]);
+  const [admissions, setAdmissions] = useState<CrmAdmissionRecord[]>([]);
   const [leaderboard, setLeaderboard] = useState<CrmLeaderboardEntry[]>([]);
   const [pointTransactions, setPointTransactions] = useState<CrmPointTransactionRecord[]>([]);
   const [demos, setDemos] = useState<CrmDemoBookingRecord[]>([]);
@@ -68,8 +76,10 @@ export function useCrmRoleOperations(
 
     async function load() {
       try {
-        const [callsRes, lbRes, ptRes, demoRes, faqRes, staffRes] = await Promise.all([
+        const [callsRes, callLogRes, admRes, lbRes, ptRes, demoRes, faqRes, staffRes] = await Promise.all([
           fetchCrmCallStats(companyId!, session!.userId),
+          fetchCrmCallLogs(companyId!, employees),
+          fetchCrmAdmissionRecords(companyId!, employees),
           fetchCrmLeaderboard(companyId!),
           fetchCrmPointTransactions(companyId!, employees),
           fetchRoleScopedDemos(companyId!, session, employees),
@@ -81,6 +91,8 @@ export function useCrmRoleOperations(
 
         if (!isCancelled) {
           setCallStats(callsRes);
+          setCallLogs(callLogRes);
+          setAdmissions(admRes);
           setLeaderboard(lbRes);
           setPointTransactions(ptRes);
           setDemos(demoRes);
@@ -106,6 +118,8 @@ export function useCrmRoleOperations(
 
   return {
     callStats,
+    callLogs,
+    admissions,
     leaderboard,
     pointTransactions,
     demos,
