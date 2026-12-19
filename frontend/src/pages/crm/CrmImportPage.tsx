@@ -18,6 +18,11 @@ import { formatDateTime } from "@/utils";
 
 export const CrmImportPage: React.FC = () => {
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
+  const isInitialLoading =
+    isLoading &&
+    !workspace.schemaReady &&
+    workspace.leads.length === 0 &&
+    workspace.importJobs.length === 0;
 
   const historyColumns: DataTableColumn<CrmImportJobRecord>[] = [
     {
@@ -58,9 +63,9 @@ export const CrmImportPage: React.FC = () => {
       />
 
       {error ? <ErrorState description={error} onRetry={refresh} /> : null}
-      {isLoading ? <LoadingState label="Loading import workspace..." rows={4} /> : null}
+      {isInitialLoading ? <LoadingState label="Loading import workspace..." rows={4} /> : null}
 
-      {!isLoading && !error ? (
+      {!isInitialLoading && !error ? (
         <>
           <LeadBulkImportWizard
             companyId={workspace.companyId}
