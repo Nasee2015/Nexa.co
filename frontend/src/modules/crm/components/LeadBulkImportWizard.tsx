@@ -39,6 +39,7 @@ import type {
 import {
   autoSuggestColumnMapping,
   buildImportErrorCsv,
+  buildLeadImportTemplateCsv,
   buildLeadImportTemplateXlsx,
   CRM_IMPORT_TARGET_FIELDS,
   CRM_TEMPLATE_HEADERS,
@@ -136,6 +137,18 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     anchor.click();
     URL.revokeObjectURL(url);
     toast.success("Downloaded blank Waytone CRM Excel template");
+  };
+
+  const handleDownloadSampleCsv = () => {
+    const csv = buildLeadImportTemplateCsv({ includeSampleRow: true });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "waytone-crm-sample-leads.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Downloaded Waytone CRM sample CSV template");
   };
 
   const handleFileChange = async (file: File | undefined) => {
@@ -427,6 +440,16 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               Download Blank Excel Template (.xlsx)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadSampleCsv}
+              className="gap-1.5"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download Sample CSV (.csv)
             </Button>
             {step > 1 ? (
               <Button type="button" variant="outline" size="sm" onClick={resetWizard}>

@@ -41,6 +41,7 @@ try {
     autoSuggestColumnMapping,
     evaluateImportRows,
     buildImportErrorCsv,
+    buildLeadImportTemplateCsv,
     buildLeadImportTemplateXlsx,
     CRM_TEMPLATE_HEADERS,
     mapDatabaseRoleNameToCrmRole,
@@ -1034,6 +1035,10 @@ try {
     assert.equal(outcomeSummary.counts.pendingAdmission, 1)
     assert.equal(outcomeSummary.items.find((i) => i.demo.demoId === "d2")?.whatHappened.includes("Fee concern"), true)
     assert.equal(outcomeSummary.items.find((i) => i.demo.demoId === "d3")?.outcomeBucket, "not_taken")
+
+    const csvSampleOut = buildLeadImportTemplateCsv({ includeSampleRow: true })
+    assert.ok(csvSampleOut.startsWith("Phone Number,Parent Name,Student Name,Student Class,Interested Course,Lead Source,Notes"))
+    assert.ok(csvSampleOut.includes("9876543210"))
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

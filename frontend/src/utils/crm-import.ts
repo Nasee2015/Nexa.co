@@ -631,3 +631,16 @@ export function buildLeadImportTemplateXlsx(
 
   return buildXlsxWorkbook("Waytone Leads Template", sheetRows);
 }
+
+/**
+ * Generates a downloadable .csv template with column headers (Phone Number, Parent Name,
+ * Student Name, Student Class, Interested Course, Lead Source, Notes) and optional sample row.
+ */
+export function buildLeadImportTemplateCsv(
+  options: { includeSampleRow?: boolean } = { includeSampleRow: true },
+): string {
+  const rows: string[][] = options.includeSampleRow
+    ? [[...CRM_TEMPLATE_SAMPLE_ILLUSTRATION]]
+    : [];
+  return buildCsvDocument([...CRM_TEMPLATE_HEADERS], rows);
+}

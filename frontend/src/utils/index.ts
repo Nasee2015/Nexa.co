@@ -25,6 +25,7 @@ export {
   autoSuggestColumnMapping,
   buildCsvDocument,
   buildImportErrorCsv,
+  buildLeadImportTemplateCsv,
   buildLeadImportTemplateXlsx,
   buildXlsxWorkbook,
   computeFileIdempotencyKey,
