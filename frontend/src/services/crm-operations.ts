@@ -1602,6 +1602,17 @@ export async function requestLeadDeletion(input: {
   return String(data ?? "");
 }
 
+function isMissingRpcError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const msg = (err.message ?? "").toLowerCase();
+  return (
+    err.code === "PGRST202" ||
+    err.code === "42883" ||
+    msg.includes("could not find the function") ||
+    msg.includes("schema cache")
+  );
+}
+
 export async function approveLeadDeletionRequest(input: {
   companyId: string;
   requestId: string;
@@ -1647,5 +1658,50 @@ export async function ceoPermanentlyDeleteLead(input: {
     p_reason: input.reason?.trim() ?? "",
   });
 
-  if (error) throw new Error(error.message);
+  if (!error) {
+    return;
+  }
+
+  // Fallback for CEO when migration RPC is not yet in PostgREST schema cache:
+  // relies on existing `leads_delete_ceo` RLS policy (CEO-only permanent DELETE).
+  if (!isMissingRpcError(error)) {
+    throw new Error(error.message);
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) {
+    throw new Error("Active CEO session required.");
+  }
+
+  // Best-effort audit log before deleting
+  try {
+    await supabase.from("crm_audit_logs").insert({
+      company_id: input.companyId,
+      user_id: userData.user.id,
+      action: "lead_permanently_deleted",
+      module: "crm",
+      record_type: "lead",
+      record_id: input.leadId,
+      metadata: {
+        reason: input.reason?.trim() || "Permanently deleted directly by CEO",
+      },
+    });
+  } catch {
+    // Non-blocking if audit table policy differs
+  }
+
+  const { error: deleteErr } = await supabase
+    .from("leads")
+    .delete()
+    .eq("id", input.leadId)
+    .eq("company_id", input.companyId);
+
+  if (deleteErr) {
+    if (deleteErr.message.toLowerCase().includes("foreign key") || deleteErr.code === "23503") {
+      throw new Error(
+        "This converted lead has linked admission/conversion records. Run the latest SQL migration in Supabase SQL Editor so CEO deletion cleans linked admission records safely.",
+      );
+    }
+    throw new Error(deleteErr.message);
+  }
 }
