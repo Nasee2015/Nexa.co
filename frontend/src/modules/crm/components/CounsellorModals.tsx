@@ -390,7 +390,6 @@ const CallReportFormBody: React.FC<{
   const [nextFollowupDate, setNextFollowupDate] = React.useState(
     () => lead.nextFollowupDate || getIstDateOffsetIso(1),
   );
-  const [nextFollowupTime, setNextFollowupTime] = React.useState(lead.nextFollowupTime || "11:00 AM");
   const [loggedAtLabel] = React.useState(() => formatDateTime(new Date().toISOString()));
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -449,7 +448,7 @@ const CallReportFormBody: React.FC<{
         notes: notes.trim(),
         followupRequired: withFollowup,
         nextFollowupDate: withFollowup ? nextFollowupDate : null,
-        nextFollowupTime: withFollowup ? nextFollowupTime : "",
+        nextFollowupTime: "",
       });
       toast.success(
         withFollowup
@@ -594,7 +593,7 @@ const CallReportFormBody: React.FC<{
 
               <div className="space-y-2.5 rounded-lg border border-border bg-secondary/40 p-3">
                 <p className="text-xs font-semibold text-foreground">
-                  Step 2: Set Next Follow-up Date & Time (IST)
+                  Step 2: Set Next Follow-up Date (IST)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   <Button
@@ -625,22 +624,13 @@ const CallReportFormBody: React.FC<{
                     +3 Days
                   </Button>
                 </div>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <DatePickerField
-                    id="call-followup-date"
-                    label="Next Follow-up Date"
-                    required
-                    value={nextFollowupDate}
-                    onChange={setNextFollowupDate}
-                  />
-                  <TextInputField
-                    id="call-followup-time"
-                    label="Next Follow-up Time"
-                    value={nextFollowupTime}
-                    onChange={setNextFollowupTime}
-                    placeholder="e.g. 11:00 AM"
-                  />
-                </div>
+                <DatePickerField
+                  id="call-followup-date"
+                  label="Next Follow-up Date"
+                  required
+                  value={nextFollowupDate}
+                  onChange={setNextFollowupDate}
+                />
               </div>
             </div>
           )}

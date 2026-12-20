@@ -736,7 +736,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   <p className="leading-snug">
                     <span className="font-semibold text-primary">First-time guide:</span>{" "}
                     1. Start with &quot;To Call Today&quot; (red cards are overdue) → 2. Tap{" "}
-                    <span className="font-semibold">Call</span> and save a compulsory note → 3. Set next follow-up date &amp; time.
+                    <span className="font-semibold">Call</span> and save a compulsory note → 3. Set next follow-up date.
                   </p>
                   <button
                     type="button"
