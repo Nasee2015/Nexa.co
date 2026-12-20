@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CheckCircle2, Layers, PhoneCall, Plus, Trophy, Users } from "lucide-react";
+import { CheckCircle2, Layers, PhoneCall, Plus, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -27,7 +27,7 @@ import {
   LeadFormModal,
 } from "@/modules/crm";
 import type { CrmPointTransactionRecord } from "@/types";
-import { formatDateTime, resolveCompactCardAppearance } from "@/utils";
+import { formatDateTime, getTodayIstIso, resolveCompactCardAppearance, toIstDateIso } from "@/utils";
 
 export const CeoDashboardPage: React.FC = () => {
   const { session } = useAuth();
@@ -35,14 +35,32 @@ export const CeoDashboardPage: React.FC = () => {
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
   const [isAddOpen, setIsAddOpen] = React.useState(false);
 
-  const overallPoints = React.useMemo(
-    () => roleOps.leaderboard.reduce((sum, entry) => sum + entry.totalPoints, 0),
-    [roleOps.leaderboard],
+  const [todayIst] = React.useState(() => getTodayIstIso());
+
+  const calledTodayCount = React.useMemo(
+    () =>
+      new Set(
+        roleOps.callLogs
+          .filter((c) => toIstDateIso(c.interactionDate) === todayIst)
+          .map((c) => c.leadId),
+      ).size,
+    [roleOps.callLogs, todayIst],
   );
 
   const uniqueFollowupLeadCount = React.useMemo(
     () => new Set(workspace.followups.map((f) => f.leadId)).size,
     [workspace.followups],
+  );
+
+  const uniqueDemoLeadCount = React.useMemo(
+    () =>
+      new Set([
+        ...roleOps.demos.map((d) => d.leadId),
+        ...workspace.leads
+          .filter((l) => l.stageName === "Demo Booked" || l.stageName === "Demo Completed")
+          .map((l) => l.id),
+      ]).size,
+    [roleOps.demos, workspace.leads],
   );
 
   const leadStatusBreakdown = React.useMemo(() => {
@@ -94,15 +112,14 @@ export const CeoDashboardPage: React.FC = () => {
 
   const kpis = [
     { label: "Total Leads", value: workspace.metrics.totalLeads, icon: Users },
-    { label: "Total Admissions", value: workspace.metrics.admissionsConverted, icon: CheckCircle2 },
-    { label: "Total Calls", value: roleOps.callStats.totalCalls, icon: PhoneCall },
-    { label: "Total Follow-ups", value: uniqueFollowupLeadCount, icon: Layers },
-    { label: "Total Demo Bookings", value: roleOps.demos.length, icon: Layers },
-    { label: "Overall Points", value: overallPoints, icon: Trophy },
+    { label: "Called Today", value: calledTodayCount, icon: PhoneCall },
+    { label: "Follow-up", value: uniqueFollowupLeadCount, icon: Layers },
+    { label: "Demo", value: uniqueDemoLeadCount, icon: Layers },
+    { label: "Admission", value: workspace.metrics.admissionsConverted, icon: CheckCircle2 },
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title="CEO Dashboard"
         description={`Executive CRM Overview — ${session?.fullName ?? "Waytone CEO"}`}
@@ -131,19 +148,26 @@ export const CeoDashboardPage: React.FC = () => {
 
       {!isLoading && !error ? (
         <>
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <section
+            aria-label="CEO Summary KPIs"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5"
+          >
             {kpis.map((item) => {
               const Icon = item.icon;
               return (
-                <Card key={item.label}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                        <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
+                <Card key={item.label} className="shadow-2xs">
+                  <CardContent className="px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-[11px] font-medium text-muted-foreground">
+                          {item.label}
+                        </p>
+                        <p className="text-lg font-bold leading-tight text-foreground tabular-nums">
+                          {item.value}
+                        </p>
                       </div>
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary">
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
                     </div>
                   </CardContent>
