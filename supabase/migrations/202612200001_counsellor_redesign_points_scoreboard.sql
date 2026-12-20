@@ -780,10 +780,10 @@ BEGIN
   )
   RETURNING id INTO v_req_id;
 
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
   VALUES (
-    p_company_id, v_uid, 'lead_delete_requested', 'crm', 'lead_delete_request', v_req_id,
-    jsonb_build_object('lead_id', p_lead_id, 'lead_name', v_lead.lead_name, 'reason', v_clean_reason)
+    p_company_id, p_lead_id, 'lead_delete_requested', v_uid,
+    jsonb_build_object('request_id', v_req_id, 'lead_name', v_lead.lead_name, 'reason', v_clean_reason)
   );
 
   FOR v_ceo IN
@@ -841,9 +841,9 @@ BEGIN
     RAISE EXCEPTION 'This delete request has already been reviewed.' USING ERRCODE = 'check_violation';
   END IF;
 
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
   VALUES (
-    p_company_id, v_uid, 'lead_permanently_deleted', 'crm', 'lead', COALESCE(v_req.lead_id, v_req.id),
+    p_company_id, v_req.lead_id, 'lead_permanently_deleted', v_uid,
     jsonb_build_object(
       'request_id', v_req.id,
       'lead_name', v_req.lead_name,
@@ -920,10 +920,10 @@ BEGIN
       reviewed_at = timezone('utc', now())
   WHERE id = p_request_id AND company_id = p_company_id;
 
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
   VALUES (
-    p_company_id, v_uid, 'lead_delete_rejected', 'crm', 'lead_delete_request', v_req.id,
-    jsonb_build_object('lead_id', v_req.lead_id, 'lead_name', v_req.lead_name, 'review_notes', v_notes)
+    p_company_id, v_req.lead_id, 'lead_delete_rejected', v_uid,
+    jsonb_build_object('request_id', v_req.id, 'lead_name', v_req.lead_name, 'review_notes', v_notes)
   );
 
   IF v_req.requested_by IS NOT NULL AND v_req.requested_by <> v_uid THEN
@@ -992,9 +992,9 @@ BEGIN
     v_uid, 'ceo', v_clean_reason, 'Approved', v_uid, v_clean_reason, timezone('utc', now())
   );
 
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
   VALUES (
-    p_company_id, v_uid, 'lead_permanently_deleted', 'crm', 'lead', p_lead_id,
+    p_company_id, p_lead_id, 'lead_permanently_deleted', v_uid,
     jsonb_build_object('lead_name', v_lead.lead_name, 'lead_phone', v_lead.phone, 'reason', v_clean_reason)
   );
 
@@ -1004,3 +1004,6 @@ BEGIN
 END;
 $$;
 GRANT EXECUTE ON FUNCTION public.ceo_permanently_delete_lead(uuid, uuid, text) TO authenticated;
+
+
+NOTIFY pgrst, 'reload schema';

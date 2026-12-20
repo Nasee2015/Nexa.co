@@ -1677,11 +1677,9 @@ export async function ceoPermanentlyDeleteLead(input: {
   try {
     await supabase.from("crm_audit_logs").insert({
       company_id: input.companyId,
-      user_id: userData.user.id,
+      lead_id: input.leadId,
       action: "lead_permanently_deleted",
-      module: "crm",
-      record_type: "lead",
-      record_id: input.leadId,
+      actor_id: userData.user.id,
       metadata: {
         reason: input.reason?.trim() || "Permanently deleted directly by CEO",
       },

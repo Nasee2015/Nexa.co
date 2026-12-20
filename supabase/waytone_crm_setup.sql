@@ -2096,8 +2096,8 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.lead_delete_requests WHERE company_id = p_company_id AND lead_id = p_lead_id AND status = 'Pending') THEN RAISE EXCEPTION 'A delete request for this lead is already pending CEO approval.' USING ERRCODE = 'unique_violation'; END IF;
   INSERT INTO public.lead_delete_requests (company_id, lead_id, lead_name, lead_phone, lead_stage, requested_by, requester_role, reason, status)
   VALUES (p_company_id, p_lead_id, v_lead.lead_name, COALESCE(v_lead.phone, ''), COALESCE(v_stage_name, 'New Enquiry'), v_uid, v_role, v_clean_reason, 'Pending') RETURNING id INTO v_req_id;
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
-  VALUES (p_company_id, v_uid, 'lead_delete_requested', 'crm', 'lead_delete_request', v_req_id, jsonb_build_object('lead_id', p_lead_id, 'lead_name', v_lead.lead_name, 'reason', v_clean_reason));
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
+  VALUES (p_company_id, p_lead_id, 'lead_delete_requested', v_uid, jsonb_build_object('request_id', v_req_id, 'lead_name', v_lead.lead_name, 'reason', v_clean_reason));
   FOR v_ceo IN SELECT cm.user_id FROM public.company_memberships cm JOIN public.roles r ON r.id = cm.role_id WHERE cm.company_id = p_company_id AND cm.status = 'active' AND lower(r.name) IN ('company ceo', 'ceo') AND cm.user_id <> v_uid LOOP
     INSERT INTO public.notifications (company_id, user_id, title, message, notification_type, category, reference_type, reference_id, action_route)
     VALUES (p_company_id, v_ceo.user_id, 'Lead Delete Approval Needed', 'Delete requested for "' || v_lead.lead_name || '": ' || v_clean_reason, 'lead_delete_request', 'CRM', 'lead_delete_request', v_req_id::text, '/dashboard/ceo') ON CONFLICT DO NOTHING;
@@ -2114,8 +2114,8 @@ BEGIN
   SELECT * INTO v_req FROM public.lead_delete_requests WHERE id = p_request_id AND company_id = p_company_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Delete request not found.' USING ERRCODE = 'no_data_found'; END IF;
   IF v_req.status <> 'Pending' THEN RAISE EXCEPTION 'This delete request has already been reviewed.' USING ERRCODE = 'check_violation'; END IF;
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
-  VALUES (p_company_id, v_uid, 'lead_permanently_deleted', 'crm', 'lead', COALESCE(v_req.lead_id, v_req.id), jsonb_build_object('request_id', v_req.id, 'lead_name', v_req.lead_name, 'lead_phone', v_req.lead_phone, 'requested_by', v_req.requested_by, 'reason', v_req.reason, 'review_notes', v_notes));
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
+  VALUES (p_company_id, v_req.lead_id, 'lead_permanently_deleted', v_uid, jsonb_build_object('request_id', v_req.id, 'lead_name', v_req.lead_name, 'lead_phone', v_req.lead_phone, 'requested_by', v_req.requested_by, 'reason', v_req.reason, 'review_notes', v_notes));
   UPDATE public.lead_delete_requests SET status = 'Approved', reviewed_by = v_uid, review_notes = v_notes, reviewed_at = timezone('utc', now()), lead_id = NULL WHERE id = p_request_id AND company_id = p_company_id;
   IF v_req.lead_id IS NOT NULL THEN
     DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
@@ -2138,8 +2138,8 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'Delete request not found.' USING ERRCODE = 'no_data_found'; END IF;
   IF v_req.status <> 'Pending' THEN RAISE EXCEPTION 'This delete request has already been reviewed.' USING ERRCODE = 'check_violation'; END IF;
   UPDATE public.lead_delete_requests SET status = 'Rejected', reviewed_by = v_uid, review_notes = v_notes, reviewed_at = timezone('utc', now()) WHERE id = p_request_id AND company_id = p_company_id;
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
-  VALUES (p_company_id, v_uid, 'lead_delete_rejected', 'crm', 'lead_delete_request', v_req.id, jsonb_build_object('lead_id', v_req.lead_id, 'lead_name', v_req.lead_name, 'review_notes', v_notes));
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
+  VALUES (p_company_id, v_req.lead_id, 'lead_delete_rejected', v_uid, jsonb_build_object('request_id', v_req.id, 'lead_name', v_req.lead_name, 'review_notes', v_notes));
   IF v_req.requested_by IS NOT NULL AND v_req.requested_by <> v_uid THEN
     INSERT INTO public.notifications (company_id, user_id, title, message, notification_type, category, reference_type, reference_id, action_route)
     VALUES (p_company_id, v_req.requested_by, 'Lead Delete Rejected', 'CEO rejected deletion request for "' || v_req.lead_name || '".', 'lead_delete_rejected', 'CRM', 'lead_delete_request', v_req.id::text, '/crm/leads') ON CONFLICT DO NOTHING;
@@ -2158,8 +2158,8 @@ BEGIN
   UPDATE public.lead_delete_requests SET status = 'Approved', reviewed_by = v_uid, review_notes = v_clean_reason, reviewed_at = timezone('utc', now()), lead_id = NULL WHERE company_id = p_company_id AND lead_id = p_lead_id AND status = 'Pending';
   INSERT INTO public.lead_delete_requests (company_id, lead_id, lead_name, lead_phone, lead_stage, requested_by, requester_role, reason, status, reviewed_by, review_notes, reviewed_at)
   VALUES (p_company_id, NULL, v_lead.lead_name, COALESCE(v_lead.phone, ''), COALESCE(v_stage_name, ''), v_uid, 'ceo', v_clean_reason, 'Approved', v_uid, v_clean_reason, timezone('utc', now()));
-  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
-  VALUES (p_company_id, v_uid, 'lead_permanently_deleted', 'crm', 'lead', p_lead_id, jsonb_build_object('lead_name', v_lead.lead_name, 'lead_phone', v_lead.phone, 'reason', v_clean_reason));
+  INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
+  VALUES (p_company_id, p_lead_id, 'lead_permanently_deleted', v_uid, jsonb_build_object('lead_name', v_lead.lead_name, 'lead_phone', v_lead.phone, 'reason', v_clean_reason));
   DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = p_lead_id;
   DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = p_lead_id;
   DELETE FROM public.leads WHERE id = p_lead_id AND company_id = p_company_id;
