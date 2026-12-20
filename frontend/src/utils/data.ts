@@ -191,3 +191,192 @@ export function resolveCompactCardAppearance(lead: {
     isDarkBg: false,
   };
 }
+
+export interface SourcePieSlice {
+  readonly key: "admission" | "followup" | "not_interested" | "not_responding";
+  readonly label: string;
+  readonly count: number;
+  readonly percentage: number;
+  readonly color: string;
+}
+
+export interface SourcePieBreakdownResult {
+  readonly totalMatchingLeads: number;
+  readonly categorizedTotal: number;
+  readonly slices: readonly SourcePieSlice[];
+}
+
+export function computeSourcePieBreakdown(
+  leads: ReadonlyArray<{
+    sourceName?: string | null;
+    stageName?: string | null;
+    status?: string | null;
+    latestCallOutcome?: string | null;
+    lossReasonName?: string | null;
+  }>,
+  selectedSource: string,
+): SourcePieBreakdownResult {
+  const normalizedTarget = selectedSource.trim().toLowerCase();
+  const matchingLeads =
+    !normalizedTarget || normalizedTarget === "all"
+      ? leads
+      : leads.filter(
+          (l) => (l.sourceName ?? "").trim().toLowerCase() === normalizedTarget,
+        );
+
+  let admission = 0;
+  let followup = 0;
+  let notInterested = 0;
+  let notResponding = 0;
+
+  for (const lead of matchingLeads) {
+    const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+    const statusLower = (lead.status ?? "").trim().toLowerCase();
+    const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+    const lossLower = (lead.lossReasonName ?? "").trim().toLowerCase();
+
+    if (
+      statusLower === "converted" ||
+      statusLower === "won" ||
+      stageLower === "admission" ||
+      stageLower === "admission won"
+    ) {
+      admission += 1;
+    } else if (
+      outcomeLower === "not interested" ||
+      lossLower.includes("not interested") ||
+      statusLower === "lost" ||
+      stageLower === "lost"
+    ) {
+      notInterested += 1;
+    } else if (
+      outcomeLower === "not connected" ||
+      outcomeLower === "call not connected" ||
+      outcomeLower === "busy" ||
+      outcomeLower === "switched off" ||
+      outcomeLower === "no answer" ||
+      stageLower === "call not connected" ||
+      stageLower === "not connected" ||
+      stageLower === "busy" ||
+      lossLower.includes("unreachable")
+    ) {
+      notResponding += 1;
+    } else if (stageLower === "follow-up" || stageLower === "followup") {
+      followup += 1;
+    }
+  }
+
+  const categorizedTotal = admission + followup + notInterested + notResponding;
+  const pct = (count: number) =>
+    categorizedTotal > 0 ? Math.round((count / categorizedTotal) * 100) : 0;
+
+  return {
+    totalMatchingLeads: matchingLeads.length,
+    categorizedTotal,
+    slices: [
+      {
+        key: "admission",
+        label: "Admission",
+        count: admission,
+        percentage: pct(admission),
+        color: "#16A34A",
+      },
+      {
+        key: "followup",
+        label: "Follow-up",
+        count: followup,
+        percentage: pct(followup),
+        color: "#2563EB",
+      },
+      {
+        key: "not_interested",
+        label: "Not Interested",
+        count: notInterested,
+        percentage: pct(notInterested),
+        color: "#DC2626",
+      },
+      {
+        key: "not_responding",
+        label: "Not Responding",
+        count: notResponding,
+        percentage: pct(notResponding),
+        color: "#0F172A",
+      },
+    ],
+  };
+}
+
+export interface CounsellorAdmissionLeaderRow {
+  readonly rank: number;
+  readonly userId: string;
+  readonly fullName: string;
+  readonly admissionsCount: number;
+  readonly points: number;
+}
+
+export function computeCounsellorAdmissionLeaderboard(
+  staffDirectory: ReadonlyArray<{
+    userId: string;
+    fullName: string;
+    role: string;
+    accountStatus?: string;
+  }>,
+  leads: ReadonlyArray<{
+    id: string;
+    assignedTo?: string | null;
+    status?: string | null;
+    stageName?: string | null;
+  }>,
+  admissions: ReadonlyArray<{
+    leadId: string;
+    counsellorId?: string | null;
+  }>,
+): CounsellorAdmissionLeaderRow[] {
+  const counsellors = staffDirectory.filter(
+    (s) => s.role === "academic_counsellor" && s.accountStatus !== "inactive",
+  );
+
+  const admissionLeadsByUser = new Map<string, Set<string>>();
+  for (const c of counsellors) {
+    admissionLeadsByUser.set(c.userId, new Set<string>());
+  }
+
+  for (const adm of admissions) {
+    if (adm.counsellorId && admissionLeadsByUser.has(adm.counsellorId)) {
+      admissionLeadsByUser.get(adm.counsellorId)!.add(adm.leadId);
+    }
+  }
+
+  for (const lead of leads) {
+    const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+    const statusLower = (lead.status ?? "").trim().toLowerCase();
+    const isConverted =
+      statusLower === "converted" ||
+      statusLower === "won" ||
+      stageLower === "admission" ||
+      stageLower === "admission won";
+    if (isConverted && lead.assignedTo && admissionLeadsByUser.has(lead.assignedTo)) {
+      admissionLeadsByUser.get(lead.assignedTo)!.add(lead.id);
+    }
+  }
+
+  const rows = counsellors
+    .map((c) => {
+      const admissionsCount = admissionLeadsByUser.get(c.userId)?.size ?? 0;
+      return {
+        userId: c.userId,
+        fullName: c.fullName,
+        admissionsCount,
+        points: admissionsCount * 10,
+      };
+    })
+    .sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points;
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+  return rows.map((row, index) => ({
+    rank: index + 1,
+    ...row,
+  }));
+}

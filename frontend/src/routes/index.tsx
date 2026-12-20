@@ -45,7 +45,39 @@ export const AppRoutes: React.FC = () => {
             path="/dashboard/ceo"
             element={
               <ProtectedRoute allowedRoles={["ceo"]}>
-                <CeoDashboardPage />
+                <CeoDashboardPage section="overview" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ceo/lead-status"
+            element={
+              <ProtectedRoute allowedRoles={["ceo"]}>
+                <CeoDashboardPage section="lead-status" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ceo/delete-approvals"
+            element={
+              <ProtectedRoute allowedRoles={["ceo"]}>
+                <CeoDashboardPage section="delete-approvals" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ceo/audit-ledger"
+            element={
+              <ProtectedRoute allowedRoles={["ceo"]}>
+                <CeoDashboardPage section="audit-ledger" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ceo/activity-history"
+            element={
+              <ProtectedRoute allowedRoles={["ceo"]}>
+                <CeoDashboardPage section="activity-history" />
               </ProtectedRoute>
             }
           />

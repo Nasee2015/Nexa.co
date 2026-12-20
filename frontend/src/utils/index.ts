@@ -43,6 +43,8 @@ export {
 } from "./crm-permissions";
 export { formatCurrencyINR } from "./currency";
 export {
+  computeCounsellorAdmissionLeaderboard,
+  computeSourcePieBreakdown,
   filterCollection,
   formatFileSize,
   normalizeErrorMessage,
@@ -51,7 +53,10 @@ export {
   resolveDefaultDirectContactSourceValue,
   type CompactCardAppearance,
   type CompactCardStatusTone,
+  type CounsellorAdmissionLeaderRow,
   type PaginationSlice,
+  type SourcePieBreakdownResult,
+  type SourcePieSlice,
 } from "./data";
 export {
   formatDate,

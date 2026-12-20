@@ -524,6 +524,42 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
       breadcrumbs: [{ label: "Waytone CRM", href: "/" }, { label: "CEO Dashboard" }],
     };
   }
+  if (pathname === "/ceo/lead-status") {
+    return {
+      title: "Lead Status Breakdown",
+      breadcrumbs: [
+        { label: "CEO Dashboard", href: "/dashboard/ceo" },
+        { label: "Lead Status Breakdown" },
+      ],
+    };
+  }
+  if (pathname === "/ceo/delete-approvals") {
+    return {
+      title: "Lead Deletion Approvals",
+      breadcrumbs: [
+        { label: "CEO Dashboard", href: "/dashboard/ceo" },
+        { label: "Deletion Approvals" },
+      ],
+    };
+  }
+  if (pathname === "/ceo/audit-ledger") {
+    return {
+      title: "Audit Point Ledger",
+      breadcrumbs: [
+        { label: "CEO Dashboard", href: "/dashboard/ceo" },
+        { label: "Audit Point Ledger" },
+      ],
+    };
+  }
+  if (pathname === "/ceo/activity-history") {
+    return {
+      title: "Complete CRM Activity History",
+      breadcrumbs: [
+        { label: "CEO Dashboard", href: "/dashboard/ceo" },
+        { label: "Activity History" },
+      ],
+    };
+  }
   if (pathname === "/dashboard/marketing") {
     return {
       title: "Marketing Head Dashboard",

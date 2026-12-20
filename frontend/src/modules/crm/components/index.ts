@@ -52,6 +52,10 @@ export {
   type SourcePerformanceCardProps,
 } from "./SourcePerformanceCard";
 export {
+  SourcePieChartCard,
+  type SourcePieChartCardProps,
+} from "./SourcePieChartCard";
+export {
   ScoreboardPanel,
   type ScoreboardPanelProps,
 } from "./ScoreboardPanel";

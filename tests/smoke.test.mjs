@@ -56,6 +56,8 @@ try {
     buildWhatsAppFollowupUrl,
     resolveCompactCardAppearance,
     resolveDefaultDirectContactSourceValue,
+    computeSourcePieBreakdown,
+    computeCounsellorAdmissionLeaderboard,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
     "/frontend/src/hooks/use-counsellor.ts"
@@ -904,6 +906,57 @@ try {
     assert.ok(resolveCompactCardAppearance({ stageName: "Lost", status: "Lost" }).containerClass.includes("bg-red-600"))
     assert.ok(resolveCompactCardAppearance({ stageName: "New Enquiry", latestCallOutcome: "Not Connected" }).containerClass.includes("bg-slate-900"))
     assert.ok(resolveCompactCardAppearance({ stageName: "Contacted", latestCallOutcome: "Busy" }).containerClass.includes("bg-slate-900"))
+  })
+
+  await test("CEO Source Pie Chart breakdown and Counsellor-only 10pt admission leaderboard calculate accurately", () => {
+    const samplePieLeads = [
+      { id: "p1", sourceName: "Facebook Ads", stageName: "Admission", status: "Converted", latestCallOutcome: "Connected", lossReasonName: "" },
+      { id: "p2", sourceName: "Facebook Ads", stageName: "Follow-up", status: "Open", latestCallOutcome: "Call Back Requested", lossReasonName: "" },
+      { id: "p3", sourceName: "Facebook Ads", stageName: "Lost", status: "Lost", latestCallOutcome: "Not Interested", lossReasonName: "Not Interested" },
+      { id: "p4", sourceName: "Facebook Ads", stageName: "Contacted", status: "Open", latestCallOutcome: "Busy", lossReasonName: "" },
+      { id: "p5", sourceName: "Direct Contact", stageName: "Admission", status: "Converted", latestCallOutcome: "Connected", lossReasonName: "" },
+    ]
+    const fbPie = computeSourcePieBreakdown(samplePieLeads, "Facebook Ads")
+    assert.equal(fbPie.totalMatchingLeads, 4)
+    assert.equal(fbPie.slices.find((s) => s.key === "admission")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "followup")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "not_interested")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "not_responding")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "admission")?.percentage, 25)
+
+    const allPie = computeSourcePieBreakdown(samplePieLeads, "all")
+    assert.equal(allPie.totalMatchingLeads, 5)
+    assert.equal(allPie.slices.find((s) => s.key === "admission")?.count, 2)
+
+    const staff = [
+      { userId: "c1", fullName: "Counsellor A", role: "academic_counsellor", accountStatus: "active" },
+      { userId: "c2", fullName: "Counsellor B", role: "academic_counsellor", accountStatus: "active" },
+      { userId: "m1", fullName: "Mentor One", role: "demo_mentor", accountStatus: "active" },
+      { userId: "mh1", fullName: "Marketing Head", role: "marketing_manager", accountStatus: "active" },
+      { userId: "ceo1", fullName: "Nasim CEO", role: "ceo", accountStatus: "active" },
+    ]
+    const lbLeads = [
+      { id: "l1", assignedTo: "c1", status: "Converted", stageName: "Admission" },
+      { id: "l2", assignedTo: "c1", status: "Converted", stageName: "Admission" },
+      { id: "l3", assignedTo: "m1", status: "Converted", stageName: "Admission" },
+    ]
+    const lbAdmissions = [
+      { leadId: "l1", counsellorId: "c1" },
+      { leadId: "l4", counsellorId: "c2" },
+    ]
+    const board = computeCounsellorAdmissionLeaderboard(staff, lbLeads, lbAdmissions)
+    assert.equal(board.length, 2)
+    assert.equal(board[0].userId, "c1")
+    assert.equal(board[0].admissionsCount, 2)
+    assert.equal(board[0].points, 20)
+    assert.equal(board[1].userId, "c2")
+    assert.equal(board[1].admissionsCount, 1)
+    assert.equal(board[1].points, 10)
+
+    assert.equal(resolveRouteMeta("/ceo/lead-status").title, "Lead Status Breakdown")
+    assert.equal(resolveRouteMeta("/ceo/delete-approvals").title, "Lead Deletion Approvals")
+    assert.equal(resolveRouteMeta("/ceo/audit-ledger").title, "Audit Point Ledger")
+    assert.equal(resolveRouteMeta("/ceo/activity-history").title, "Complete CRM Activity History")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
