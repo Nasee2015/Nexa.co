@@ -10,12 +10,16 @@ export {
 export { cn } from "./cn";
 export {
   buildCrmActivitySeries,
+  buildMarketingPeriodSeries,
   collectActivityMonths,
   formatIsoMonthLabel,
   type BuildCrmActivitySeriesParams,
   type CrmActivityBucket,
   type CrmActivityMetricMode,
   type CrmActivitySeriesResult,
+  type MarketingPerformancePeriod,
+  type MarketingPeriodBucket,
+  type MarketingPeriodSeriesResult,
 } from "./crm-analytics";
 export {
   autoSuggestColumnMapping,

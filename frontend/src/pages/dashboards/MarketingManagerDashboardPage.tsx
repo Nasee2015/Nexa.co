@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  ArrowLeft,
   Award,
   BarChart3,
   BookOpen,
@@ -15,6 +16,7 @@ import {
   ShieldCheck,
   TrendingUp,
   UserCheck,
+  UserPlus,
   Users,
   XCircle,
 } from "lucide-react";
@@ -34,14 +36,12 @@ import {
   LoadingState,
   PageHeader,
   PriorityBadge,
-  ProgressIndicator,
   StatusBadge,
   type DataTableColumn,
 } from "@/components";
 import {
   toast,
   useMarketingHeadData,
-  type CallTrendBucket,
   type StaffComparisonRow,
 } from "@/hooks";
 import {
@@ -50,11 +50,16 @@ import {
   LeaderboardCard,
   LeadDeleteRequestModal,
   LeadFormModal,
+  MarketingPerformanceGraphCard,
   MultiCounsellorAssignModal,
   SourcePerformanceCard,
+  SourcePieChartCard,
   WorkAssignmentModal,
 } from "@/modules/crm";
-import { updateCrmWorkAssignmentStatus } from "@/services";
+import {
+  assignLeadToMultipleCounsellors,
+  updateCrmWorkAssignmentStatus,
+} from "@/services";
 import type {
   CrmCallLogRecord,
   CrmFollowupItem,
@@ -62,10 +67,16 @@ import type {
   CrmWorkAssignmentRecord,
   MarketingDateFilterPreset,
 } from "@/types";
-import { formatDate, formatDateTime, formatPhoneNumber, normalizeErrorMessage } from "@/utils";
+import {
+  formatDate,
+  formatDateTime,
+  formatPhoneNumber,
+  normalizeErrorMessage,
+} from "@/utils";
 
 export type MarketingHeadSection =
   | "overview"
+  | "activity-graph"
   | "team"
   | "leads"
   | "lead-assignment"
@@ -86,17 +97,22 @@ const DATE_PRESETS: Array<{ key: MarketingDateFilterPreset; label: string }> = [
   { key: "yesterday", label: "Yesterday" },
   { key: "this_week", label: "This Week" },
   { key: "this_month", label: "This Month" },
-  { key: "custom", label: "Custom Date Range" },
+  { key: "custom", label: "Custom" },
 ];
 
 const SECTION_META: Record<MarketingHeadSection, { title: string; subtitle: string }> = {
   overview: {
     title: "Marketing Head Dashboard",
     subtitle:
-      "Real-time sales team overview, lead pipeline, call tracking, work assignments, and conversion performance.",
+      "Compact overview of unassigned leads, source performance, and team shortcuts.",
+  },
+  "activity-graph": {
+    title: "Marketing Activity Graph",
+    subtitle:
+      "Calls Connected, Demos, Admissions & Follow-ups filtered by Employee, Date, or Month.",
   },
   team: {
-    title: "Sales Team Management",
+    title: "Sales Team Management & Staff Comparison",
     subtitle: "Monitor Academic Counsellors assigned to your team and compare individual KPIs.",
   },
   leads: {
@@ -104,8 +120,8 @@ const SECTION_META: Record<MarketingHeadSection, { title: string; subtitle: stri
     subtitle: "Add new enquiries, track statuses, and inspect lead activity history within your team.",
   },
   "lead-assignment": {
-    title: "Multi-Counsellor Lead Assignment",
-    subtitle: "Assign a primary counsellor and multiple supporting counsellors to team enquiries.",
+    title: "Lead Assignment & Unassigned Queue",
+    subtitle: "Assign unassigned enquiries directly or add supporting counsellors to team leads.",
   },
   "work-assignments": {
     title: "Work Assignment",
@@ -113,7 +129,7 @@ const SECTION_META: Record<MarketingHeadSection, { title: string; subtitle: stri
   },
   calls: {
     title: "Call Tracking",
-    subtitle: "Review real call logs, connected outcomes, and daily/weekly/monthly call trends.",
+    subtitle: "Review real call logs, connected outcomes, and counsellor notes.",
   },
   "follow-ups": {
     title: "Team Follow-ups",
@@ -121,10 +137,10 @@ const SECTION_META: Record<MarketingHeadSection, { title: string; subtitle: stri
   },
   reports: {
     title: "Performance Reports",
-    subtitle: "Analyze daily/weekly/monthly call volume, conversion rate, demo booking, and completion metrics.",
+    subtitle: "Visual performance trend graph (Today, Week, Month, Custom) and Source Performance reports.",
   },
   "staff-comparison": {
-    title: "Staff Comparison",
+    title: "Sales Team Management & Staff Comparison",
     subtitle: "Side-by-side comparison across leads, calls, follow-ups, demos, admissions, and points.",
   },
   leaderboard: {
@@ -137,57 +153,6 @@ const SECTION_META: Record<MarketingHeadSection, { title: string; subtitle: stri
   },
 };
 
-const CallTrendChart: React.FC<{ title: string; subtitle: string; buckets: CallTrendBucket[] }> = ({
-  title,
-  subtitle,
-  buckets,
-}) => {
-  const maxCalls = Math.max(1, ...buckets.map((b) => b.totalCalls));
-
-  return (
-    <Card className="border-border bg-card shadow-xs">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">{title}</CardTitle>
-        <CardDescription className="text-xs">{subtitle}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {buckets.length === 0 ? (
-          <EmptyState
-            title="No Call Records"
-            description="Call logs appear automatically as counsellors log outreach calls."
-          />
-        ) : (
-          <div className="space-y-3">
-            {buckets.map((bucket) => {
-              const totalPct = Math.round((bucket.totalCalls / maxCalls) * 100);
-              const connPct =
-                bucket.totalCalls > 0
-                  ? Math.round((bucket.connectedCalls / bucket.totalCalls) * 100)
-                  : 0;
-              return (
-                <div key={bucket.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-foreground">{bucket.label}</span>
-                    <span className="text-muted-foreground">
-                      {bucket.totalCalls} calls · {bucket.connectedCalls} connected ({connPct}%)
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all"
-                      style={{ width: `${Math.max(totalPct, 4)}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-};
-
 export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPageProps> = ({
   section = "overview",
 }) => {
@@ -198,8 +163,43 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
   const [assignLeadTarget, setAssignLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [deleteLeadTarget, setDeleteLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [detailStaff, setDetailStaff] = React.useState<StaffComparisonRow | null>(null);
+  const [selectedCounsellorByLead, setSelectedCounsellorByLead] = React.useState<
+    Record<string, string>
+  >({});
+  const [assigningLeadId, setAssigningLeadId] = React.useState<string | null>(null);
 
   const meta = SECTION_META[section];
+
+  const handleQuickAssignUnassigned = async (lead: CrmLeadRecord) => {
+    if (!data.workspace.companyId || assigningLeadId) return;
+    const counsellorId = selectedCounsellorByLead[lead.id] ?? "";
+    if (!counsellorId) {
+      toast.error("Select an Academic Counsellor first.");
+      return;
+    }
+
+    setAssigningLeadId(lead.id);
+    try {
+      await assignLeadToMultipleCounsellors({
+        companyId: data.workspace.companyId,
+        leadId: lead.id,
+        primaryUserId: counsellorId,
+        supportingUserIds: [],
+        reason: "Assigned from Marketing Head Unassigned Queue",
+      });
+      toast.success(`Assigned ${lead.studentName || lead.parentName || lead.primaryPhone} cleanly.`);
+      setSelectedCounsellorByLead((prev) => {
+        const next = { ...prev };
+        delete next[lead.id];
+        return next;
+      });
+      data.refreshAll();
+    } catch (err) {
+      toast.error(normalizeErrorMessage(err));
+    } finally {
+      setAssigningLeadId(null);
+    }
+  };
 
   const handleUpdateWorkStatus = async (
     assignment: CrmWorkAssignmentRecord,
@@ -221,8 +221,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
 
   const overviewCards = [
     { label: "Total Leads", value: data.overview.totalLeads, icon: Users },
-    { label: "New Leads", value: data.overview.newLeads, icon: Layers },
-    { label: "Assigned Leads", value: data.overview.assignedLeads, icon: UserCheck },
+    { label: "Unassigned Leads", value: data.unassignedLeads.length, icon: UserPlus },
     { label: "Total Calls", value: data.overview.totalCalls, icon: PhoneCall },
     { label: "Connected Calls", value: data.overview.connectedCalls, icon: CheckCircle2 },
     { label: "Pending Follow-ups", value: data.overview.pendingFollowups, icon: Clock },
@@ -238,7 +237,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
       cell: (row) => (
         <div>
           <p className="font-medium text-foreground">{row.staffName}</p>
-          <p className="text-[11px] text-muted-foreground">{row.email || "Sales Counsellor"}</p>
+          <p className="text-[11px] text-muted-foreground">{row.email || "Academic Counsellor"}</p>
         </div>
       ),
     },
@@ -472,30 +471,156 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
     { key: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
   ];
 
-  const showDateFilter = section !== "profile";
-  const showOverviewKpis = section === "overview";
-  const showTeamTable =
-    section === "overview" || section === "team" || section === "staff-comparison";
-  const showLeadSection =
-    section === "overview" || section === "leads" || section === "lead-assignment";
-  const showWorkSection = section === "overview" || section === "work-assignments";
+  const renderUnassignedQueueCard = (limitCount?: number) => {
+    const visibleLeads =
+      typeof limitCount === "number"
+        ? data.unassignedLeads.slice(0, limitCount)
+        : data.unassignedLeads;
+
+    return (
+      <Card className="border-border bg-white shadow-2xs">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <UserPlus className="h-4 w-4 text-primary" aria-hidden="true" />
+                Unassigned Leads — Assign to Academic Counsellor
+                <Badge variant={data.unassignedLeads.length > 0 ? "info" : "secondary"}>
+                  {data.unassignedLeads.length}
+                </Badge>
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Assign new unassigned enquiries directly to an Academic Counsellor.
+              </CardDescription>
+            </div>
+            {typeof limitCount === "number" && data.unassignedLeads.length > limitCount ? (
+              <Button asChild variant="outline" size="sm">
+                <Link to="/marketing/lead-assignment">
+                  View All Unassigned ({data.unassignedLeads.length})
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {visibleLeads.length === 0 ? (
+            <EmptyState
+              title="All Leads Assigned"
+              description="There are zero unassigned open leads right now."
+              className="py-5"
+            />
+          ) : (
+            <div className="divide-y divide-border rounded-lg border border-border bg-secondary/20">
+              {visibleLeads.map((lead) => {
+                const chosenId = selectedCounsellorByLead[lead.id] ?? "";
+                const isBusy = assigningLeadId === lead.id;
+                return (
+                  <div
+                    key={lead.id}
+                    className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0">
+                      <Link
+                        to={`/crm/leads/${lead.id}`}
+                        className="truncate text-sm font-semibold text-primary hover:underline"
+                      >
+                        {lead.studentName || lead.parentName || lead.leadName}
+                      </Link>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {lead.parentName ? `${lead.parentName} · ` : ""}
+                        {formatPhoneNumber(lead.primaryPhone)} ·{" "}
+                        {lead.sourceName || "Direct Contact"}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label={`Assign ${lead.leadName} to counsellor`}
+                        value={chosenId}
+                        onChange={(e) =>
+                          setSelectedCounsellorByLead((prev) => ({
+                            ...prev,
+                            [lead.id]: e.target.value,
+                          }))
+                        }
+                        disabled={isBusy}
+                        className="h-8 min-w-[180px] rounded-lg border border-border bg-white px-2.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
+                      >
+                        <option value="">Select Counsellor...</option>
+                        {data.assignableCounsellors.map((c) => (
+                          <option key={c.userId} value={c.userId}>
+                            {c.fullName}
+                          </option>
+                        ))}
+                      </select>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!chosenId || isBusy}
+                        onClick={() => void handleQuickAssignUnassigned(lead)}
+                        className="h-8 text-xs"
+                      >
+                        {isBusy ? "Assigning..." : "Assign"}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setAssignLeadTarget(lead)}
+                        className="h-8 text-xs"
+                      >
+                        Multi-Assign
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const showDateFilter = section === "overview" || section === "team" || section === "leads" || section === "calls" || section === "follow-ups" || section === "staff-comparison";
+  const showOverview = section === "overview";
+  const showActivityGraphPage = section === "activity-graph";
+  const showTeamTable = section === "team" || section === "staff-comparison";
+  const showLeadSection = section === "leads" || section === "lead-assignment";
+  const showWorkSection = section === "work-assignments";
   const showCallsSection = section === "calls";
   const showFollowupSection = section === "follow-ups";
-  const showReportsSection = section === "overview" || section === "reports";
-  const showLeaderboardSection =
-    section === "overview" || section === "leaderboard" || section === "staff-comparison";
+  const showReportsSection = section === "reports";
+  const showLeaderboardSection = section === "leaderboard" || section === "staff-comparison";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title={meta.title}
         description={meta.subtitle}
-        breadcrumbs={[
-          { label: "Marketing Head", href: "/dashboard/marketing" },
-          { label: meta.title },
-        ]}
+        breadcrumbs={
+          section === "overview"
+            ? [
+                { label: "Waytone ERP", href: "/" },
+                { label: "Marketing Head Dashboard" },
+              ]
+            : [
+                { label: "Marketing Head", href: "/dashboard/marketing" },
+                { label: meta.title },
+              ]
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {section !== "overview" ? (
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Link to="/dashboard/marketing">
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Back to Marketing Dashboard
+                </Link>
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"
@@ -519,7 +644,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
             <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link to="/crm/faqs">
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
-                FAQ Management ({data.roleOps.faqs.length})
+                FAQ ({data.roleOps.faqs.length})
               </Link>
             </Button>
             <Button
@@ -536,9 +661,9 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
       />
 
       {showDateFilter ? (
-        <Card className="border-border bg-card shadow-xs">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2">
+        <Card className="border-border bg-white shadow-2xs">
+          <CardContent className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <Calendar className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 Period:
@@ -550,6 +675,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                   size="sm"
                   variant={data.datePreset === preset.key ? "default" : "outline"}
                   onClick={() => data.setDatePreset(preset.key)}
+                  className="h-7 px-2.5 text-xs"
                 >
                   {preset.label}
                 </Button>
@@ -576,7 +702,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
               </div>
             ) : (
               <span className="text-xs text-muted-foreground">
-                Showing {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
+                {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
               </span>
             )}
           </CardContent>
@@ -588,33 +714,84 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
 
       {!data.isLoading && !data.error ? (
         <>
-          {showOverviewKpis ? (
-            <section
-              aria-label="Marketing Head Overview Cards"
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
-            >
-              {overviewCards.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Card key={item.label} className="border-border bg-card shadow-xs">
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                          <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
+          {showOverview ? (
+            <>
+              <section
+                aria-label="Marketing Head Overview Cards"
+                className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
+              >
+                {overviewCards.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Card key={item.label} className="border-border bg-white shadow-2xs">
+                      <CardContent className="px-3.5 py-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-[11px] font-medium text-muted-foreground">
+                              {item.label}
+                            </p>
+                            <p className="text-xl font-bold leading-tight text-foreground tabular-nums">
+                              {item.value}
+                            </p>
+                          </div>
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary">
+                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          </span>
                         </div>
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </section>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </section>
+
+              <section
+                aria-label="Marketing Quick Pages"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-white px-3 py-2.5"
+              >
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/marketing/activity-graph">
+                    <TrendingUp className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Marketing Activity Graph
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/marketing/staff-comparison">
+                    <BarChart3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Sales Team & Staff Comparison
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/marketing/reports">
+                    <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Performance Reports Graph
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/marketing/lead-assignment">
+                    <UserCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Lead Assignment
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/marketing/work-assignments">
+                    <ClipboardList className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Work Assignments
+                  </Link>
+                </Button>
+              </section>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <SourcePieChartCard
+                  leads={data.teamLeads}
+                  sources={data.workspace.sources}
+                />
+
+                {renderUnassignedQueueCard(6)}
+              </div>
+            </>
           ) : null}
 
-          {(showOverviewKpis || showReportsSection) ? (
+          {showActivityGraphPage ? (
             <CrmActivityGraphCard
               title="Marketing Activity Graph — Calls Connected, Demos, Admissions & Follow-ups"
               description="Switch between Demo, Admission, Call Connected, and Follow-up trends filtered by Employee, Date, or Month."
@@ -637,7 +814,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           ) : null}
 
           {showTeamTable ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader>
                 <CardTitle className="text-base">Sales Team Management & Staff Comparison</CardTitle>
                 <CardDescription>
@@ -658,38 +835,42 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           ) : null}
 
           {showLeadSection ? (
-            <Card className="border-border bg-card shadow-xs">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base">
-                    Team Lead Management & Multi-Counsellor Assignment
-                  </CardTitle>
-                  <CardDescription>
-                    Assign one lead to a Primary Counsellor and additional Supporting Counsellors within your team.
-                  </CardDescription>
-                </div>
-                <Button type="button" size="sm" onClick={() => setIsAddLeadOpen(true)} className="gap-1.5">
-                  <Plus className="h-4 w-4" />
-                  Add New Lead
-                </Button>
-              </CardHeader>
-              <CardContent>
-                <DataTable
-                  data={data.filteredLeads}
-                  columns={leadColumns}
-                  getRowKey={(r) => r.id}
-                  searchable
-                  searchPlaceholder="Search team leads by name, phone, or stage..."
-                  getSearchableText={(r) => `${r.leadName} ${r.parentName} ${r.primaryPhone} ${r.stageName}`}
-                  emptyTitle="No Team Leads in Selected Period"
-                  emptyDescription="Add a new lead or switch date filter to view team enquiries."
-                />
-              </CardContent>
-            </Card>
+            <div className="space-y-4">
+              {section === "lead-assignment" ? renderUnassignedQueueCard() : null}
+
+              <Card className="border-border bg-white shadow-2xs">
+                <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base">
+                      Team Lead Management & Multi-Counsellor Assignment
+                    </CardTitle>
+                    <CardDescription>
+                      Assign one lead to a Primary Counsellor and additional Supporting Counsellors within your team.
+                    </CardDescription>
+                  </div>
+                  <Button type="button" size="sm" onClick={() => setIsAddLeadOpen(true)} className="gap-1.5">
+                    <Plus className="h-4 w-4" />
+                    Add New Lead
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <DataTable
+                    data={data.filteredLeads}
+                    columns={leadColumns}
+                    getRowKey={(r) => r.id}
+                    searchable
+                    searchPlaceholder="Search team leads by name, phone, or stage..."
+                    getSearchableText={(r) => `${r.leadName} ${r.parentName} ${r.primaryPhone} ${r.stageName}`}
+                    emptyTitle="No Team Leads in Selected Period"
+                    emptyDescription="Add a new lead or switch date filter to view team enquiries."
+                  />
+                </CardContent>
+              </Card>
+            </div>
           ) : null}
 
           {showWorkSection ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base">Team Work Assignments</CardTitle>
@@ -721,7 +902,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           ) : null}
 
           {showCallsSection ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader>
                 <CardTitle className="text-base">Team Call Tracking Log</CardTitle>
                 <CardDescription>
@@ -745,7 +926,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           ) : null}
 
           {showFollowupSection ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader>
                 <CardTitle className="text-base">Team Follow-up Tracker</CardTitle>
                 <CardDescription>
@@ -769,65 +950,21 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
 
           {showReportsSection ? (
             <section className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-3">
-                <Card className="border-border bg-card shadow-xs">
-                  <CardContent className="space-y-2 p-4">
-                    <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                      <span>Lead Conversion Rate</span>
-                      <TrendingUp className="h-4 w-4 text-primary" />
-                    </div>
-                    <p className="text-2xl font-bold text-foreground">{data.overview.conversionRate}%</p>
-                    <ProgressIndicator value={data.overview.conversionRate} label="Admissions / Leads" />
-                  </CardContent>
-                </Card>
+              <MarketingPerformanceGraphCard
+                leads={data.teamLeads}
+                callLogs={data.roleOps.callLogs}
+                followups={data.workspace.followups}
+                demos={data.roleOps.demos}
+                admissions={data.roleOps.admissions}
+                conversionRate={data.overview.conversionRate}
+                demoConversionRate={data.overview.demoConversionRate}
+                followupCompletionRate={data.overview.followupCompletionRate}
+              />
 
-                <Card className="border-border bg-card shadow-xs">
-                  <CardContent className="space-y-2 p-4">
-                    <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                      <span>Demo Booking Conversion</span>
-                      <CalendarCheck className="h-4 w-4 text-primary" />
-                    </div>
-                    <p className="text-2xl font-bold text-foreground">
-                      {data.overview.demoConversionRate}%
-                    </p>
-                    <ProgressIndicator value={data.overview.demoConversionRate} label="Admissions / Demos" />
-                  </CardContent>
-                </Card>
-
-                <Card className="border-border bg-card shadow-xs">
-                  <CardContent className="space-y-2 p-4">
-                    <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                      <span>Follow-up Completion Rate</span>
-                      <BarChart3 className="h-4 w-4 text-primary" />
-                    </div>
-                    <p className="text-2xl font-bold text-foreground">
-                      {data.overview.followupCompletionRate}%
-                    </p>
-                    <ProgressIndicator
-                      value={data.overview.followupCompletionRate}
-                      label="Completed Follow-ups"
-                    />
-                  </CardContent>
-                </Card>
-              </div>
-
-              <div className="grid gap-4 lg:grid-cols-3">
-                <CallTrendChart
-                  title="Daily Call Performance"
-                  subtitle="Last 7 active call days across your sales team"
-                  buckets={data.callTrends.daily}
-                />
-                <CallTrendChart
-                  title="Weekly Call Performance"
-                  subtitle="Weekly call volume & connection ratio"
-                  buckets={data.callTrends.weekly}
-                />
-                <CallTrendChart
-                  title="Monthly Call Performance"
-                  subtitle="Monthly outreach performance history"
-                  buckets={data.callTrends.monthly}
-                />
-              </div>
+              <SourcePieChartCard
+                leads={data.teamLeads}
+                sources={data.workspace.sources}
+              />
 
               <SourcePerformanceCard
                 companyId={data.workspace.companyId}
@@ -845,7 +982,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                 title="Team Points & Leaderboard"
               />
 
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
                   <div>
                     <CardTitle className="text-base">FAQ Knowledge Base</CardTitle>
@@ -887,7 +1024,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           ) : null}
 
           {section === "profile" ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <ShieldCheck className="h-4 w-4 text-primary" />
@@ -974,7 +1111,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
         existingCounsellors={
           assignLeadTarget ? data.leadCounsellorsMap.get(assignLeadTarget.id) ?? [] : []
         }
-        availableStaff={data.authorizedCounsellors}
+        availableStaff={data.assignableCounsellors}
         onSuccess={data.refreshAll}
       />
 
@@ -983,7 +1120,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
         onOpenChange={setIsCreateWorkOpen}
         companyId={data.workspace.companyId}
         leads={data.teamLeads}
-        availableStaff={data.authorizedCounsellors}
+        availableStaff={data.assignableCounsellors}
         onSuccess={data.refreshAll}
       />
 

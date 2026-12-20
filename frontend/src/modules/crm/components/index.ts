@@ -71,3 +71,7 @@ export {
   type MultiCounsellorAssignModalProps,
   type WorkAssignmentModalProps,
 } from "./MarketingHeadModals";
+export {
+  MarketingPerformanceGraphCard,
+  type MarketingPerformanceGraphCardProps,
+} from "./MarketingPerformanceGraphCard";

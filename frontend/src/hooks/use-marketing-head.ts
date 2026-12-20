@@ -169,6 +169,31 @@ export function useMarketingHeadData() {
     }));
   }, [currentRole, roleOps.staffDirectory, teamMembers, workspace.employees]);
 
+  const assignableCounsellors: StaffAccountRecord[] = useMemo(() => {
+    if (authorizedCounsellors.length > 0) return authorizedCounsellors;
+    const activeFromDir = roleOps.staffDirectory.filter(
+      (s) => s.accountStatus === "active" && s.role === "academic_counsellor",
+    );
+    if (activeFromDir.length > 0) return activeFromDir;
+    return workspace.employees
+      .filter((e) => !e.designation || e.designation.toLowerCase().includes("counsellor"))
+      .map((e) => ({
+        userId: e.userId,
+        membershipId: e.membershipId,
+        fullName: e.fullName,
+        email: "",
+        phone: "",
+        role: "academic_counsellor" as const,
+        roleName: e.designation || "Academic Counsellor",
+        teamName: "",
+        reportingManagerId: null,
+        reportingManagerName: "—",
+        accountStatus: "active" as const,
+        lastLoginAt: null,
+        createdAt: "",
+      }));
+  }, [authorizedCounsellors, roleOps.staffDirectory, workspace.employees]);
+
   const teamUserIds = useMemo(() => {
     const ids = new Set(authorizedCounsellors.map((c) => c.userId));
     if (currentUserId) ids.add(currentUserId);
@@ -201,6 +226,18 @@ export function useMarketingHeadData() {
       return multi.some((m) => teamUserIds.has(m.counsellorUserId));
     });
   }, [currentRole, currentUserId, leadCounsellorsMap, teamMembers.length, teamUserIds, workspace.leads]);
+
+  const unassignedLeads: CrmLeadRecord[] = useMemo(
+    () =>
+      workspace.leads.filter(
+        (lead) =>
+          !lead.assignedTo &&
+          lead.status !== "Lost" &&
+          lead.status !== "Converted" &&
+          lead.status !== "Archived",
+      ),
+    [workspace.leads],
+  );
 
   const filteredLeads = useMemo(
     () =>
@@ -395,7 +432,9 @@ export function useMarketingHeadData() {
     setCustomEndDate,
     dateBounds,
     authorizedCounsellors,
+    assignableCounsellors,
     teamLeads,
+    unassignedLeads,
     filteredLeads,
     filteredCalls,
     filteredFollowups,

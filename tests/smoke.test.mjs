@@ -47,6 +47,7 @@ try {
     validateAndNormalizeIndianMobile,
     resolveCrmPermissions,
     buildCrmActivitySeries,
+    buildMarketingPeriodSeries,
     collectActivityMonths,
     getTodayIstIso,
     getIstDateOffsetIso,
@@ -957,6 +958,61 @@ try {
     assert.equal(resolveRouteMeta("/ceo/delete-approvals").title, "Lead Deletion Approvals")
     assert.equal(resolveRouteMeta("/ceo/audit-ledger").title, "Audit Point Ledger")
     assert.equal(resolveRouteMeta("/ceo/activity-history").title, "Complete CRM Activity History")
+    assert.equal(resolveRouteMeta("/marketing/activity-graph").title, "Marketing Activity Graph")
+
+    const mhToday = buildMarketingPeriodSeries({
+      preset: "today",
+      startIso: "2026-12-20",
+      endIso: "2026-12-20",
+      leads: [
+        { id: "l1", status: "Converted", stageName: "Admission", enquiryDate: "2026-12-20", createdAt: "2026-12-20T04:00:00Z", updatedAt: "2026-12-20T09:00:00Z" },
+      ],
+      callLogs: [
+        { id: "c1", leadId: "l1", employeeId: "u1", outcome: "Connected", interactionDate: "2026-12-20T05:00:00Z" },
+        { id: "c2", leadId: "l2", employeeId: "u1", outcome: "Busy", interactionDate: "2026-12-20T06:00:00Z" },
+      ],
+      followups: [
+        { id: "f1", leadId: "l1", assignedTo: "u1", followupDate: "2026-12-20", scheduledDate: "2026-12-20", createdAt: "2026-12-20T06:15:00Z", status: "Scheduled" },
+        { id: "f2", leadId: "l1", assignedTo: "u1", followupDate: "2026-12-20", scheduledDate: "2026-12-20", createdAt: "2026-12-20T06:30:00Z", status: "Scheduled" },
+      ],
+      demos: [{ demoId: "d1", leadId: "l1", assignedDate: "2026-12-20", scheduledDate: "2026-12-20" }],
+      admissions: [{ id: "a1", leadId: "l1", counsellorId: "u1", paymentDate: "2026-12-20", confirmedAt: "2026-12-20T09:00:00Z" }],
+    })
+    assert.equal(mhToday.granularity, "hour_slot")
+    assert.equal(mhToday.buckets.length, 6)
+    assert.equal(mhToday.totals.totalCalls, 2)
+    assert.equal(mhToday.totals.connectedCalls, 1)
+    assert.equal(mhToday.totals.followups, 1)
+    assert.equal(mhToday.totals.demos, 1)
+    assert.equal(mhToday.totals.admissions, 1)
+
+    const mhWeek = buildMarketingPeriodSeries({
+      preset: "week",
+      startIso: "2026-12-14",
+      endIso: "2026-12-20",
+      leads: [],
+      callLogs: [],
+      followups: [],
+      demos: [],
+      admissions: [],
+    })
+    assert.equal(mhWeek.granularity, "day")
+    assert.equal(mhWeek.buckets.length, 7)
+
+    const mhCustomMonths = buildMarketingPeriodSeries({
+      preset: "custom",
+      startIso: "2026-09-01",
+      endIso: "2026-12-20",
+      leads: [
+        { id: "l9", status: "Converted", stageName: "Admission", enquiryDate: "2026-10-12", createdAt: "2026-10-12T08:00:00Z", updatedAt: "2026-10-15T08:00:00Z" },
+      ],
+      callLogs: [],
+      followups: [],
+      demos: [],
+      admissions: [],
+    })
+    assert.equal(mhCustomMonths.granularity, "month")
+    assert.equal(mhCustomMonths.totals.admissions, 1)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

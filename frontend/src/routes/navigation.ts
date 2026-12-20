@@ -569,6 +569,15 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
       ],
     };
   }
+  if (pathname === "/marketing/activity-graph") {
+    return {
+      title: "Marketing Activity Graph",
+      breadcrumbs: [
+        { label: "Marketing Head", href: "/dashboard/marketing" },
+        { label: "Marketing Activity Graph" },
+      ],
+    };
+  }
   const mhMatch = MARKETING_HEAD_NAV_ITEMS.find((item) => item.path === pathname);
   if (mhMatch) {
     return {

@@ -90,6 +90,14 @@ export const AppRoutes: React.FC = () => {
             }
           />
           <Route
+            path="/marketing/activity-graph"
+            element={
+              <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
+                <MarketingManagerDashboardPage section="activity-graph" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/marketing/team"
             element={
               <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>

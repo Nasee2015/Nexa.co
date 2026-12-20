@@ -268,3 +268,260 @@ export function buildCrmActivitySeries(
     granularity,
   };
 }
+
+export type MarketingPerformancePeriod = "today" | "week" | "month" | "custom";
+
+export interface MarketingPeriodBucket {
+  readonly key: string;
+  readonly label: string;
+  readonly totalCalls: number;
+  readonly connectedCalls: number;
+  readonly followups: number;
+  readonly demos: number;
+  readonly admissions: number;
+}
+
+export interface MarketingPeriodSeriesResult {
+  readonly buckets: MarketingPeriodBucket[];
+  readonly totals: {
+    readonly totalCalls: number;
+    readonly connectedCalls: number;
+    readonly followups: number;
+    readonly demos: number;
+    readonly admissions: number;
+  };
+  readonly granularity: "hour_slot" | "day" | "month";
+}
+
+function getIstHourNumber(value: string | null | undefined): number {
+  if (!value) return 12;
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return 12;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return 12;
+  const hourStr = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    hour12: false,
+  }).format(d);
+  const parsed = Number(hourStr);
+  return Number.isFinite(parsed) ? Math.min(23, Math.max(0, parsed)) : 12;
+}
+
+const IST_SLOT_DEFS = [
+  { key: "slot-0", label: "6–9 AM", minHour: 0, maxHour: 8 },
+  { key: "slot-1", label: "9–12 PM", minHour: 9, maxHour: 11 },
+  { key: "slot-2", label: "12–3 PM", minHour: 12, maxHour: 14 },
+  { key: "slot-3", label: "3–6 PM", minHour: 15, maxHour: 17 },
+  { key: "slot-4", label: "6–9 PM", minHour: 18, maxHour: 20 },
+  { key: "slot-5", label: "9–12 AM", minHour: 21, maxHour: 23 },
+] as const;
+
+function resolveIstSlotKey(value: string | null | undefined): string {
+  const hr = getIstHourNumber(value);
+  const found = IST_SLOT_DEFS.find((s) => hr >= s.minHour && hr <= s.maxHour);
+  return found?.key ?? "slot-2";
+}
+
+function enumerateIsoDays(startIso: string, endIso: string, maxDays = 60): string[] {
+  const start = new Date(`${startIso}T00:00:00Z`);
+  const end = new Date(`${endIso}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+    return startIso ? [startIso] : [];
+  }
+  const days: string[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end && days.length < maxDays) {
+    days.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return days;
+}
+
+export function buildMarketingPeriodSeries(params: {
+  preset: MarketingPerformancePeriod;
+  startIso: string;
+  endIso: string;
+  leads: readonly CrmLeadRecord[];
+  callLogs: readonly CrmCallLogRecord[];
+  followups: readonly CrmFollowupItem[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): MarketingPeriodSeriesResult {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+
+  const isSingleDay = params.preset === "today" || start === end;
+  const daySpan = enumerateIsoDays(start, end, 90);
+  const granularity: "hour_slot" | "day" | "month" = isSingleDay
+    ? "hour_slot"
+    : daySpan.length > 45
+      ? "month"
+      : "day";
+
+  const bucketMap = new Map<
+    string,
+    {
+      label: string;
+      totalCalls: number;
+      connectedCalls: number;
+      followups: number;
+      demos: number;
+      admissions: number;
+    }
+  >();
+
+  if (granularity === "hour_slot") {
+    for (const slot of IST_SLOT_DEFS) {
+      bucketMap.set(slot.key, {
+        label: slot.label,
+        totalCalls: 0,
+        connectedCalls: 0,
+        followups: 0,
+        demos: 0,
+        admissions: 0,
+      });
+    }
+  } else if (granularity === "day") {
+    for (const dayKey of daySpan) {
+      bucketMap.set(dayKey, {
+        label: formatIsoDayLabel(dayKey),
+        totalCalls: 0,
+        connectedCalls: 0,
+        followups: 0,
+        demos: 0,
+        admissions: 0,
+      });
+    }
+  }
+
+  const getBucketKey = (isoDate: string, rawTimestamp: string | null | undefined): string => {
+    if (granularity === "hour_slot") return resolveIstSlotKey(rawTimestamp);
+    if (granularity === "month") return isoDate.slice(0, 7);
+    return isoDate;
+  };
+
+  const ensureBucket = (key: string, isoDate: string) => {
+    let cur = bucketMap.get(key);
+    if (!cur) {
+      cur = {
+        label: granularity === "month" ? formatIsoMonthLabel(key) : formatIsoDayLabel(isoDate),
+        totalCalls: 0,
+        connectedCalls: 0,
+        followups: 0,
+        demos: 0,
+        admissions: 0,
+      };
+      bucketMap.set(key, cur);
+    }
+    return cur;
+  };
+
+  const inRange = (isoDate: string) => Boolean(isoDate && isoDate >= start && isoDate <= end);
+
+  for (const call of params.callLogs) {
+    const day = toIsoDay(call.interactionDate);
+    if (!inRange(day)) continue;
+    const key = getBucketKey(day, call.interactionDate);
+    const b = ensureBucket(key, day);
+    b.totalCalls += 1;
+    if (call.outcome.trim().toLowerCase() === "connected") {
+      b.connectedCalls += 1;
+    }
+  }
+
+  // Follow-ups: 1 count per unique lead across the range
+  const seenFollowupLeads = new Set<string>();
+  const orderedFollowups = [...params.followups].sort((a, b) =>
+    (b.createdAt || b.scheduledDate || b.followupDate).localeCompare(
+      a.createdAt || a.scheduledDate || a.followupDate,
+    ),
+  );
+  for (const f of orderedFollowups) {
+    const raw = f.createdAt || f.scheduledDate || f.followupDate;
+    const day = toIsoDay(raw);
+    if (!inRange(day)) continue;
+    if (f.leadId) {
+      if (seenFollowupLeads.has(f.leadId)) continue;
+      seenFollowupLeads.add(f.leadId);
+    }
+    const key = getBucketKey(day, raw);
+    ensureBucket(key, day).followups += 1;
+  }
+
+  // Demos: 1 count per unique lead
+  const seenDemoLeads = new Set<string>();
+  for (const d of params.demos) {
+    const raw = d.assignedDate || d.scheduledDate;
+    const day = toIsoDay(raw);
+    if (!inRange(day)) continue;
+    if (d.leadId) {
+      if (seenDemoLeads.has(d.leadId)) continue;
+      seenDemoLeads.add(d.leadId);
+    }
+    const key = getBucketKey(day, raw);
+    ensureBucket(key, day).demos += 1;
+  }
+  for (const l of params.leads) {
+    if (seenDemoLeads.has(l.id)) continue;
+    const stageLower = l.stageName.trim().toLowerCase();
+    if (
+      stageLower !== "demo booked" &&
+      stageLower !== "demo scheduled" &&
+      stageLower !== "demo completed"
+    ) {
+      continue;
+    }
+    const raw = l.updatedAt || l.enquiryDate || l.createdAt;
+    const day = toIsoDay(raw);
+    if (!inRange(day)) continue;
+    seenDemoLeads.add(l.id);
+    ensureBucket(getBucketKey(day, raw), day).demos += 1;
+  }
+
+  // Admissions: 1 count per unique lead
+  const seenAdmissionLeads = new Set<string>();
+  for (const a of params.admissions) {
+    const raw = a.confirmedAt || a.paymentDate;
+    const day = toIsoDay(raw);
+    if (!inRange(day)) continue;
+    if (a.leadId) {
+      if (seenAdmissionLeads.has(a.leadId)) continue;
+      seenAdmissionLeads.add(a.leadId);
+    }
+    ensureBucket(getBucketKey(day, raw), day).admissions += 1;
+  }
+  for (const l of params.leads) {
+    if (seenAdmissionLeads.has(l.id)) continue;
+    const isWon =
+      l.status === "Converted" ||
+      l.status === "Won" ||
+      l.stageName.trim().toLowerCase() === "admission";
+    if (!isWon) continue;
+    const raw = l.updatedAt || l.enquiryDate || l.createdAt;
+    const day = toIsoDay(raw);
+    if (!inRange(day)) continue;
+    seenAdmissionLeads.add(l.id);
+    ensureBucket(getBucketKey(day, raw), day).admissions += 1;
+  }
+
+  const buckets: MarketingPeriodBucket[] = Array.from(bucketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, counts]) => ({
+      key,
+      ...counts,
+    }));
+
+  const totals = buckets.reduce(
+    (acc, item) => ({
+      totalCalls: acc.totalCalls + item.totalCalls,
+      connectedCalls: acc.connectedCalls + item.connectedCalls,
+      followups: acc.followups + item.followups,
+      demos: acc.demos + item.demos,
+      admissions: acc.admissions + item.admissions,
+    }),
+    { totalCalls: 0, connectedCalls: 0, followups: 0, demos: 0, admissions: 0 },
+  );
+
+  return { buckets, totals, granularity };
+}
