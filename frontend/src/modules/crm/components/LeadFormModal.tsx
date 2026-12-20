@@ -31,6 +31,7 @@ import {
   findDuplicateLeadsInMemory,
   getTodayIstIso,
   normalizeErrorMessage,
+  resolveDefaultDirectContactSourceValue,
   validateEmail,
   validateNumberRange,
   validatePhone,
@@ -55,6 +56,7 @@ export interface LeadFormModalProps {
 function buildInitialValues(
   lead: CrmLeadRecord | null | undefined,
   defaultStageId: string,
+  defaultSourceId: string,
 ): CrmLeadFormInput {
   if (!lead) {
     return {
@@ -69,7 +71,7 @@ function buildInitialValues(
       age: "",
       gender: "",
       courseInterested: "",
-      sourceId: "",
+      sourceId: defaultSourceId,
       enquiryDate: getTodayIstIso(),
       assignedTo: "",
       priority: "Medium",
@@ -148,8 +150,12 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   }, [employees, session]);
 
   const defaultStageId = stageOptions[0]?.value ?? "name:New Enquiry";
+  const defaultDirectSource = React.useMemo(
+    () => resolveDefaultDirectContactSourceValue(sources),
+    [sources],
+  );
   const [values, setValues] = React.useState<CrmLeadFormInput>(() =>
-    buildInitialValues(initialLead, defaultStageId),
+    buildInitialValues(initialLead, defaultStageId, defaultDirectSource),
   );
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string | null>>({});
   const [customSourceName, setCustomSourceName] = React.useState("");
@@ -157,6 +163,8 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const resolvedStageValue = values.stageId || defaultStageId;
+  const resolvedSourceValue =
+    values.sourceId || (mode === "add" ? defaultDirectSource : "");
 
   const duplicateMatches = React.useMemo(() => {
     const candidates = initialLead
@@ -190,7 +198,7 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     );
 
     const nextErrors: Record<string, string | null> = { ...errors };
-    if (values.sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
+    if (resolvedSourceValue === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
       nextErrors.sourceId = "Please enter the custom lead source name.";
     }
 
@@ -214,8 +222,8 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     setSubmitError(null);
 
     try {
-      const resolvedSourceId = values.sourceId
-        ? await resolveSourceSelectionToId(companyId, values.sourceId, customSourceName)
+      const resolvedSourceId = resolvedSourceValue
+        ? await resolveSourceSelectionToId(companyId, resolvedSourceValue, customSourceName)
         : "";
       const payload: CrmLeadFormInput = {
         ...values,
@@ -367,7 +375,7 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
         <LeadSourceSelectField
           id="crm-source"
           label="Lead Source"
-          value={values.sourceId}
+          value={resolvedSourceValue}
           customSourceName={customSourceName}
           sources={sources}
           onSourceChange={(val) => setValues((p) => ({ ...p, sourceId: val }))}

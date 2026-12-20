@@ -74,3 +74,14 @@ export function normalizeErrorMessage(
   }
   return fallback;
 }
+
+export function resolveDefaultDirectContactSourceValue(
+  sources: ReadonlyArray<{ id: string; name: string; isActive: boolean }>,
+): string {
+  const match = sources.find(
+    (s) =>
+      s.isActive &&
+      s.name.trim().replace(/\s+/g, " ").toLowerCase() === "direct contact",
+  );
+  return match ? match.id : "name:Direct Contact";
+}

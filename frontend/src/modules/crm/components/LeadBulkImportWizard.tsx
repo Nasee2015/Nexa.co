@@ -47,6 +47,7 @@ import {
   hasCrmPermission,
   normalizeErrorMessage,
   parseSpreadsheetFile,
+  resolveDefaultDirectContactSourceValue,
 } from "@/utils";
 
 export interface LeadBulkImportWizardProps {
@@ -91,6 +92,11 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   const [showMappingEditor, setShowMappingEditor] = React.useState(false);
   const [defaultSourceId, setDefaultSourceId] = React.useState("");
   const [defaultCustomSourceName, setDefaultCustomSourceName] = React.useState("");
+  const defaultDirectSource = React.useMemo(
+    () => resolveDefaultDirectContactSourceValue(sources),
+    [sources],
+  );
+  const effectiveDefaultSourceId = defaultSourceId || defaultDirectSource;
   const [evaluatedRows, setEvaluatedRows] = React.useState<CrmEvaluatedImportRow[]>([]);
   const [importResult, setImportResult] = React.useState<CrmBatchImportResult | null>(null);
   const [parseError, setParseError] = React.useState<string | null>(null);
@@ -222,7 +228,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       );
       return;
     }
-    if (defaultSourceId === CUSTOM_SOURCE_VALUE && !defaultCustomSourceName.trim()) {
+    if (effectiveDefaultSourceId === CUSTOM_SOURCE_VALUE && !defaultCustomSourceName.trim()) {
       setParseError("Please enter the custom Lead Source name or choose another source option.");
       return;
     }
@@ -239,7 +245,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
         rows: evaluatedRows,
         sources,
         employees,
-        defaultSourceId,
+        defaultSourceId: effectiveDefaultSourceId,
         defaultCustomSourceName,
       });
       setImportResult(result);
@@ -725,7 +731,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                     <LeadSourceSelectField
                       id="bulk-import-default-source"
                       label="Default Lead Source for Imported Batch (Optional)"
-                      value={defaultSourceId}
+                      value={effectiveDefaultSourceId}
                       customSourceName={defaultCustomSourceName}
                       sources={sources}
                       onSourceChange={setDefaultSourceId}

@@ -47,6 +47,7 @@ import {
   getIstDateOffsetIso,
   getTodayIstIso,
   normalizeErrorMessage,
+  resolveDefaultDirectContactSourceValue,
   toTelHref,
   validateAndNormalizeIndianMobile,
   validateRequired,
@@ -204,6 +205,11 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
+  const defaultDirectSource = React.useMemo(
+    () => resolveDefaultDirectContactSourceValue(sources),
+    [sources],
+  );
+  const effectiveSourceId = sourceId || defaultDirectSource;
   const newStage = stages.find((s) => s.name.toLowerCase() === "new enquiry") ?? stages[0];
 
   const resetAndClose = () => {
@@ -236,7 +242,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
       toast.error(msg);
       return;
     }
-    if (sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
+    if (effectiveSourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
       const msg = "Please enter the custom lead source name.";
       setError(msg);
       toast.error(msg);
@@ -252,8 +258,8 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
     setIsSubmitting(true);
     setError(null);
     try {
-      const resolvedSourceId = sourceId
-        ? await resolveSourceSelectionToId(companyId, sourceId, customSourceName)
+      const resolvedSourceId = effectiveSourceId
+        ? await resolveSourceSelectionToId(companyId, effectiveSourceId, customSourceName)
         : "";
 
       await createWaytoneLead(
@@ -343,7 +349,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
         <LeadSourceSelectField
           id="counsellor-add-lead-source"
           label="Lead Source"
-          value={sourceId}
+          value={effectiveSourceId}
           customSourceName={customSourceName}
           sources={sources}
           onSourceChange={setSourceId}

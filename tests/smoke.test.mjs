@@ -54,6 +54,7 @@ try {
     WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
+    resolveDefaultDirectContactSourceValue,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
     "/frontend/src/hooks/use-counsellor.ts"
@@ -864,6 +865,15 @@ try {
     const boundsCustom = resolveCounsellorReportBounds("custom", "2026-12-20", "2026-12-01", "2026-12-15")
     assert.equal(boundsCustom.startIso, "2026-12-01")
     assert.equal(boundsCustom.endIso, "2026-12-15")
+
+    assert.equal(resolveDefaultDirectContactSourceValue([]), "name:Direct Contact")
+    assert.equal(
+      resolveDefaultDirectContactSourceValue([
+        { id: "src-1", name: "Facebook Ads", isActive: true },
+        { id: "src-dc", name: "Direct Contact", isActive: true },
+      ]),
+      "src-dc"
+    )
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
