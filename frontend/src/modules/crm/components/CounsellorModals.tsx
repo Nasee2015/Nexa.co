@@ -22,6 +22,7 @@ import {
 } from "@/components";
 import { toast } from "@/hooks";
 import {
+  changeWaytoneLeadStage,
   confirmCounsellorAdmission,
   createWaytoneLead,
   grabNextUnassignedLeads,
@@ -376,6 +377,9 @@ export interface CounsellorCallReportModalProps {
   lead: CrmLeadRecord | null;
   companyId: string | null;
   counsellorName: string;
+  stages?: readonly CrmPipelineStage[];
+  onRequestDemo?: (lead: CrmLeadRecord) => void;
+  onRequestAdmission?: (lead: CrmLeadRecord) => void;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }
@@ -384,10 +388,27 @@ const CallReportFormBody: React.FC<{
   lead: CrmLeadRecord;
   companyId: string | null;
   counsellorName: string;
+  stages: readonly CrmPipelineStage[];
+  onRequestDemo?: (lead: CrmLeadRecord) => void;
+  onRequestAdmission?: (lead: CrmLeadRecord) => void;
   onClose: () => void;
   onSaved: () => void;
-}> = ({ lead, companyId, counsellorName, onClose, onSaved }) => {
+}> = ({
+  lead,
+  companyId,
+  counsellorName,
+  stages,
+  onRequestDemo,
+  onRequestAdmission,
+  onClose,
+  onSaved,
+}) => {
+  const sortedStages = React.useMemo(
+    () => [...stages].sort((a, b) => a.sortOrder - b.sortOrder),
+    [stages],
+  );
   const [callResult, setCallResult] = React.useState("Connected");
+  const [selectedStageId, setSelectedStageId] = React.useState(lead.stageId);
   const [leadPriority, setLeadPriority] = React.useState<CrmLeadPriority>(() => {
     const upper = (lead.priority ?? "").trim().toUpperCase();
     if (upper === "HOT" || upper === "WARM" || upper === "COLD" || upper === "NORMAL" || upper === "DEAD") {
@@ -469,10 +490,48 @@ const CallReportFormBody: React.FC<{
       if (leadPriority !== lead.priority) {
         await updateLeadPriorityValue(companyId, lead.id, leadPriority);
       }
+
+      const chosenStage = sortedStages.find((s) => s.id === selectedStageId);
+      const chosenNameLower = (chosenStage?.name ?? "").trim().toLowerCase();
+      const didChangeStage = Boolean(selectedStageId && selectedStageId !== lead.stageId);
+
+      if (
+        didChangeStage &&
+        (chosenStage?.isWonStage || chosenNameLower === "admission") &&
+        onRequestAdmission
+      ) {
+        toast.success("Call note saved. Complete Admission Confirmation details next.");
+        onSaved();
+        onClose();
+        onRequestAdmission(lead);
+        return;
+      }
+
+      if (
+        didChangeStage &&
+        (chosenNameLower === "demo booked" || chosenNameLower === "to demo") &&
+        onRequestDemo
+      ) {
+        toast.success("Call note saved. Schedule the Demo Booking details next.");
+        onSaved();
+        onClose();
+        onRequestDemo(lead);
+        return;
+      }
+
+      if (didChangeStage) {
+        await changeWaytoneLeadStage(
+          companyId,
+          lead.id,
+          selectedStageId,
+          `Lead status updated to ${chosenStage?.name ?? "selected stage"} via call report`,
+        );
+      }
+
       toast.success(
         withFollowup
-          ? "Call note & next follow-up saved."
-          : "Call note saved to lead history.",
+          ? "Call note, lead status & next follow-up saved."
+          : "Call note & lead status saved.",
       );
       onSaved();
       onClose();
@@ -520,7 +579,7 @@ const CallReportFormBody: React.FC<{
 
           {!noteStepCompleted ? (
             <>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-3">
                 <SelectField
                   id="call-result-select"
                   label="Call Result"
@@ -537,6 +596,21 @@ const CallReportFormBody: React.FC<{
                     { value: "Interested", label: "Interested" },
                     { value: "Not Interested", label: "Not Interested" },
                   ]}
+                />
+                <SelectField
+                  id="call-lead-status-select"
+                  label="Lead Status"
+                  required
+                  value={selectedStageId}
+                  onChange={setSelectedStageId}
+                  options={
+                    sortedStages.length > 0
+                      ? sortedStages.map((s) => ({
+                          value: s.id,
+                          label: s.isWonStage ? "Admission Won" : s.name,
+                        }))
+                      : [{ value: lead.stageId, label: lead.stageName || "New Enquiry" }]
+                  }
                 />
                 <SelectField
                   id="call-lead-priority-select"
@@ -712,6 +786,9 @@ export const CounsellorCallReportModal: React.FC<CounsellorCallReportModalProps>
   lead,
   companyId,
   counsellorName,
+  stages = [],
+  onRequestDemo,
+  onRequestAdmission,
   onOpenChange,
   onSaved,
 }) =>
@@ -721,6 +798,9 @@ export const CounsellorCallReportModal: React.FC<CounsellorCallReportModalProps>
       lead={lead}
       companyId={companyId}
       counsellorName={counsellorName}
+      stages={stages}
+      onRequestDemo={onRequestDemo}
+      onRequestAdmission={onRequestAdmission}
       onClose={() => onOpenChange(false)}
       onSaved={onSaved}
     />

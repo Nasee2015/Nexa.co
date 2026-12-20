@@ -1631,6 +1631,9 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         lead={callLead}
         companyId={data.workspace.companyId}
         counsellorName={counsellorDisplayName}
+        stages={data.workspace.stages}
+        onRequestDemo={(targetLead) => setDemoLeadTarget(targetLead)}
+        onRequestAdmission={(targetLead) => setAdmissionLeadTarget(targetLead)}
         onOpenChange={(o) => !o && setCallLead(null)}
         onSaved={data.refreshAll}
       />
