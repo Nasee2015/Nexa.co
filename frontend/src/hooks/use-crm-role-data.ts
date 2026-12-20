@@ -7,6 +7,7 @@ import {
   fetchCrmLeaderboard,
   fetchCrmPointTransactions,
   fetchCrmStaffDirectory,
+  fetchLeadDeleteRequests,
   fetchRoleScopedDemos,
   type CrmCallStatsSummary,
 } from "@/services";
@@ -17,6 +18,7 @@ import type {
   CrmEmployeeOption,
   CrmFaqRecord,
   CrmLeaderboardEntry,
+  CrmLeadDeleteRequestRecord,
   CrmPointTransactionRecord,
   StaffAccountRecord,
 } from "@/types";
@@ -32,6 +34,7 @@ export interface CrmRoleOperationsData {
   demos: CrmDemoBookingRecord[];
   faqs: CrmFaqRecord[];
   staffDirectory: StaffAccountRecord[];
+  leadDeleteRequests: CrmLeadDeleteRequestRecord[];
   isLoading: boolean;
   error: string | null;
   refresh: () => void;
@@ -60,6 +63,7 @@ export function useCrmRoleOperations(
   const [demos, setDemos] = useState<CrmDemoBookingRecord[]>([]);
   const [faqs, setFaqs] = useState<CrmFaqRecord[]>([]);
   const [staffDirectory, setStaffDirectory] = useState<StaffAccountRecord[]>([]);
+  const [leadDeleteRequests, setLeadDeleteRequests] = useState<CrmLeadDeleteRequestRecord[]>([]);
 
   const refresh = useCallback(() => {
     setIsLoading(true);
@@ -76,7 +80,7 @@ export function useCrmRoleOperations(
 
     async function load() {
       try {
-        const [callsRes, callLogRes, admRes, lbRes, ptRes, demoRes, faqRes, staffRes] = await Promise.all([
+        const [callsRes, callLogRes, admRes, lbRes, ptRes, demoRes, faqRes, staffRes, delReqRes] = await Promise.all([
           fetchCrmCallStats(companyId!, session!.userId),
           fetchCrmCallLogs(companyId!, employees),
           fetchCrmAdmissionRecords(companyId!, employees),
@@ -87,6 +91,7 @@ export function useCrmRoleOperations(
           session!.role === "ceo"
             ? fetchCrmStaffDirectory(companyId!)
             : Promise.resolve([]),
+          fetchLeadDeleteRequests(companyId!, employees),
         ]);
 
         if (!isCancelled) {
@@ -98,6 +103,7 @@ export function useCrmRoleOperations(
           setDemos(demoRes);
           setFaqs(faqRes);
           setStaffDirectory(staffRes);
+          setLeadDeleteRequests(delReqRes);
         }
       } catch (err) {
         if (!isCancelled) {
@@ -125,6 +131,7 @@ export function useCrmRoleOperations(
     demos,
     faqs,
     staffDirectory,
+    leadDeleteRequests,
     isLoading,
     error,
     refresh,

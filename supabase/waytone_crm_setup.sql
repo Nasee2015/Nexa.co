@@ -2057,6 +2057,115 @@ BEGIN
 END; $$;
 GRANT EXECUTE ON FUNCTION public.get_crm_scoreboard(uuid, text) TO authenticated;
 
+CREATE TABLE IF NOT EXISTS public.lead_delete_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL DEFAULT public.waytone_company_id(),
+  lead_id uuid,
+  lead_name text NOT NULL DEFAULT '',
+  lead_phone text NOT NULL DEFAULT '',
+  lead_stage text NOT NULL DEFAULT '',
+  requested_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  requester_role text NOT NULL DEFAULT '',
+  reason text NOT NULL CHECK (char_length(trim(reason)) > 0),
+  status text NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected')),
+  reviewed_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  review_notes text NOT NULL DEFAULT '',
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT timezone('utc', now()),
+  updated_at timestamptz NOT NULL DEFAULT timezone('utc', now()),
+  CONSTRAINT fk_lead_del_req_lead FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE SET NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_lead_delete_req_pending ON public.lead_delete_requests (company_id, lead_id) WHERE status = 'Pending' AND lead_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_lead_delete_req_company_status ON public.lead_delete_requests (company_id, status, created_at DESC);
+DROP TRIGGER IF EXISTS trg_lead_delete_requests_updated_at ON public.lead_delete_requests;
+CREATE TRIGGER trg_lead_delete_requests_updated_at BEFORE UPDATE ON public.lead_delete_requests FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+ALTER TABLE public.lead_delete_requests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS lead_delete_requests_select ON public.lead_delete_requests;
+CREATE POLICY lead_delete_requests_select ON public.lead_delete_requests FOR SELECT TO authenticated USING (public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager') OR requested_by = auth.uid());
+
+CREATE OR REPLACE FUNCTION public.request_lead_deletion(p_company_id uuid, p_lead_id uuid, p_reason text)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog AS $$
+DECLARE v_uid uuid := auth.uid(); v_role text := public.get_user_crm_role(p_company_id); v_lead public.leads%ROWTYPE; v_stage_name text := 'New Enquiry'; v_clean_reason text := trim(COALESCE(p_reason, '')); v_req_id uuid; v_ceo record;
+BEGIN
+  IF v_uid IS NULL OR v_role NOT IN ('ceo', 'marketing_manager', 'academic_counsellor') THEN RAISE EXCEPTION 'Unauthorized to request lead deletion.' USING ERRCODE = 'insufficient_privilege'; END IF;
+  IF char_length(v_clean_reason) = 0 THEN RAISE EXCEPTION 'Deletion reason is required.' USING ERRCODE = 'check_violation'; END IF;
+  SELECT * INTO v_lead FROM public.leads WHERE id = p_lead_id AND company_id = p_company_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Lead not found.' USING ERRCODE = 'no_data_found'; END IF;
+  IF NOT public.is_lead_accessible_to_caller(p_company_id, v_lead.id, v_lead.assigned_to, v_lead.created_by) THEN RAISE EXCEPTION 'Unauthorized' USING ERRCODE = 'insufficient_privilege'; END IF;
+  SELECT name INTO v_stage_name FROM public.pipeline_stages WHERE id = v_lead.stage_id AND company_id = p_company_id LIMIT 1;
+  IF EXISTS (SELECT 1 FROM public.lead_delete_requests WHERE company_id = p_company_id AND lead_id = p_lead_id AND status = 'Pending') THEN RAISE EXCEPTION 'A delete request for this lead is already pending CEO approval.' USING ERRCODE = 'unique_violation'; END IF;
+  INSERT INTO public.lead_delete_requests (company_id, lead_id, lead_name, lead_phone, lead_stage, requested_by, requester_role, reason, status)
+  VALUES (p_company_id, p_lead_id, v_lead.lead_name, COALESCE(v_lead.phone, ''), COALESCE(v_stage_name, 'New Enquiry'), v_uid, v_role, v_clean_reason, 'Pending') RETURNING id INTO v_req_id;
+  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  VALUES (p_company_id, v_uid, 'lead_delete_requested', 'crm', 'lead_delete_request', v_req_id, jsonb_build_object('lead_id', p_lead_id, 'lead_name', v_lead.lead_name, 'reason', v_clean_reason));
+  FOR v_ceo IN SELECT cm.user_id FROM public.company_memberships cm JOIN public.roles r ON r.id = cm.role_id WHERE cm.company_id = p_company_id AND cm.status = 'active' AND lower(r.name) IN ('company ceo', 'ceo') AND cm.user_id <> v_uid LOOP
+    INSERT INTO public.notifications (company_id, user_id, title, message, notification_type, category, reference_type, reference_id, action_route)
+    VALUES (p_company_id, v_ceo.user_id, 'Lead Delete Approval Needed', 'Delete requested for "' || v_lead.lead_name || '": ' || v_clean_reason, 'lead_delete_request', 'CRM', 'lead_delete_request', v_req_id::text, '/dashboard/ceo') ON CONFLICT DO NOTHING;
+  END LOOP;
+  RETURN v_req_id;
+END; $$;
+GRANT EXECUTE ON FUNCTION public.request_lead_deletion(uuid, uuid, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.approve_lead_deletion_request(p_company_id uuid, p_request_id uuid, p_review_notes text DEFAULT '')
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog AS $$
+DECLARE v_uid uuid := auth.uid(); v_role text := public.get_user_crm_role(p_company_id); v_req public.lead_delete_requests%ROWTYPE; v_notes text := trim(COALESCE(p_review_notes, ''));
+BEGIN
+  IF v_uid IS NULL OR v_role <> 'ceo' THEN RAISE EXCEPTION 'Only CEO can approve permanent lead deletion.' USING ERRCODE = 'insufficient_privilege'; END IF;
+  SELECT * INTO v_req FROM public.lead_delete_requests WHERE id = p_request_id AND company_id = p_company_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Delete request not found.' USING ERRCODE = 'no_data_found'; END IF;
+  IF v_req.status <> 'Pending' THEN RAISE EXCEPTION 'This delete request has already been reviewed.' USING ERRCODE = 'check_violation'; END IF;
+  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  VALUES (p_company_id, v_uid, 'lead_permanently_deleted', 'crm', 'lead', COALESCE(v_req.lead_id, v_req.id), jsonb_build_object('request_id', v_req.id, 'lead_name', v_req.lead_name, 'lead_phone', v_req.lead_phone, 'requested_by', v_req.requested_by, 'reason', v_req.reason, 'review_notes', v_notes));
+  UPDATE public.lead_delete_requests SET status = 'Approved', reviewed_by = v_uid, review_notes = v_notes, reviewed_at = timezone('utc', now()), lead_id = NULL WHERE id = p_request_id AND company_id = p_company_id;
+  IF v_req.lead_id IS NOT NULL THEN
+    DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
+    DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
+    DELETE FROM public.leads WHERE id = v_req.lead_id AND company_id = p_company_id;
+  END IF;
+  IF v_req.requested_by IS NOT NULL AND v_req.requested_by <> v_uid THEN
+    INSERT INTO public.notifications (company_id, user_id, title, message, notification_type, category, reference_type, reference_id, action_route)
+    VALUES (p_company_id, v_req.requested_by, 'Lead Delete Approved', 'CEO permanently deleted "' || v_req.lead_name || '".', 'lead_delete_approved', 'CRM', 'lead_delete_request', v_req.id::text, '/crm/leads') ON CONFLICT DO NOTHING;
+  END IF;
+END; $$;
+GRANT EXECUTE ON FUNCTION public.approve_lead_deletion_request(uuid, uuid, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.reject_lead_deletion_request(p_company_id uuid, p_request_id uuid, p_review_notes text DEFAULT '')
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog AS $$
+DECLARE v_uid uuid := auth.uid(); v_role text := public.get_user_crm_role(p_company_id); v_req public.lead_delete_requests%ROWTYPE; v_notes text := trim(COALESCE(p_review_notes, ''));
+BEGIN
+  IF v_uid IS NULL OR v_role <> 'ceo' THEN RAISE EXCEPTION 'Only CEO can reject lead deletion requests.' USING ERRCODE = 'insufficient_privilege'; END IF;
+  SELECT * INTO v_req FROM public.lead_delete_requests WHERE id = p_request_id AND company_id = p_company_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Delete request not found.' USING ERRCODE = 'no_data_found'; END IF;
+  IF v_req.status <> 'Pending' THEN RAISE EXCEPTION 'This delete request has already been reviewed.' USING ERRCODE = 'check_violation'; END IF;
+  UPDATE public.lead_delete_requests SET status = 'Rejected', reviewed_by = v_uid, review_notes = v_notes, reviewed_at = timezone('utc', now()) WHERE id = p_request_id AND company_id = p_company_id;
+  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  VALUES (p_company_id, v_uid, 'lead_delete_rejected', 'crm', 'lead_delete_request', v_req.id, jsonb_build_object('lead_id', v_req.lead_id, 'lead_name', v_req.lead_name, 'review_notes', v_notes));
+  IF v_req.requested_by IS NOT NULL AND v_req.requested_by <> v_uid THEN
+    INSERT INTO public.notifications (company_id, user_id, title, message, notification_type, category, reference_type, reference_id, action_route)
+    VALUES (p_company_id, v_req.requested_by, 'Lead Delete Rejected', 'CEO rejected deletion request for "' || v_req.lead_name || '".', 'lead_delete_rejected', 'CRM', 'lead_delete_request', v_req.id::text, '/crm/leads') ON CONFLICT DO NOTHING;
+  END IF;
+END; $$;
+GRANT EXECUTE ON FUNCTION public.reject_lead_deletion_request(uuid, uuid, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.ceo_permanently_delete_lead(p_company_id uuid, p_lead_id uuid, p_reason text DEFAULT '')
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog AS $$
+DECLARE v_uid uuid := auth.uid(); v_role text := public.get_user_crm_role(p_company_id); v_lead public.leads%ROWTYPE; v_stage_name text := ''; v_clean_reason text := COALESCE(NULLIF(trim(p_reason), ''), 'Permanently deleted directly by CEO');
+BEGIN
+  IF v_uid IS NULL OR v_role <> 'ceo' THEN RAISE EXCEPTION 'Only CEO can permanently delete leads.' USING ERRCODE = 'insufficient_privilege'; END IF;
+  SELECT * INTO v_lead FROM public.leads WHERE id = p_lead_id AND company_id = p_company_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Lead not found.' USING ERRCODE = 'no_data_found'; END IF;
+  SELECT name INTO v_stage_name FROM public.pipeline_stages WHERE id = v_lead.stage_id AND company_id = p_company_id LIMIT 1;
+  UPDATE public.lead_delete_requests SET status = 'Approved', reviewed_by = v_uid, review_notes = v_clean_reason, reviewed_at = timezone('utc', now()), lead_id = NULL WHERE company_id = p_company_id AND lead_id = p_lead_id AND status = 'Pending';
+  INSERT INTO public.lead_delete_requests (company_id, lead_id, lead_name, lead_phone, lead_stage, requested_by, requester_role, reason, status, reviewed_by, review_notes, reviewed_at)
+  VALUES (p_company_id, NULL, v_lead.lead_name, COALESCE(v_lead.phone, ''), COALESCE(v_stage_name, ''), v_uid, 'ceo', v_clean_reason, 'Approved', v_uid, v_clean_reason, timezone('utc', now()));
+  INSERT INTO public.crm_audit_logs (company_id, user_id, action, module, record_type, record_id, metadata)
+  VALUES (p_company_id, v_uid, 'lead_permanently_deleted', 'crm', 'lead', p_lead_id, jsonb_build_object('lead_name', v_lead.lead_name, 'lead_phone', v_lead.phone, 'reason', v_clean_reason));
+  DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = p_lead_id;
+  DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = p_lead_id;
+  DELETE FROM public.leads WHERE id = p_lead_id AND company_id = p_company_id;
+END; $$;
+GRANT EXECUTE ON FUNCTION public.ceo_permanently_delete_lead(uuid, uuid, text) TO authenticated;
+
 -- -----------------------------------------------------------------------------
 -- 9. Link Primary CEO Account (nasim19v@gmail.com) from auth.users Safely
 -- -----------------------------------------------------------------------------

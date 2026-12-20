@@ -7,10 +7,11 @@ import {
   History,
   IndianRupee,
   MessageSquarePlus,
+  Trash2,
   UserCheck,
   XCircle,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -19,6 +20,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  ConfirmationAlert,
   DatePickerField,
   EmptyState,
   FormSection,
@@ -33,8 +35,8 @@ import {
   TextareaField,
   TextInputField,
 } from "@/components";
-import { toast, useCrmWorkspace } from "@/hooks";
-import { LeadFormModal, ScheduleFollowupModal } from "@/modules/crm";
+import { toast, useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
+import { LeadDeleteRequestModal, LeadFormModal, ScheduleFollowupModal } from "@/modules/crm";
 import {
   addWaytoneLeadNote,
   changeWaytoneLeadStage,
@@ -64,7 +66,19 @@ import {
 
 export const CrmLeadDetailsPage: React.FC = () => {
   const { leadId = "" } = useParams<{ leadId: string }>();
+  const navigate = useNavigate();
+  const { session } = useAuth();
   const { workspace, isLoading, refresh } = useCrmWorkspace();
+  const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
+  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
+
+  const pendingDeleteRequest = React.useMemo(
+    () =>
+      roleOps.leadDeleteRequests.find(
+        (r) => r.leadId === leadId && r.status === "Pending",
+      ) ?? null,
+    [leadId, roleOps.leadDeleteRequests],
+  );
 
   const lead = React.useMemo(
     () => workspace.leads.find((item) => item.id === leadId) ?? null,
@@ -308,9 +322,44 @@ export const CrmLeadDetailsPage: React.FC = () => {
                 Mark as Lost
               </Button>
             ) : null}
+            {session?.role === "ceo" ||
+            session?.role === "marketing_manager" ||
+            session?.role === "academic_counsellor" ? (
+              <Button
+                type="button"
+                variant={session?.role === "ceo" ? "destructive" : "outline"}
+                size="sm"
+                disabled={session?.role !== "ceo" && Boolean(pendingDeleteRequest)}
+                onClick={() => setIsDeleteOpen(true)}
+                className={
+                  session?.role === "ceo"
+                    ? "gap-1.5"
+                    : "gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10"
+                }
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {session?.role === "ceo"
+                  ? "Delete Permanently"
+                  : pendingDeleteRequest
+                    ? "Delete Requested"
+                    : "Request Delete"}
+              </Button>
+            ) : null}
           </div>
         }
       />
+
+      {pendingDeleteRequest ? (
+        <ConfirmationAlert
+          tone="warning"
+          title="Deletion Pending CEO Approval"
+          description={`Requested by ${pendingDeleteRequest.requestedByName} (${pendingDeleteRequest.requesterRole}): "${pendingDeleteRequest.reason}". ${
+            session?.role === "ceo"
+              ? "Click 'Delete Permanently' above or review in CEO Dashboard -> Lead Deletion Approvals."
+              : "This lead stays active until the CEO approves deletion."
+          }`}
+        />
+      ) : null}
 
       {/* Profile Overview Grid */}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -763,6 +812,21 @@ export const CrmLeadDetailsPage: React.FC = () => {
           />
         </FormSection>
       </RecordFormModal>
+
+      <LeadDeleteRequestModal
+        lead={isDeleteOpen ? lead : null}
+        companyId={workspace.companyId}
+        userRole={session?.role}
+        onOpenChange={setIsDeleteOpen}
+        onCompleted={() => {
+          if (session?.role === "ceo") {
+            navigate("/crm/leads");
+          } else {
+            refresh();
+            roleOps.refresh();
+          }
+        }}
+      />
     </div>
   );
 };

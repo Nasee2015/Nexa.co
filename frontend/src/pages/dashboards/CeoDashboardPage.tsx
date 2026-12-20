@@ -23,6 +23,7 @@ import {
   CrmActivityGraphCard,
   CrmReportsSection,
   LeaderboardCard,
+  LeadDeleteApprovalCard,
   LeadFormModal,
 } from "@/modules/crm";
 import type { CrmPointTransactionRecord } from "@/types";
@@ -120,6 +121,15 @@ export const CeoDashboardPage: React.FC = () => {
               );
             })}
           </section>
+
+          <LeadDeleteApprovalCard
+            companyId={workspace.companyId}
+            requests={roleOps.leadDeleteRequests}
+            onUpdated={() => {
+              refresh();
+              roleOps.refresh();
+            }}
+          />
 
           <CrmActivityGraphCard
             title="CEO Activity Graph — Calls Connected, Demos, Admissions & Follow-ups"

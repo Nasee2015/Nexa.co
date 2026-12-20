@@ -15,6 +15,7 @@ import type {
   CrmLeadAcquisitionCostRecord,
   CrmLeadCostAuditRecord,
   CrmLeadCounsellorRecord,
+  CrmLeadDeleteRequestRecord,
   CrmLeaderboardEntry,
   CrmLeadPriority,
   CrmLeadRecord,
@@ -1528,4 +1529,123 @@ export async function answerCrmFaqQuestion(input: {
       answer: input.answerText.trim(),
     });
   }
+}
+
+export async function fetchLeadDeleteRequests(
+  companyId: string,
+  staffDirectory: readonly StaffAccountRecord[] | readonly CrmEmployeeOption[] = [],
+): Promise<CrmLeadDeleteRequestRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("lead_delete_requests")
+    .select(
+      "id, company_id, lead_id, lead_name, lead_phone, lead_stage, requested_by, requester_role, reason, status, reviewed_by, review_notes, reviewed_at, created_at",
+    )
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error || !data) return [];
+
+  const nameMap = new Map(staffDirectory.map((s) => [s.userId, s.fullName]));
+  const formatRoleLabel = (roleKey: string): string => {
+    if (roleKey === "ceo") return "CEO";
+    if (roleKey === "marketing_manager") return "Marketing Head";
+    if (roleKey === "academic_counsellor") return "Academic Counsellor";
+    if (roleKey === "demo_mentor") return "Demo Mentor";
+    return roleKey || "Staff";
+  };
+
+  return data.map((row) => ({
+    id: String(row.id),
+    companyId: String(row.company_id),
+    leadId: (row.lead_id as string | null) ?? null,
+    leadName: String(row.lead_name ?? "Lead"),
+    leadPhone: String(row.lead_phone ?? ""),
+    leadStage: String(row.lead_stage ?? ""),
+    requestedBy: (row.requested_by as string | null) ?? null,
+    requestedByName: row.requested_by
+      ? nameMap.get(row.requested_by) ?? "Staff Member"
+      : "Staff Member",
+    requesterRole: formatRoleLabel(String(row.requester_role ?? "")),
+    reason: String(row.reason ?? ""),
+    status: (row.status ?? "Pending") as CrmLeadDeleteRequestRecord["status"],
+    reviewedBy: (row.reviewed_by as string | null) ?? null,
+    reviewedByName: row.reviewed_by
+      ? nameMap.get(row.reviewed_by) ?? "CEO"
+      : "",
+    reviewNotes: String(row.review_notes ?? ""),
+    reviewedAt: (row.reviewed_at as string | null) ?? null,
+    createdAt: String(row.created_at ?? ""),
+  }));
+}
+
+export async function requestLeadDeletion(input: {
+  companyId: string;
+  leadId: string;
+  reason: string;
+}): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const cleanReason = input.reason.trim();
+  if (!cleanReason) {
+    throw new Error("Please enter a reason for deleting this lead.");
+  }
+
+  const { data, error } = await supabase.rpc("request_lead_deletion", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_reason: cleanReason,
+  });
+
+  if (error) throw new Error(error.message);
+  return String(data ?? "");
+}
+
+export async function approveLeadDeletionRequest(input: {
+  companyId: string;
+  requestId: string;
+  reviewNotes?: string;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { error } = await supabase.rpc("approve_lead_deletion_request", {
+    p_company_id: input.companyId,
+    p_request_id: input.requestId,
+    p_review_notes: input.reviewNotes?.trim() ?? "",
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+export async function rejectLeadDeletionRequest(input: {
+  companyId: string;
+  requestId: string;
+  reviewNotes?: string;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { error } = await supabase.rpc("reject_lead_deletion_request", {
+    p_company_id: input.companyId,
+    p_request_id: input.requestId,
+    p_review_notes: input.reviewNotes?.trim() ?? "",
+  });
+
+  if (error) throw new Error(error.message);
+}
+
+export async function ceoPermanentlyDeleteLead(input: {
+  companyId: string;
+  leadId: string;
+  reason?: string;
+}): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { error } = await supabase.rpc("ceo_permanently_delete_lead", {
+    p_company_id: input.companyId,
+    p_lead_id: input.leadId,
+    p_reason: input.reason?.trim() ?? "",
+  });
+
+  if (error) throw new Error(error.message);
 }

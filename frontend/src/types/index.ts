@@ -15,6 +15,7 @@ export type {
   CrmLeadAcquisitionCostRecord,
   CrmLeadCostAuditRecord,
   CrmLeadCounsellorRecord,
+  CrmLeadDeleteRequestRecord,
   CrmLeaderboardEntry,
   CrmPackageOption,
   CrmPointTransactionRecord,

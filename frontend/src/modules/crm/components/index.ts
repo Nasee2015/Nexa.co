@@ -32,6 +32,14 @@ export {
   type LeadBulkImportWizardProps,
 } from "./LeadBulkImportWizard";
 export {
+  LeadDeleteApprovalCard,
+  type LeadDeleteApprovalCardProps,
+} from "./LeadDeleteApprovalCard";
+export {
+  LeadDeleteRequestModal,
+  type LeadDeleteRequestModalProps,
+} from "./LeadDeleteRequestModal";
+export {
   CUSTOM_SOURCE_VALUE,
   LeadSourceSelectField,
   type LeadSourceSelectFieldProps,

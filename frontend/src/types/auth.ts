@@ -329,3 +329,22 @@ export interface CrmSourcePerformanceRow {
   readonly totalRecordedCost: number | null;
   readonly avgCostPerAdmission: number | null;
 }
+
+export interface CrmLeadDeleteRequestRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly leadId: string | null;
+  readonly leadName: string;
+  readonly leadPhone: string;
+  readonly leadStage: string;
+  readonly requestedBy: string | null;
+  readonly requestedByName: string;
+  readonly requesterRole: string;
+  readonly reason: string;
+  readonly status: "Pending" | "Approved" | "Rejected";
+  readonly reviewedBy: string | null;
+  readonly reviewedByName: string;
+  readonly reviewNotes: string;
+  readonly reviewedAt: string | null;
+  readonly createdAt: string;
+}

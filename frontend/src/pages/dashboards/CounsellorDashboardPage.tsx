@@ -49,6 +49,7 @@ import {
   CounsellorAddLeadModal,
   CounsellorCallReportModal,
   GrabNext10Modal,
+  LeadDeleteRequestModal,
   ScheduleDemoModal,
   ScheduleFollowupModal,
   ScoreboardPanel,
@@ -207,6 +208,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [isAddLeadOpen, setIsAddLeadOpen] = React.useState(false);
   const [callLead, setCallLead] = React.useState<CrmLeadRecord | null>(null);
   const [waLead, setWaLead] = React.useState<CrmLeadRecord | null>(null);
+  const [deleteLeadTarget, setDeleteLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [demoLeadTarget, setDemoLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [admissionLeadTarget, setAdmissionLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [completeFollowup, setCompleteFollowup] = React.useState<CrmFollowupItem | null>(null);
@@ -461,6 +463,15 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
             className="h-7 px-2 text-xs"
           >
             WhatsApp
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setDeleteLeadTarget(row)}
+            className="h-7 border-destructive/40 px-2 text-xs text-destructive hover:bg-destructive/10"
+          >
+            {data.session?.role === "ceo" ? "Delete" : "Request Delete"}
           </Button>
         </div>
       ),
@@ -1662,6 +1673,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         followup={completeFollowup}
         companyId={data.workspace.companyId}
         onOpenChange={(o) => !o && setCompleteFollowup(null)}
+        onCompleted={data.refreshAll}
+      />
+
+      <LeadDeleteRequestModal
+        lead={deleteLeadTarget}
+        companyId={data.workspace.companyId}
+        userRole={data.session?.role}
+        onOpenChange={(o) => !o && setDeleteLeadTarget(null)}
         onCompleted={data.refreshAll}
       />
     </div>

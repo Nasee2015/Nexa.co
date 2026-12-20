@@ -16,9 +16,10 @@ import {
   type DataTableColumn,
   type DataTableRowAction,
 } from "@/components";
-import { toast, useCrmWorkspace } from "@/hooks";
+import { toast, useAuth, useCrmWorkspace } from "@/hooks";
 import {
   CrmHeaderBar,
+  LeadDeleteRequestModal,
   LeadFormModal,
   LeadKanbanBoard,
   ScheduleFollowupModal,
@@ -74,6 +75,7 @@ const VIEW_HEADERS: Record<
 };
 
 export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }) => {
+  const { session } = useAuth();
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
   const navigate = useNavigate();
 
@@ -86,6 +88,7 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [editLead, setEditLead] = React.useState<CrmLeadRecord | null>(null);
   const [followupTarget, setFollowupTarget] = React.useState<CrmLeadRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<CrmLeadRecord | null>(null);
 
   const meta = VIEW_HEADERS[presetView];
   const canExport = hasCrmPermission(workspace.roleKey, "export_leads");
@@ -270,8 +273,13 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
       { label: "View Lead Details", onClick: (item) => navigate(`/crm/leads/${item.id}`) },
       { label: "Edit Lead", onClick: (item) => setEditLead(item) },
       { label: "Schedule Follow-up", onClick: (item) => setFollowupTarget(item) },
+      {
+        label: session?.role === "ceo" ? "Delete Permanently" : "Request Delete",
+        destructive: true,
+        onClick: (item) => setDeleteTarget(item),
+      },
     ],
-    [navigate],
+    [navigate, session?.role],
   );
 
   return (
@@ -404,6 +412,14 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
           onSaved={() => refresh()}
         />
       ) : null}
+
+      <LeadDeleteRequestModal
+        lead={deleteTarget}
+        companyId={workspace.companyId}
+        userRole={session?.role}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onCompleted={() => refresh()}
+      />
     </div>
   );
 };

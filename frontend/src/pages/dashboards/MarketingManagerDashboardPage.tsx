@@ -48,6 +48,7 @@ import {
   CounsellorDetailModal,
   CrmActivityGraphCard,
   LeaderboardCard,
+  LeadDeleteRequestModal,
   LeadFormModal,
   MultiCounsellorAssignModal,
   SourcePerformanceCard,
@@ -195,6 +196,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
   const [isAddLeadOpen, setIsAddLeadOpen] = React.useState(false);
   const [isCreateWorkOpen, setIsCreateWorkOpen] = React.useState(false);
   const [assignLeadTarget, setAssignLeadTarget] = React.useState<CrmLeadRecord | null>(null);
+  const [deleteLeadTarget, setDeleteLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [detailStaff, setDetailStaff] = React.useState<StaffComparisonRow | null>(null);
 
   const meta = SECTION_META[section];
@@ -335,6 +337,15 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           </Button>
           <Button asChild variant="ghost" size="sm">
             <Link to={`/crm/leads/${row.id}`}>History</Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setDeleteLeadTarget(row)}
+            className="border-destructive/40 text-destructive hover:bg-destructive/10"
+          >
+            {data.session?.role === "ceo" ? "Delete" : "Request Delete"}
           </Button>
         </div>
       ),
@@ -985,6 +996,14 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
         leads={data.filteredLeads}
         calls={data.filteredCalls}
         followups={data.filteredFollowups}
+      />
+
+      <LeadDeleteRequestModal
+        lead={deleteLeadTarget}
+        companyId={data.workspace.companyId}
+        userRole={data.session?.role}
+        onOpenChange={(open) => !open && setDeleteLeadTarget(null)}
+        onCompleted={data.refreshAll}
       />
     </div>
   );
