@@ -95,9 +95,14 @@ function extractNormalizedEvents(
     params.employeeId && params.employeeId !== "all" ? params.employeeId : null;
   const events: NormalizedEvent[] = [];
 
+  const connectedLeadIds = new Set<string>();
   for (const call of params.callLogs) {
     if (call.outcome.trim().toLowerCase() !== "connected") continue;
     if (empFilter && call.employeeId !== empFilter) continue;
+    if (call.leadId) {
+      if (connectedLeadIds.has(call.leadId)) continue;
+      connectedLeadIds.add(call.leadId);
+    }
     const date = toIsoDay(call.interactionDate);
     if (date) {
       events.push({ date, type: "call_connected" });
@@ -106,9 +111,12 @@ function extractNormalizedEvents(
 
   const demoLeadIds = new Set<string>();
   for (const demo of params.demos) {
-    if (demo.leadId) demoLeadIds.add(demo.leadId);
     if (empFilter && demo.counsellorId !== empFilter && demo.mentorId !== empFilter) {
       continue;
+    }
+    if (demo.leadId) {
+      if (demoLeadIds.has(demo.leadId)) continue;
+      demoLeadIds.add(demo.leadId);
     }
     const date = toIsoDay(demo.scheduledDate || demo.assignedDate);
     if (date) {
@@ -120,6 +128,7 @@ function extractNormalizedEvents(
     const stageLower = lead.stageName.trim().toLowerCase();
     if (stageLower !== "demo booked" && stageLower !== "demo completed") continue;
     if (empFilter && lead.assignedTo !== empFilter) continue;
+    demoLeadIds.add(lead.id);
     const date = toIsoDay(lead.enquiryDate || lead.createdAt);
     if (date) {
       events.push({ date, type: "demo" });
@@ -128,8 +137,11 @@ function extractNormalizedEvents(
 
   const admissionLeadIds = new Set<string>();
   for (const adm of params.admissions) {
-    if (adm.leadId) admissionLeadIds.add(adm.leadId);
     if (empFilter && adm.counsellorId !== empFilter) continue;
+    if (adm.leadId) {
+      if (admissionLeadIds.has(adm.leadId)) continue;
+      admissionLeadIds.add(adm.leadId);
+    }
     const date = toIsoDay(adm.paymentDate || adm.confirmedAt);
     if (date) {
       events.push({ date, type: "admission" });
@@ -143,14 +155,26 @@ function extractNormalizedEvents(
       lead.stageName.trim().toLowerCase() === "admission";
     if (!isWon) continue;
     if (empFilter && lead.assignedTo !== empFilter) continue;
+    admissionLeadIds.add(lead.id);
     const date = toIsoDay(lead.updatedAt || lead.enquiryDate || lead.createdAt);
     if (date) {
       events.push({ date, type: "admission" });
     }
   }
 
-  for (const followup of params.followups) {
+  // Count at most 1 follow-up per lead (do not count re-follow-ups separately)
+  const followupLeadIds = new Set<string>();
+  const orderedFollowups = [...params.followups].sort((a, b) => {
+    if (a.status === "Scheduled" && b.status !== "Scheduled") return -1;
+    if (a.status !== "Scheduled" && b.status === "Scheduled") return 1;
+    return (b.scheduledDate || b.followupDate).localeCompare(a.scheduledDate || a.followupDate);
+  });
+  for (const followup of orderedFollowups) {
     if (empFilter && followup.assignedTo !== empFilter) continue;
+    if (followup.leadId) {
+      if (followupLeadIds.has(followup.leadId)) continue;
+      followupLeadIds.add(followup.leadId);
+    }
     const date = toIsoDay(followup.scheduledDate || followup.followupDate);
     if (date) {
       events.push({ date, type: "followup" });

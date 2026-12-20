@@ -839,6 +839,24 @@ try {
     assert.equal(daySeries.totals.followup, 2)
     assert.equal(daySeries.totals.demo, 0)
     assert.equal(daySeries.totals.admission, 0)
+
+    // Multiple re-follow-ups & duplicate connected calls on the same lead must count once per lead
+    const refollowupSeries = buildCrmActivitySeries({
+      leads: sampleLeads,
+      followups: [
+        ...sampleFollowups,
+        { id: "f-3", leadId: "l-1", assignedTo: "u-1", scheduledDate: "2026-12-20", followupDate: "2026-12-20T10:30:00Z", status: "Scheduled" },
+        { id: "f-4", leadId: "l-1", assignedTo: "u-1", scheduledDate: "2026-12-21", followupDate: "2026-12-21T10:30:00Z", status: "Completed" },
+      ],
+      callLogs: [
+        ...sampleCalls,
+        { id: "c-3", leadId: "l-1", employeeId: "u-1", interactionDate: "2026-12-20T09:15:00Z", outcome: "Connected" },
+      ],
+      demos: sampleDemos,
+      admissions: sampleAdmissions,
+    })
+    assert.equal(refollowupSeries.totals.followup, 2)
+    assert.equal(refollowupSeries.totals.callConnected, 1)
   })
 
   await test("IST date helpers, central WhatsApp template, Academic Counsellor role naming, and report bounds work correctly", () => {

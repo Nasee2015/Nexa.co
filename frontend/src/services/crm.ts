@@ -103,15 +103,24 @@ export function computeCrmDashboardMetrics(
     (lead) => lead.status === "Lost" || lead.stageName.toLowerCase() === "lost",
   ).length;
 
-  const todaysFollowups = followups.filter(
-    (f) => f.status === "Scheduled" && (f.scheduledDate || f.followupDate.slice(0, 10)) === todayIso,
-  );
+  const seenTodayFollowupLeadIds = new Set<string>();
+  const todaysFollowups = followups.filter((f) => {
+    if (f.status !== "Scheduled") return false;
+    if ((f.scheduledDate || f.followupDate.slice(0, 10)) !== todayIso) return false;
+    if (seenTodayFollowupLeadIds.has(f.leadId)) return false;
+    seenTodayFollowupLeadIds.add(f.leadId);
+    return true;
+  });
 
-  const followupsDue = followups.filter(
-    (f) =>
-      f.status === "Scheduled" &&
-      (f.scheduledDate || f.followupDate.slice(0, 10)) <= todayIso,
-  ).length;
+  const followupsDue = new Set(
+    followups
+      .filter(
+        (f) =>
+          f.status === "Scheduled" &&
+          (f.scheduledDate || f.followupDate.slice(0, 10)) <= todayIso,
+      )
+      .map((f) => f.leadId),
+  ).size;
 
   const conversionRate =
     totalLeads > 0 ? Math.round((admissionsConverted / totalLeads) * 1000) / 10 : 0;

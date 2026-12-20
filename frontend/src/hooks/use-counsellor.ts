@@ -438,14 +438,17 @@ export function useCounsellorData() {
     const connectedCalls = myCallLogs.filter(
       (c) => c.outcome.trim().toLowerCase() === "connected",
     ).length;
-    const pendingFollowups = myFollowups.filter((f) => f.status === "Scheduled").length;
+    const pendingFollowups = new Set(
+      myFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
+    ).size;
     const followupsToday = dueTodayLeadIdSet.size;
     const overdueCount = overdueLeadIdSet.size;
-    const demoBookings = myDemos.length;
-    const demosBookedStage = myLeads.filter(
-      (l) => l.stageName === "Demo Booked" || l.stageName === "Demo Scheduled",
-    ).length;
-    const demosBookedCount = Math.max(demoBookings, demosBookedStage);
+    const demosBookedCount = new Set([
+      ...myDemos.map((d) => d.leadId),
+      ...myLeads
+        .filter((l) => l.stageName === "Demo Booked" || l.stageName === "Demo Scheduled")
+        .map((l) => l.id),
+    ]).size;
     const demoCompleted = myDemos.filter(
       (d) => d.status === "Completed" || d.status === "Attended",
     ).length;
@@ -587,12 +590,17 @@ export function useCounsellorData() {
     const periodFollowups = scopedFollowupsSource.filter((f) =>
       isDateWithin(f.completedAt || f.scheduledDate || f.followupDate, reportBounds.startIso, reportBounds.endIso),
     );
-    const followupsCompleted = periodFollowups.filter((f) => f.status === "Completed").length;
-    const pendingFollowups = periodFollowups.filter((f) => f.status === "Scheduled").length;
+    const followupsCompleted = new Set(
+      periodFollowups.filter((f) => f.status === "Completed").map((f) => f.leadId),
+    ).size;
+    const pendingFollowups = new Set(
+      periodFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
+    ).size;
 
     const periodDemos = scopedDemosSource.filter((d) =>
       isDateWithin(d.scheduledDate, reportBounds.startIso, reportBounds.endIso),
     );
+    const uniquePeriodDemosCount = new Set(periodDemos.map((d) => d.leadId)).size;
     const demoCompleted = periodDemos.filter(
       (d) => d.status === "Completed" || d.status === "Attended",
     ).length;
@@ -625,7 +633,7 @@ export function useCounsellorData() {
       notesWritten,
       followupsCompleted,
       pendingFollowups,
-      demoBookings: periodDemos.length,
+      demoBookings: uniquePeriodDemosCount,
       demoCompleted,
       admissionsWon,
       lostLeads,

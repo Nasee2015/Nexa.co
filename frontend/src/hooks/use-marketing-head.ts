@@ -243,13 +243,19 @@ export function useMarketingHeadData() {
     const connectedCalls = filteredCalls.filter(
       (c) => c.outcome.trim().toLowerCase() === "connected",
     ).length;
-    const pendingFollowups = filteredFollowups.filter((f) => f.status === "Scheduled").length;
-    const demoBookings =
-      filteredDemos.length > 0
-        ? filteredDemos.length
-        : filteredLeads.filter(
-            (l) => l.stageName === "Demo Booked" || l.stageName === "Demo Completed",
-          ).length;
+    const pendingFollowups = new Set(
+      filteredFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
+    ).size;
+    const completedFollowupLeads = new Set(
+      filteredFollowups.filter((f) => f.status === "Completed").map((f) => f.leadId),
+    ).size;
+    const uniqueFollowupLeads = new Set(filteredFollowups.map((f) => f.leadId)).size;
+    const demoBookings = new Set([
+      ...filteredDemos.map((d) => d.leadId),
+      ...filteredLeads
+        .filter((l) => l.stageName === "Demo Booked" || l.stageName === "Demo Completed")
+        .map((l) => l.id),
+    ]).size;
     const admissions = filteredLeads.filter(
       (l) => l.status === "Converted" || l.stageName === "Admission",
     ).length;
@@ -270,17 +276,13 @@ export function useMarketingHeadData() {
       conversionRate:
         filteredLeads.length > 0 ? Math.round((admissions / filteredLeads.length) * 100) : 0,
       followupCompletionRate:
-        filteredFollowups.length > 0
-          ? Math.round(
-              (filteredFollowups.filter((f) => f.status === "Completed").length /
-                filteredFollowups.length) *
-                100,
-            )
+        uniqueFollowupLeads > 0
+          ? Math.round((completedFollowupLeads / uniqueFollowupLeads) * 100)
           : 0,
       demoConversionRate:
         demoBookings > 0 ? Math.min(100, Math.round((admissions / demoBookings) * 100)) : 0,
     };
-  }, [filteredCalls, filteredDemos.length, filteredFollowups, filteredLeads]);
+  }, [filteredCalls, filteredDemos, filteredFollowups, filteredLeads]);
 
   const staffComparison: StaffComparisonRow[] = useMemo(() => {
     const pointsMap = new Map(roleOps.leaderboard.map((e) => [e.userId, e.totalPoints]));
@@ -297,8 +299,10 @@ export function useMarketingHeadData() {
           (c) => c.outcome.trim().toLowerCase() === "connected",
         ).length;
         const memberFollowups = filteredFollowups.filter((f) => f.assignedTo === uid);
-        const pendingFollowups = memberFollowups.filter((f) => f.status === "Scheduled").length;
-        const memberDemos = filteredDemos.filter((d) => d.counsellorId === uid).length;
+        const pendingFollowups = new Set(
+          memberFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
+        ).size;
+        const memberDemos = new Set(filteredDemos.filter((d) => d.counsellorId === uid).map((d) => d.leadId)).size;
         const admissions = memberLeads.filter(
           (l) => l.status === "Converted" || l.stageName === "Admission",
         ).length;
@@ -310,7 +314,7 @@ export function useMarketingHeadData() {
           assignedLeads: memberLeads.length,
           totalCalls: memberCalls.length,
           connectedCalls,
-          followupsCount: memberFollowups.length,
+          followupsCount: new Set(memberFollowups.map((f) => f.leadId)).size,
           pendingFollowups,
           demoBookings: memberDemos,
           admissions,

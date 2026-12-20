@@ -27,7 +27,7 @@ import {
   LeadFormModal,
 } from "@/modules/crm";
 import type { CrmPointTransactionRecord } from "@/types";
-import { formatDateTime } from "@/utils";
+import { formatDateTime, resolveCompactCardAppearance } from "@/utils";
 
 export const CeoDashboardPage: React.FC = () => {
   const { session } = useAuth();
@@ -39,6 +39,36 @@ export const CeoDashboardPage: React.FC = () => {
     () => roleOps.leaderboard.reduce((sum, entry) => sum + entry.totalPoints, 0),
     [roleOps.leaderboard],
   );
+
+  const uniqueFollowupLeadCount = React.useMemo(
+    () => new Set(workspace.followups.map((f) => f.leadId)).size,
+    [workspace.followups],
+  );
+
+  const leadStatusBreakdown = React.useMemo(() => {
+    const counts = {
+      newEnquiry: 0,
+      contacted: 0,
+      interested: 0,
+      demo: 0,
+      followup: 0,
+      callNotConnectedOrBusy: 0,
+      admission: 0,
+      lost: 0,
+    };
+    for (const lead of workspace.leads) {
+      const { tone } = resolveCompactCardAppearance(lead);
+      if (tone === "followup") counts.followup += 1;
+      else if (tone === "lost") counts.lost += 1;
+      else if (tone === "admission") counts.admission += 1;
+      else if (tone === "demo") counts.demo += 1;
+      else if (tone === "call_not_connected" || tone === "busy") counts.callNotConnectedOrBusy += 1;
+      else if (tone === "interested") counts.interested += 1;
+      else if (tone === "contacted") counts.contacted += 1;
+      else counts.newEnquiry += 1;
+    }
+    return counts;
+  }, [workspace.leads]);
 
   const staffCallMap = React.useMemo(
     () => new Map(roleOps.callStats.staffCallCounts.map((item) => [item.employeeId, item])),
@@ -66,7 +96,7 @@ export const CeoDashboardPage: React.FC = () => {
     { label: "Total Leads", value: workspace.metrics.totalLeads, icon: Users },
     { label: "Total Admissions", value: workspace.metrics.admissionsConverted, icon: CheckCircle2 },
     { label: "Total Calls", value: roleOps.callStats.totalCalls, icon: PhoneCall },
-    { label: "Total Follow-ups", value: workspace.followups.length, icon: Layers },
+    { label: "Total Follow-ups", value: uniqueFollowupLeadCount, icon: Layers },
     { label: "Total Demo Bookings", value: roleOps.demos.length, icon: Layers },
     { label: "Overall Points", value: overallPoints, icon: Trophy },
   ];
@@ -121,6 +151,36 @@ export const CeoDashboardPage: React.FC = () => {
               );
             })}
           </section>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">
+                Exact Lead Status Breakdown ({workspace.metrics.totalLeads} Leads)
+              </CardTitle>
+              <CardDescription className="text-xs">
+                1 lead = 1 current status (re-follow-ups are never counted separately so every status adds up cleanly to Total Leads).
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-8">
+              {[
+                { label: "New Enquiry", value: leadStatusBreakdown.newEnquiry },
+                { label: "Contacted", value: leadStatusBreakdown.contacted },
+                { label: "Interested", value: leadStatusBreakdown.interested },
+                { label: "Demo", value: leadStatusBreakdown.demo },
+                { label: "Follow-up", value: leadStatusBreakdown.followup },
+                { label: "Call Not Connected / Busy", value: leadStatusBreakdown.callNotConnectedOrBusy },
+                { label: "Admission", value: leadStatusBreakdown.admission },
+                { label: "Lost", value: leadStatusBreakdown.lost },
+              ].map((b) => (
+                <div key={b.label} className="rounded-lg border border-border bg-secondary/40 px-3 py-2">
+                  <p className="truncate text-[11px] font-medium text-muted-foreground" title={b.label}>
+                    {b.label}
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold text-foreground tabular-nums">{b.value}</p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
 
           <LeadDeleteApprovalCard
             companyId={workspace.companyId}
