@@ -85,3 +85,109 @@ export function resolveDefaultDirectContactSourceValue(
   );
   return match ? match.id : "name:Direct Contact";
 }
+
+export type CompactCardStatusTone =
+  | "new_enquiry"
+  | "contacted"
+  | "interested"
+  | "demo"
+  | "followup"
+  | "admission"
+  | "lost"
+  | "call_not_connected"
+  | "busy";
+
+export interface CompactCardAppearance {
+  readonly tone: CompactCardStatusTone;
+  readonly containerClass: string;
+  readonly isDarkBg: boolean;
+}
+
+export function resolveCompactCardAppearance(lead: {
+  stageName?: string | null;
+  status?: string | null;
+  latestCallOutcome?: string | null;
+}): CompactCardAppearance {
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+
+  if (
+    statusLower === "converted" ||
+    statusLower === "won" ||
+    stageLower === "admission" ||
+    stageLower === "admission won"
+  ) {
+    return {
+      tone: "admission",
+      containerClass: "border-emerald-700 bg-emerald-600 hover:bg-emerald-700",
+      isDarkBg: true,
+    };
+  }
+
+  if (statusLower === "lost" || stageLower === "lost") {
+    return {
+      tone: "lost",
+      containerClass: "border-red-700 bg-red-600 hover:bg-red-700",
+      isDarkBg: true,
+    };
+  }
+
+  if (
+    stageLower === "to demo" ||
+    stageLower === "demo booked" ||
+    stageLower === "demo scheduled" ||
+    stageLower === "demo completed"
+  ) {
+    return {
+      tone: "demo",
+      containerClass: "border-yellow-300 bg-yellow-50 hover:bg-yellow-100/70",
+      isDarkBg: false,
+    };
+  }
+
+  if (stageLower === "interested") {
+    return {
+      tone: "interested",
+      containerClass: "border-emerald-300 bg-emerald-50 hover:bg-emerald-100/70",
+      isDarkBg: false,
+    };
+  }
+
+  if (
+    stageLower === "busy" ||
+    stageLower === "call not connected" ||
+    stageLower === "not connected" ||
+    outcomeLower === "busy" ||
+    outcomeLower === "not connected" ||
+    outcomeLower === "call not connected"
+  ) {
+    return {
+      tone: stageLower === "busy" || outcomeLower === "busy" ? "busy" : "call_not_connected",
+      containerClass: "border-slate-950 bg-slate-900 hover:bg-slate-800",
+      isDarkBg: true,
+    };
+  }
+
+  if (stageLower === "follow-up" || stageLower === "followup") {
+    return {
+      tone: "followup",
+      containerClass: "border-blue-200 bg-blue-50 hover:bg-blue-100/70",
+      isDarkBg: false,
+    };
+  }
+
+  if (stageLower === "contacted") {
+    return {
+      tone: "contacted",
+      containerClass: "border-sky-200 bg-sky-50 hover:bg-sky-100/70",
+      isDarkBg: false,
+    };
+  }
+
+  return {
+    tone: "new_enquiry",
+    containerClass: "border-border bg-white hover:bg-slate-50",
+    isDarkBg: false,
+  };
+}

@@ -47,7 +47,10 @@ export {
   formatFileSize,
   normalizeErrorMessage,
   paginateItems,
+  resolveCompactCardAppearance,
   resolveDefaultDirectContactSourceValue,
+  type CompactCardAppearance,
+  type CompactCardStatusTone,
   type PaginationSlice,
 } from "./data";
 export {

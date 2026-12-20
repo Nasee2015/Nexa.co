@@ -529,7 +529,7 @@ const CallReportFormBody: React.FC<{
                   onChange={setCallResult}
                   options={[
                     { value: "Connected", label: "Connected" },
-                    { value: "Not Connected", label: "Not Connected" },
+                    { value: "Not Connected", label: "Call Not Connected" },
                     { value: "Busy", label: "Busy" },
                     { value: "Switched Off", label: "Switched Off" },
                     { value: "No Answer", label: "No Answer" },

@@ -283,6 +283,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     followupsRes,
     importJobsRes,
     auditRes,
+    callOutcomeRes,
   ] = await Promise.all([
     supabase
       .from("pipeline_stages")
@@ -336,6 +337,13 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       .eq("company_id", companyId)
       .order("created_at", { ascending: false })
       .limit(15),
+    supabase
+      .from("lead_interactions")
+      .select("lead_id, outcome, interaction_date")
+      .eq("company_id", companyId)
+      .eq("interaction_type", "Call")
+      .order("interaction_date", { ascending: false })
+      .limit(500),
   ]);
 
   if (leadsRes.error && isMissingSchemaError(leadsRes.error)) {
@@ -383,6 +391,12 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
   const sourceById = new Map(sources.map((src) => [src.id, src.name]));
   const empByUserId = new Map(employees.map((emp) => [emp.userId, emp.fullName]));
   const reasonById = new Map((lossReasonsRes.data ?? []).map((r) => [r.id, r.name]));
+  const latestCallOutcomeByLeadId = new Map<string, string>();
+  for (const cRow of callOutcomeRes.data ?? []) {
+    if (!latestCallOutcomeByLeadId.has(cRow.lead_id) && typeof cRow.outcome === "string") {
+      latestCallOutcomeByLeadId.set(cRow.lead_id, cRow.outcome.trim());
+    }
+  }
 
   const leads: CrmLeadRecord[] = (leadsRes.data ?? []).map((rawRow) => {
     const row = rawRow as RawRelationRecord;
@@ -422,6 +436,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       nextFollowupDate: asString(row.next_followup_date),
       nextFollowupTime: asString(row.next_followup_time),
       lastContactedAt: asString(row.last_contacted_at) || null,
+      latestCallOutcome: latestCallOutcomeByLeadId.get(asString(row.id)) ?? "",
       notes: asString(row.notes),
       lossReasonId: asString(row.loss_reason_id) || null,
       lossReasonName: reasonById.get(asString(row.loss_reason_id)) ?? "",

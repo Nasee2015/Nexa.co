@@ -54,6 +54,7 @@ try {
     WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
+    resolveCompactCardAppearance,
     resolveDefaultDirectContactSourceValue,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
@@ -874,6 +875,17 @@ try {
       ]),
       "src-dc"
     )
+
+    assert.equal(resolveCompactCardAppearance({ stageName: "New Enquiry" }).tone, "new_enquiry")
+    assert.ok(resolveCompactCardAppearance({ stageName: "New Enquiry" }).containerClass.includes("bg-white"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Contacted" }).containerClass.includes("bg-sky-50"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Interested" }).containerClass.includes("bg-emerald-50"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Demo Booked" }).containerClass.includes("bg-yellow-50"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Follow-up" }).containerClass.includes("bg-blue-50"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Admission", status: "Converted" }).containerClass.includes("bg-emerald-600"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Lost", status: "Lost" }).containerClass.includes("bg-red-600"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "New Enquiry", latestCallOutcome: "Not Connected" }).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Contacted", latestCallOutcome: "Busy" }).containerClass.includes("bg-slate-900"))
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

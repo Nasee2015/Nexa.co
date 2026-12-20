@@ -125,6 +125,7 @@ export interface CrmLeadRecord {
   readonly nextFollowupDate: string;
   readonly nextFollowupTime: string;
   readonly lastContactedAt?: string | null;
+  readonly latestCallOutcome?: string;
   readonly notes: string;
   readonly lossReasonId: string | null;
   readonly lossReasonName: string;

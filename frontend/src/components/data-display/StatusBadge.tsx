@@ -34,6 +34,9 @@ const STATUS_VARIANT_MAP: Record<string, BadgeProps["variant"]> = {
   rejected: "destructive",
   cancelled: "destructive",
   error: "destructive",
+  not_connected: "secondary",
+  call_not_connected: "secondary",
+  busy: "secondary",
 };
 
 export interface StatusBadgeProps extends Omit<BadgeProps, "variant"> {

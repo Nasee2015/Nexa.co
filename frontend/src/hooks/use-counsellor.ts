@@ -207,12 +207,26 @@ export function useCounsellorData() {
       if (hideLostLeads && isLost && statusFilter !== "Lost") return false;
       if (statusFilter !== "all") {
         const normalizedStage = l.stageName.toLowerCase();
+        const normalizedOutcome = (l.latestCallOutcome ?? "").trim().toLowerCase();
         if (statusFilter === "Admission Won") {
           if (l.status !== "Converted" && normalizedStage !== "admission") return false;
         } else if (statusFilter === "Demo Scheduled") {
           if (normalizedStage !== "demo booked" && normalizedStage !== "demo scheduled") return false;
         } else if (statusFilter === "To Demo") {
           if (normalizedStage !== "to demo" && normalizedStage !== "demo booked") return false;
+        } else if (statusFilter === "Call Not Connected") {
+          if (
+            normalizedStage !== "call not connected" &&
+            normalizedStage !== "not connected" &&
+            normalizedOutcome !== "not connected" &&
+            normalizedOutcome !== "call not connected"
+          ) {
+            return false;
+          }
+        } else if (statusFilter === "Busy") {
+          if (normalizedStage !== "busy" && normalizedOutcome !== "busy") {
+            return false;
+          }
         } else if (l.stageName !== statusFilter) {
           return false;
         }

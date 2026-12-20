@@ -55,6 +55,7 @@ import {
   WhatsAppFollowupModal,
 } from "@/modules/crm";
 import {
+  addWaytoneLeadNote,
   changeWaytoneLeadStage,
   selfAssignAvailableLead,
   submitCrmFaqQuestion,
@@ -111,6 +112,8 @@ const LEAD_STATUS_CHOICES = [
   "Demo Scheduled",
   "Demo Completed",
   "Follow-up",
+  "Call Not Connected",
+  "Busy",
   "Admission Won",
   "Lost",
 ];
@@ -277,6 +280,23 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         : undefined);
 
     if (!stageMatch) {
+      if (targetLabel === "Call Not Connected" || targetLabel === "Busy") {
+        const callOutcome = targetLabel === "Busy" ? "Busy" : "Not Connected";
+        try {
+          await addWaytoneLeadNote(
+            data.workspace.companyId,
+            lead.id,
+            `Marked as ${targetLabel}`,
+            "Call",
+            callOutcome,
+          );
+          toast.success(`Status saved: ${targetLabel}`);
+          data.refreshAll();
+        } catch (err) {
+          toast.error(normalizeErrorMessage(err));
+        }
+        return;
+      }
       toast.error(`Pipeline stage "${targetLabel}" not configured.`);
       return;
     }
@@ -380,12 +400,19 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       key: "status",
       header: "Status",
       cell: (row) => {
+        const outcomeLower = (row.latestCallOutcome ?? "").trim().toLowerCase();
         const displayStage =
-          row.stageName === "Demo Booked"
-            ? "Demo Scheduled"
-            : row.status === "Converted" || row.stageName === "Admission"
-              ? "Admission Won"
-              : row.stageName;
+          row.status === "Converted" || row.stageName === "Admission"
+            ? "Admission Won"
+            : row.status === "Lost" || row.stageName === "Lost"
+              ? "Lost"
+              : row.stageName === "Demo Booked"
+                ? "Demo Scheduled"
+                : outcomeLower === "busy"
+                  ? "Busy"
+                  : outcomeLower === "not connected" || outcomeLower === "call not connected"
+                    ? "Call Not Connected"
+                    : row.stageName;
         return (
           <div className="w-36">
             <SelectField
@@ -770,6 +797,16 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   </Link>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Contacted / Follow-up</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interested</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Lost</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Call Not Connected / Busy</span>
+                </div>
+
                 {data.toCallTodayLeads.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
                     No calls pending today. Tap &quot;Grab Next 10 Leads&quot; below to pick new enquiries.
@@ -987,16 +1024,27 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     description="Try grabbing unassigned leads or resetting filters."
                   />
                 ) : (
-                  <div className="grid gap-1.5 md:grid-cols-2">
-                    {data.filteredMyLeads.map((lead) => (
-                      <CompactLeadCard
-                        key={lead.id}
-                        lead={lead}
-                        isOverdue={data.overdueLeadIdSet.has(lead.id)}
-                        onCall={setCallLead}
-                        onWhatsApp={setWaLead}
-                      />
-                    ))}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5 px-0.5 text-[10px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Contacted / Follow-up</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interested</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Lost</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Call Not Connected / Busy</span>
+                    </div>
+                    <div className="grid gap-1.5 md:grid-cols-2">
+                      {data.filteredMyLeads.map((lead) => (
+                        <CompactLeadCard
+                          key={lead.id}
+                          lead={lead}
+                          isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                          onCall={setCallLead}
+                          onWhatsApp={setWaLead}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )
               ) : (
