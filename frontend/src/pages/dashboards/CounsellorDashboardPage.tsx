@@ -1,14 +1,10 @@
 import * as React from "react";
 import {
-  Award,
   BookOpen,
-  Calendar,
-  CalendarCheck,
-  CheckCircle2,
-  Clock,
   Download,
   HelpCircle,
-  Layers,
+  LayoutGrid,
+  List,
   MessageSquarePlus,
   PhoneCall,
   Plus,
@@ -19,10 +15,9 @@ import {
   TrendingUp,
   Trophy,
   UserCheck,
-  Users,
-  XCircle,
+  X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -48,14 +43,16 @@ import {
 } from "@/components";
 import { toast, useCounsellorData } from "@/hooks";
 import {
+  CompactLeadCard,
   CompleteFollowupModal,
   ConfirmAdmissionModal,
   CounsellorAddLeadModal,
   CounsellorCallReportModal,
   GrabNext10Modal,
-  LeaderboardCard,
   ScheduleDemoModal,
   ScheduleFollowupModal,
+  ScoreboardPanel,
+  WhatsAppFollowupModal,
 } from "@/modules/crm";
 import {
   changeWaytoneLeadStage,
@@ -64,6 +61,7 @@ import {
   updateLeadPriorityValue,
 } from "@/services";
 import type {
+  CounsellorReportPeriod,
   CrmAdmissionRecord,
   CrmAvailableUnassignedLead,
   CrmDemoBookingRecord,
@@ -72,14 +70,15 @@ import type {
   CrmLeadPriority,
   CrmLeadRecord,
   CrmPointTransactionRecord,
-  MarketingDateFilterPreset,
 } from "@/types";
 import {
+  cn,
   formatCurrencyINR,
   formatDate,
   formatDateTime,
   formatPhoneNumber,
   normalizeErrorMessage,
+  toIstDateIso,
   validateRequired,
 } from "@/utils";
 
@@ -123,74 +122,74 @@ const PRIORITY_CHOICES: Array<{ value: CrmLeadPriority; label: string }> = [
   { value: "COLD", label: "COLD" },
 ];
 
-const REPORT_DATE_PRESETS: Array<{ key: MarketingDateFilterPreset; label: string }> = [
-  { key: "today", label: "Today" },
-  { key: "yesterday", label: "Yesterday" },
-  { key: "this_week", label: "This Week" },
-  { key: "this_month", label: "This Month" },
-  { key: "custom", label: "Custom Date Range" },
+const REPORT_PERIOD_TABS: Array<{ key: CounsellorReportPeriod; label: string }> = [
+  { key: "day", label: "Day" },
+  { key: "week", label: "Week" },
+  { key: "month", label: "Month" },
+  { key: "total", label: "Total" },
+  { key: "custom", label: "Custom" },
 ];
 
 const SECTION_META: Record<CounsellorSection, { title: string; subtitle: string }> = {
   overview: {
-    title: "Admission Counsellor Dashboard",
-    subtitle: "Personalized leads, today's call targets, FIFO lead grabbing, and conversion points.",
+    title: "Academic Counsellor Dashboard",
+    subtitle: "Fast daily calling workspace, priority follow-ups, and points progress.",
   },
   "my-leads": {
     title: "My Leads",
-    subtitle: "Assigned leads ordered by latest activity. Lost leads are hidden by default.",
+    subtitle: "Assigned leads ordered by latest activity. Lost leads hidden by default.",
   },
   "grab-leads": {
     title: "Grab Next 10 Unassigned Leads",
-    subtitle: "Preview and atomically assign the oldest 10 eligible unassigned leads in FIFO order.",
+    subtitle: "Preview and assign up to 10 oldest unassigned leads in FIFO order.",
   },
   "available-leads": {
-    title: "Available Unassigned Leads",
-    subtitle: "Browse eligible unassigned enquiries and self-assign individual leads.",
+    title: "Available Unassigned Leads Pool",
+    subtitle: "Browse eligible unassigned leads and self-assign individual records.",
   },
   "add-lead": {
     title: "Add New Lead",
-    subtitle: "Register a new enquiry directly assigned to your counsellor workspace.",
+    subtitle: "Create a new enquiry and auto-assign it to yourself with initial history.",
   },
   "to-call": {
     title: "To Call Queue",
-    subtitle: "Prioritized active leads awaiting calls or follow-ups.",
+    subtitle: "Overdue follow-ups highlighted first. Tap Call to log a required note.",
   },
   "follow-ups": {
-    title: "My Follow-ups",
-    subtitle: "Complete scheduled follow-up actions (+2 pts) or reschedule callbacks.",
+    title: "Scheduled Follow-ups",
+    subtitle: "Complete or reschedule follow-up actions in Asia/Kolkata (IST).",
   },
   demos: {
-    title: "Demo Bookings & Feedback",
-    subtitle: "Track scheduled demos and continue follow-up on Demo Completed leads returned to you.",
+    title: "Demo Bookings & Returned Demos",
+    subtitle: "Track scheduled demos and continue follow-ups after mentor reports.",
   },
   admissions: {
-    title: "Admission Won Records",
-    subtitle: "Confirmed admissions with selected package, paid amount, and calculated balance due.",
+    title: "Confirmed Admissions",
+    subtitle: "Admissions closed by you with recorded package and payment summaries.",
   },
   reports: {
-    title: "My Performance Reports",
-    subtitle: "Date-filtered personal call, follow-up, demo, and conversion reports with CSV/Excel export.",
+    title: "Counsellor Reports",
+    subtitle: "Day, Week, Month, Total, and Custom performance metrics and exports.",
   },
   points: {
-    title: "My Points",
-    subtitle: "Connected Call = 1 pt · Completed Follow-up = 2 pts · Demo Conversion = 5 pts.",
+    title: "My Points Ledger",
+    subtitle: "Milestone credits: +5 Demo Booked · +5 Closing After Demo · +10 Direct Admission.",
   },
   scoreboard: {
-    title: "Team Scoreboard",
-    subtitle: "Authorized team leaderboard ranking.",
+    title: "Company Scoreboard",
+    subtitle: "All active staff ranked across Live, Yesterday, Week, and Month views.",
   },
   "faq-search": {
     title: "FAQ Search",
-    subtitle: "Search active Waytone course, fee, schedule, and admission FAQs.",
+    subtitle: "Quick reference answers for live parent calls.",
   },
   "ask-question": {
-    title: "Ask a Question",
-    subtitle: "Submit unanswered questions to Marketing Head and track their response status.",
+    title: "Ask Marketing Head",
+    subtitle: "Submit unanswered parent questions to Marketing Head.",
   },
   profile: {
-    title: "My Profile & Scope",
-    subtitle: "Verified Supabase identity and Admission Counsellor permissions.",
+    title: "My Profile",
+    subtitle: "Verified Academic Counsellor account and access scope.",
   },
 };
 
@@ -198,15 +197,53 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   section = "overview",
 }) => {
   const data = useCounsellorData();
+  const [searchParams] = useSearchParams();
 
   const [isGrabOpen, setIsGrabOpen] = React.useState(false);
   const [isAddLeadOpen, setIsAddLeadOpen] = React.useState(false);
   const [callLead, setCallLead] = React.useState<CrmLeadRecord | null>(null);
+  const [waLead, setWaLead] = React.useState<CrmLeadRecord | null>(null);
   const [demoLeadTarget, setDemoLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [admissionLeadTarget, setAdmissionLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [completeFollowup, setCompleteFollowup] = React.useState<CrmFollowupItem | null>(null);
   const [scheduleFollowupLeadId, setScheduleFollowupLeadId] = React.useState<string | null>(null);
   const [selfAssigningId, setSelfAssigningId] = React.useState<string | null>(null);
+
+  const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
+  const [toCallSearch, setToCallSearch] = React.useState("");
+
+  // First-time dismissible onboarding hint per user
+  const onboardingStorageKey = `waytone_counsellor_hint_v1_${data.session?.userId ?? "anon"}`;
+  const [dismissedHintKey, setDismissedHintKey] = React.useState<string | null>(null);
+  const hintDismissed = React.useMemo(() => {
+    if (dismissedHintKey === onboardingStorageKey) return true;
+    try {
+      return window.localStorage.getItem(onboardingStorageKey) === "1";
+    } catch {
+      return false;
+    }
+  }, [dismissedHintKey, onboardingStorageKey]);
+
+  const dismissOnboardingHint = () => {
+    setDismissedHintKey(onboardingStorageKey);
+    try {
+      window.localStorage.setItem(onboardingStorageKey, "1");
+    } catch {
+      // Ignore storage failures
+    }
+  };
+
+  // Apply ?stage= filter when jumping from pipeline summary pills
+  const { setHideLostLeads, setStatusFilter } = data;
+  React.useEffect(() => {
+    const stageParam = searchParams.get("stage");
+    if (section === "my-leads" && stageParam) {
+      setStatusFilter(stageParam);
+      if (stageParam === "Lost") {
+        setHideLostLeads(false);
+      }
+    }
+  }, [searchParams, section, setHideLostLeads, setStatusFilter]);
 
   // FAQ search & Ask a question local states
   const [faqSearch, setFaqSearch] = React.useState("");
@@ -218,6 +255,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [isAsking, setIsAsking] = React.useState(false);
 
   const meta = SECTION_META[section];
+  const counsellorDisplayName = data.session?.fullName ?? "Academic Counsellor";
 
   const handleStageChange = async (lead: CrmLeadRecord, targetLabel: string) => {
     if (!data.workspace.companyId) return;
@@ -241,15 +279,18 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       toast.error(`Pipeline stage "${targetLabel}" not configured.`);
       return;
     }
+    if (lead.stageId === stageMatch.id) {
+      return;
+    }
 
     try {
       await changeWaytoneLeadStage(
         data.workspace.companyId,
         lead.id,
         stageMatch.id,
-        `Counsellor status updated to ${targetLabel}`,
+        `Academic Counsellor updated status to ${stageMatch.name}`,
       );
-      toast.success(`Lead status moved to ${stageMatch.name}`);
+      toast.success(`Stage saved: ${stageMatch.name}`);
       data.refreshAll();
     } catch (err) {
       toast.error(normalizeErrorMessage(err));
@@ -310,39 +351,33 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     }
   };
 
-  const overviewCards = [
-    { label: "My Total Leads", value: data.overview.myTotalLeads, icon: Users },
-    { label: "New Leads", value: data.overview.newLeads, icon: Layers },
-    { label: "Today's Calls", value: data.overview.todaysCalls, icon: PhoneCall },
-    { label: "Connected Calls", value: data.overview.connectedCalls, icon: CheckCircle2 },
-    { label: "Pending Follow-ups", value: data.overview.pendingFollowups, icon: Clock },
-    { label: "Demo Bookings", value: data.overview.demoBookings, icon: Calendar },
-    { label: "Demo Completed", value: data.overview.demoCompleted, icon: CalendarCheck },
-    { label: "Admission Won", value: data.overview.admissionWon, icon: Award },
-    { label: "Lost Leads", value: data.overview.lostLeads, icon: XCircle },
-    { label: "My Total Points", value: data.overview.myTotalPoints, icon: Trophy },
-  ];
-
   const myLeadColumns: DataTableColumn<CrmLeadRecord>[] = [
     {
       key: "parentName",
-      header: "Parent Name",
+      header: "Parent / Student",
       cell: (row) => (
         <Link to={`/crm/leads/${row.id}`} className="font-medium text-primary hover:underline">
-          {row.parentName || row.leadName}
+          {row.studentName || row.parentName || row.leadName}
         </Link>
       ),
     },
     {
       key: "phone",
-      header: "Phone Number",
+      header: "Phone",
       cell: (row) => formatPhoneNumber(row.primaryPhone),
     },
-    { key: "studentName", header: "Student Name", cell: (row) => row.studentName || "—" },
-    { key: "source", header: "Lead Source", cell: (row) => row.sourceName || "Direct" },
+    {
+      key: "notes",
+      header: "Latest Note",
+      cell: (row) => (
+        <span className="block max-w-[200px] truncate text-xs text-muted-foreground" title={row.notes}>
+          {row.notes || "—"}
+        </span>
+      ),
+    },
     {
       key: "status",
-      header: "Lead Status",
+      header: "Status",
       cell: (row) => {
         const displayStage =
           row.stageName === "Demo Booked"
@@ -378,26 +413,26 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       ),
     },
     {
-      key: "lastContacted",
-      header: "Last Contacted",
-      cell: (row) => (row.lastContactedAt ? formatDateTime(row.lastContactedAt) : "Not yet"),
-    },
-    {
       key: "nextFollowup",
-      header: "Next Follow-up",
+      header: "Follow-up",
       cell: (row) => (row.nextFollowupDate ? formatDate(row.nextFollowupDate) : "—"),
     },
     {
       key: "actions",
       header: "Actions",
       cell: (row) => (
-        <div className="flex flex-wrap gap-1.5">
-          <Button type="button" size="sm" variant="outline" onClick={() => setCallLead(row)}>
-            <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-            Call Report
+        <div className="flex flex-wrap gap-1">
+          <Button type="button" size="sm" onClick={() => setCallLead(row)} className="h-7 px-2 text-xs">
+            Call
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setDemoLeadTarget(row)}>
-            To Demo
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setWaLead(row)}
+            className="h-7 px-2 text-xs"
+          >
+            WhatsApp
           </Button>
         </div>
       ),
@@ -408,10 +443,10 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     { key: "parentName", header: "Parent Name", cell: (r) => r.parentName || r.leadName },
     { key: "phone", header: "Phone Number", cell: (r) => formatPhoneNumber(r.phone) },
     { key: "studentName", header: "Student", cell: (r) => r.studentName || "—" },
-    { key: "course", header: "Interested Course", cell: (r) => r.courseInterested || "—" },
+    { key: "course", header: "Course", cell: (r) => r.courseInterested || "—" },
     { key: "source", header: "Source", cell: (r) => r.sourceName },
     { key: "priority", header: "Priority", cell: (r) => <PriorityBadge priority={r.priority} /> },
-    { key: "createdAt", header: "Enquiry Queued At", cell: (r) => formatDateTime(r.createdAt) },
+    { key: "createdAt", header: "Queued At", cell: (r) => formatDateTime(r.createdAt) },
     {
       key: "grab",
       header: "Action",
@@ -433,15 +468,21 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     {
       key: "leadName",
       header: "Lead",
-      cell: (r) => (
-        <Link to={`/crm/leads/${r.leadId}`} className="font-medium text-primary hover:underline">
-          {r.leadName}
-        </Link>
-      ),
+      cell: (r) => {
+        const d = toIstDateIso(r.scheduledDate || r.followupDate);
+        const isOverdue = r.status === "Scheduled" && Boolean(d) && d < data.todayIso;
+        return (
+          <div className="flex items-center gap-1.5">
+            <Link to={`/crm/leads/${r.leadId}`} className="font-medium text-primary hover:underline">
+              {r.leadName}
+            </Link>
+            {isOverdue ? <Badge variant="destructive">Overdue</Badge> : null}
+          </div>
+        );
+      },
     },
     { key: "phone", header: "Phone", cell: (r) => formatPhoneNumber(r.primaryPhone) },
-    { key: "type", header: "Type", cell: (r) => r.followupType },
-    { key: "date", header: "Scheduled", cell: (r) => formatDateTime(r.followupDate) },
+    { key: "date", header: "Scheduled (IST)", cell: (r) => `${formatDate(r.scheduledDate)} ${r.scheduledTime}`.trim() },
     { key: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
     {
       key: "act",
@@ -449,8 +490,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       cell: (row) => (
         <div className="flex flex-wrap gap-1.5">
           {row.status === "Scheduled" ? (
-            <Button type="button" size="sm" onClick={() => setCompleteFollowup(row)}>
-              Complete (+2 pts)
+            <Button type="button" size="sm" onClick={() => setCompleteFollowup(row)} className="h-7 px-2 text-xs">
+              Complete
             </Button>
           ) : null}
           <Button
@@ -458,6 +499,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
             size="sm"
             variant="outline"
             onClick={() => setScheduleFollowupLeadId(row.leadId)}
+            className="h-7 px-2 text-xs"
           >
             Reschedule
           </Button>
@@ -474,7 +516,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     { key: "status", header: "Demo Status", cell: (r) => <StatusBadge status={r.status} /> },
     {
       key: "feedback",
-      header: "Mentor Feedback & Next Follow-up",
+      header: "Mentor Feedback",
       cell: (r) => {
         const rep = data.demoReportsByDemoId.get(r.demoId);
         if (!rep) {
@@ -484,9 +526,6 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           <div className="max-w-xs space-y-0.5 text-xs">
             <p className="font-medium text-foreground">{rep.admissionRecommendation || "Report Submitted"}</p>
             <p className="text-muted-foreground">{rep.mentorRemarks}</p>
-            {rep.nextFollowupRequirement ? (
-              <p className="text-primary">Next: {rep.nextFollowupRequirement}</p>
-            ) : null}
           </div>
         );
       },
@@ -498,18 +537,17 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         const leadObj = data.myLeads.find((l) => l.id === row.leadId);
         return (
           <div className="flex flex-wrap gap-1.5">
-            {leadObj && leadObj.status !== "Converted" ? (
-              <Button type="button" size="sm" onClick={() => setAdmissionLeadTarget(leadObj)}>
-                Admission Won
+            {leadObj ? (
+              <Button type="button" size="sm" onClick={() => setAdmissionLeadTarget(leadObj)} className="h-7 px-2 text-xs">
+                Confirm Admission
               </Button>
-            ) : (
-              <Badge variant="success">{row.admissionStatus}</Badge>
-            )}
+            ) : null}
             <Button
               type="button"
               size="sm"
               variant="outline"
               onClick={() => setScheduleFollowupLeadId(row.leadId)}
+              className="h-7 px-2 text-xs"
             >
               Follow-up
             </Button>
@@ -520,22 +558,26 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   ];
 
   const admissionColumns: DataTableColumn<CrmAdmissionRecord>[] = [
-    { key: "studentName", header: "Student Name", cell: (r) => r.studentName },
-    { key: "parentName", header: "Parent Name", cell: (r) => r.parentName || "—" },
-    { key: "packageName", header: "Selected Package", cell: (r) => r.packageName },
     {
-      key: "packageAmount",
-      header: "Package Amount",
-      cell: (r) => formatCurrencyINR(r.packageAmount),
-    },
-    { key: "paidAmount", header: "Paid Amount", cell: (r) => formatCurrencyINR(r.paidAmount) },
-    {
-      key: "balanceAmount",
-      header: "Balance Amount",
+      key: "student",
+      header: "Student & Parent",
       cell: (r) => (
-        <Badge variant={r.balanceAmount > 0 ? "warning" : "success"}>
+        <div>
+          <p className="font-medium text-foreground">{r.studentName}</p>
+          <p className="text-xs text-muted-foreground">{r.parentName || "—"}</p>
+        </div>
+      ),
+    },
+    { key: "package", header: "Course / Package", cell: (r) => r.packageName },
+    { key: "amount", header: "Package Fee", cell: (r) => formatCurrencyINR(r.packageAmount) },
+    { key: "paid", header: "Paid", cell: (r) => formatCurrencyINR(r.paidAmount) },
+    {
+      key: "balance",
+      header: "Balance",
+      cell: (r) => (
+        <span className={r.balanceAmount > 0 ? "font-semibold text-amber-700" : "font-semibold text-emerald-700"}>
           {formatCurrencyINR(r.balanceAmount)}
-        </Badge>
+        </span>
       ),
     },
     { key: "mode", header: "Payment Mode", cell: (r) => `${r.paymentMode} · ${formatDate(r.paymentDate)}` },
@@ -597,145 +639,297 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     new Set(data.workspace.sources.filter((s) => s.isActive).map((s) => s.name)),
   );
 
+  const filteredToCallQueue = React.useMemo(() => {
+    const q = toCallSearch.trim().toLowerCase();
+    if (!q) return data.toCallLeads;
+    return data.toCallLeads.filter((l) =>
+      `${l.leadName} ${l.parentName} ${l.studentName} ${l.primaryPhone} ${l.notes}`
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [data.toCallLeads, toCallSearch]);
+
+  const sortedMyFollowups = React.useMemo(() => {
+    return [...data.myFollowups].sort((a, b) => {
+      if (a.status === "Scheduled" && b.status !== "Scheduled") return -1;
+      if (a.status !== "Scheduled" && b.status === "Scheduled") return 1;
+      const ad = toIstDateIso(a.scheduledDate || a.followupDate) || "9999-12-31";
+      const bd = toIstDateIso(b.scheduledDate || b.followupDate) || "9999-12-31";
+      return ad.localeCompare(bd);
+    });
+  }, [data.myFollowups]);
+
+  const isCeoOrManager = data.session?.role === "ceo" || data.session?.role === "marketing_manager";
+
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={meta.title}
-        description={meta.subtitle}
-        breadcrumbs={[
-          { label: "Counsellor", href: "/dashboard/counsellor" },
-          { label: meta.title },
-        ]}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={data.refreshAll} className="gap-1.5">
+    <div className={section === "overview" ? "space-y-3" : "space-y-4"}>
+      {section === "overview" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+              <span className="font-bold text-foreground truncate">{counsellorDisplayName}</span>
+              <span className="text-xs font-medium text-primary">Academic Counsellor</span>
+              <span className="text-xs text-muted-foreground">
+                · Today: {data.overview.todaysCalls} calls done · {data.overview.followupsToday} follow-ups due · {data.overview.myTotalPoints} pts
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={data.refreshAll}
+              className="h-8 gap-1 px-2 text-xs"
+            >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Refresh
+              <span className="hidden sm:inline">Refresh</span>
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => setIsAddLeadOpen(true)} className="gap-1.5">
-              <Plus className="h-4 w-4" aria-hidden="true" />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsAddLeadOpen(true)}
+              className="h-8 gap-1 px-2.5 text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add Lead
             </Button>
-            <Button type="button" size="sm" onClick={() => setIsGrabOpen(true)} className="gap-1.5">
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              GRAB NEXT 10 LEADS
-            </Button>
           </div>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          title={meta.title}
+          description={meta.subtitle}
+          breadcrumbs={[
+            { label: "Academic Counsellor", href: "/dashboard/counsellor" },
+            { label: meta.title },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" variant="outline" size="sm" onClick={data.refreshAll} className="h-8 gap-1 text-xs">
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Refresh
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsAddLeadOpen(true)} className="h-8 gap-1 text-xs">
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add Lead
+              </Button>
+              <Button type="button" size="sm" onClick={() => setIsGrabOpen(true)} className="h-8 gap-1 text-xs">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Grab Next 10 Leads ({data.availableLeads.length})
+              </Button>
+            </div>
+          }
+        />
+      )}
 
-      {data.error ? <ErrorState description={data.error} onRetry={data.refreshAll} /> : null}
-      {data.isLoading ? <LoadingState label="Loading Admission Counsellor workspace..." rows={4} /> : null}
+      {data.error ? <ErrorState description={data.error} /> : null}
+      {data.isLoading ? <LoadingState label="Loading Academic Counsellor workspace..." rows={3} /> : null}
 
-      {!data.isLoading && !data.error ? (
+      {!data.isLoading ? (
         <>
           {section === "overview" ? (
             <>
-              <section
-                aria-label="Admission Counsellor KPI Cards"
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
-              >
-                {overviewCards.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Card key={item.label} className="border-border bg-card shadow-xs">
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                            <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
-                          </div>
-                          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                          </span>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  );
-                })}
+              {!hintDismissed ? (
+                <div className="flex items-start justify-between gap-2 rounded-lg border border-primary/25 bg-secondary/70 px-3 py-2 text-xs text-foreground">
+                  <p className="leading-snug">
+                    <span className="font-semibold text-primary">First-time guide:</span>{" "}
+                    1. Start with &quot;To Call Today&quot; (red cards are overdue) → 2. Tap{" "}
+                    <span className="font-semibold">Call</span> and save a compulsory note → 3. Set next follow-up date &amp; time.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={dismissOnboardingHint}
+                    aria-label="Dismiss guide"
+                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-card hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
+
+              {/* Section 1: ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today (Overdue First) */}
+              <section aria-label="To Call Today" className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                    <PhoneCall className="h-4 w-4 text-primary" aria-hidden="true" />
+                    ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today ({data.toCallTodayLeads.length})
+                    {data.overview.overdueCount > 0 ? (
+                      <Badge variant="destructive" className="text-[10px]">
+                        {data.overview.overdueCount} Overdue
+                      </Badge>
+                    ) : null}
+                  </h2>
+                  <Link
+                    to="/counsellor/to-call"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    View all ({data.toCallLeads.length}) →
+                  </Link>
+                </div>
+
+                {data.toCallTodayLeads.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
+                    No calls pending today. Tap &quot;Grab Next 10 Leads&quot; below to pick new enquiries.
+                  </div>
+                ) : (
+                  <div className="grid gap-1.5 md:grid-cols-2">
+                    {data.toCallTodayLeads.slice(0, 8).map((lead) => (
+                      <CompactLeadCard
+                        key={lead.id}
+                        lead={lead}
+                        isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                        onCall={setCallLead}
+                        onWhatsApp={setWaLead}
+                      />
+                    ))}
+                  </div>
+                )}
               </section>
 
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card className="border-border bg-card shadow-xs">
-                  <CardHeader>
-                    <CardTitle className="text-base">Today&apos;s Performance Summary</CardTitle>
-                    <CardDescription>
-                      Live daily progress ({data.todayIso}) · Connected Call = 1 pt · Completed Follow-up = 2 pts · Demo Conversion = 5 pts.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <div className="rounded-lg border border-border bg-secondary/50 p-3">
-                      <p className="text-[11px] text-muted-foreground">Today&apos;s Calls</p>
-                      <p className="text-xl font-bold text-foreground">{data.overview.todaysCalls}</p>
-                    </div>
-                    <div className="rounded-lg border border-border bg-secondary/50 p-3">
-                      <p className="text-[11px] text-muted-foreground">Today&apos;s Points</p>
-                      <p className="text-xl font-bold text-primary">{data.pointSummary.todayPoints}</p>
-                    </div>
-                    <div className="rounded-lg border border-border bg-secondary/50 p-3">
-                      <p className="text-[11px] text-muted-foreground">Available Queue</p>
-                      <p className="text-xl font-bold text-foreground">{data.availableLeads.length}</p>
-                    </div>
-                    <div className="rounded-lg border border-border bg-secondary/50 p-3">
-                      <p className="text-[11px] text-muted-foreground">Current Rank</p>
-                      <p className="text-xl font-bold text-foreground">{data.pointSummary.myRank}</p>
-                    </div>
-                  </CardContent>
-                </Card>
+              {/* Section 2: Compact Quick Stats Row */}
+              <section
+                aria-label="Academic Counsellor Quick Stats"
+                className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+              >
+                {[
+                  { label: "My Leads", value: data.overview.myTotalLeads, tone: "text-foreground" },
+                  { label: "Follow-ups Today", value: data.overview.followupsToday, tone: "text-primary" },
+                  {
+                    label: "Overdue",
+                    value: data.overview.overdueCount,
+                    tone: data.overview.overdueCount > 0 ? "text-destructive" : "text-foreground",
+                  },
+                  { label: "Demos Booked", value: data.overview.demoBookings, tone: "text-foreground" },
+                  { label: "Admissions", value: data.overview.admissionWon, tone: "text-emerald-700" },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-lg border border-border bg-card px-3 py-2 shadow-2xs"
+                  >
+                    <p className="text-[11px] font-medium text-muted-foreground truncate">
+                      {stat.label}
+                    </p>
+                    <p className={cn("mt-0.5 text-lg font-bold tabular-nums", stat.tone)}>
+                      {stat.value}
+                    </p>
+                  </div>
+                ))}
+              </section>
 
-                <Card className="border-border bg-card shadow-xs">
-                  <CardHeader>
-                    <CardTitle className="text-base">Completed Demos Returned for Admission Follow-up</CardTitle>
-                    <CardDescription>
-                      Leads with completed demos remain assigned to you with Mentor Feedback ready.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    {data.myDemos.filter((d) => d.status === "Completed" || d.status === "Attended").length === 0 ? (
-                      <EmptyState
-                        title="No Completed Demos Awaiting Follow-up"
-                        description="Completed demos conducted by Demo Mentors appear here automatically."
-                      />
-                    ) : (
-                      <div className="space-y-2">
-                        {data.myDemos
-                          .filter((d) => d.status === "Completed" || d.status === "Attended")
-                          .slice(0, 4)
-                          .map((d) => {
-                            const rep = data.demoReportsByDemoId.get(d.demoId);
-                            return (
-                              <div key={d.demoId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 p-2.5 text-xs">
-                                <div>
-                                  <p className="font-semibold text-foreground">{d.studentName}</p>
-                                  <p className="text-muted-foreground">
-                                    Mentor: {d.mentorName} · {rep?.mentorRemarks || "Demo Completed"}
-                                  </p>
-                                </div>
-                                <Link to="/counsellor/demos" className="font-medium text-primary hover:underline">
-                                  Continue Follow-up →
-                                </Link>
-                              </div>
-                            );
-                          })}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+              {/* Section 3: Prominent Action Buttons (Grab Next 10 Leads & Scoreboard) */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  onClick={() => setIsGrabOpen(true)}
+                  className="h-10 justify-between px-4 text-sm font-semibold"
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Grab Next 10 Leads
+                  </span>
+                  <span className="rounded bg-white/20 px-2 py-0.5 text-xs">
+                    {data.availableLeads.length} queued
+                  </span>
+                </Button>
+
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-10 justify-between border-primary/40 px-4 text-sm font-semibold text-primary hover:bg-secondary"
+                >
+                  <Link to="/counsellor/scoreboard">
+                    <span className="flex items-center gap-2">
+                      <Trophy className="h-4 w-4" aria-hidden="true" />
+                      Scoreboard
+                    </span>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {data.overview.myTotalPoints} pts · {data.pointSummary.myRank}
+                    </span>
+                  </Link>
+                </Button>
               </div>
+
+              {/* Section 4: Compact My Lead Pipeline Summary */}
+              <section
+                aria-label="My Lead Pipeline"
+                className="rounded-lg border border-border bg-card px-3 py-2.5"
+              >
+                <div className="mb-1.5 flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-foreground">My Lead Pipeline</h3>
+                  <Link to="/counsellor/my-leads" className="text-[11px] font-medium text-primary hover:underline">
+                    Open My Leads →
+                  </Link>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {data.stageSummary.map((st) => (
+                    <Link
+                      key={st.stageName}
+                      to={`/counsellor/my-leads?stage=${encodeURIComponent(
+                        st.stageName === "Admission" ? "Admission Won" : st.stageName,
+                      )}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-2 py-1 text-[11px] transition-colors hover:border-primary/40 hover:bg-secondary"
+                    >
+                      <span className="text-muted-foreground">{st.stageName}</span>
+                      <span className="font-bold text-foreground tabular-nums">{st.count}</span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+
+              {data.myDemos.some((d) => d.status === "Completed" || d.status === "Attended") ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs">
+                  <span>
+                    <strong className="text-foreground">Returned Demos Ready:</strong>{" "}
+                    {
+                      data.myDemos.filter(
+                        (d) => d.status === "Completed" || d.status === "Attended",
+                      ).length
+                    }{" "}
+                    completed demo(s) awaiting admission follow-up.
+                  </span>
+                  <Link to="/counsellor/demos" className="font-semibold text-primary hover:underline">
+                    Review Feedback →
+                  </Link>
+                </div>
+              ) : null}
             </>
           ) : null}
 
           {section === "my-leads" ? (
-            <Card className="border-border bg-card shadow-xs">
-              <CardHeader className="space-y-3">
+            <div className="space-y-2.5">
+              <div className="rounded-lg border border-border bg-card p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base">My Assigned Leads</CardTitle>
-                    <CardDescription>
-                      Manage statuses, priorities (HOT/WARM/NORMAL/COLD), calls, demos, and admission confirmations.
-                    </CardDescription>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setMyLeadsView("cards")}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium",
+                        myLeadsView === "cards"
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground",
+                      )}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                      Compact Cards ({data.filteredMyLeads.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMyLeadsView("table")}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium",
+                        myLeadsView === "table"
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground",
+                      )}
+                    >
+                      <List className="h-3.5 w-3.5" aria-hidden="true" />
+                      Table View
+                    </button>
                   </div>
-                  <label className="flex cursor-pointer items-center gap-2 rounded-md border border-border bg-secondary/40 px-3 py-1.5 text-xs font-medium text-foreground">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-foreground">
                     <Checkbox
                       checked={data.hideLostLeads}
                       onCheckedChange={(c) => data.setHideLostLeads(Boolean(c))}
@@ -744,11 +938,12 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   </label>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-5">
                   <Input
                     value={data.searchQuery}
                     onChange={(e) => data.setSearchQuery(e.target.value)}
-                    placeholder="Search name or phone..."
+                    placeholder="Search name, phone, note..."
+                    className="h-8 text-xs"
                   />
                   <SelectField
                     value={data.statusFilter}
@@ -779,34 +974,60 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     aria-label="Filter by enquiry date"
                     value={data.leadDateFilter}
                     onChange={(e) => data.setLeadDateFilter(e.target.value)}
+                    className="h-8 text-xs"
                   />
                 </div>
-              </CardHeader>
-              <CardContent>
-                <DataTable
-                  data={data.filteredMyLeads}
-                  columns={myLeadColumns}
-                  getRowKey={(r) => r.id}
-                  pageSize={10}
-                  emptyTitle="No Matching Leads Found"
-                  emptyDescription="Try grabbing unassigned leads or adjusting your active filters."
-                />
-              </CardContent>
-            </Card>
+              </div>
+
+              {myLeadsView === "cards" ? (
+                data.filteredMyLeads.length === 0 ? (
+                  <EmptyState
+                    title="No Matching Leads Found"
+                    description="Try grabbing unassigned leads or resetting filters."
+                  />
+                ) : (
+                  <div className="grid gap-1.5 md:grid-cols-2">
+                    {data.filteredMyLeads.map((lead) => (
+                      <CompactLeadCard
+                        key={lead.id}
+                        lead={lead}
+                        isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                        onCall={setCallLead}
+                        onWhatsApp={setWaLead}
+                      />
+                    ))}
+                  </div>
+                )
+              ) : (
+                <Card className="border-border bg-card shadow-xs">
+                  <CardContent className="p-3">
+                    <DataTable
+                      data={data.filteredMyLeads}
+                      columns={myLeadColumns}
+                      getRowKey={(r) => r.id}
+                      pageSize={12}
+                      searchable={false}
+                      emptyTitle="No Matching Leads Found"
+                      emptyDescription="Try grabbing unassigned leads or adjusting filters."
+                    />
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           ) : null}
 
           {section === "grab-leads" ? (
             <Card className="border-border bg-card shadow-xs">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
                 <div>
                   <CardTitle className="text-base">Next 10 Unassigned Leads Preview (FIFO)</CardTitle>
-                  <CardDescription>
+                  <CardDescription className="text-xs">
                     Oldest eligible unassigned leads are queued first and assigned atomically on confirmation.
                   </CardDescription>
                 </div>
                 <Button type="button" onClick={() => setIsGrabOpen(true)} className="gap-1.5">
-                  <Sparkles className="h-4 w-4" />
-                  GRAB NEXT 10 LEADS
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  Grab Next 10 Leads
                 </Button>
               </CardHeader>
               <CardContent>
@@ -814,8 +1035,9 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   data={data.availableLeads.slice(0, 10)}
                   columns={availableColumns}
                   getRowKey={(r) => r.leadId}
+                  searchable={false}
                   emptyTitle="No Unassigned Leads Ready"
-                  emptyDescription="When new enquiries arrive in the unassigned pool, the next 10 FIFO records appear here."
+                  emptyDescription="All eligible leads have already been assigned."
                 />
               </CardContent>
             </Card>
@@ -823,11 +1045,17 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
           {section === "available-leads" ? (
             <Card className="border-border bg-card shadow-xs">
-              <CardHeader>
-                <CardTitle className="text-base">Available Unassigned Leads ({data.availableLeads.length})</CardTitle>
-                <CardDescription>
-                  Self-assign any individual eligible lead. Every self-assignment is logged to assignment history.
-                </CardDescription>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+                <div>
+                  <CardTitle className="text-base">Available Unassigned Leads ({data.availableLeads.length})</CardTitle>
+                  <CardDescription className="text-xs">
+                    Self-assign individual leads or click Grab Next 10 Leads for bulk FIFO pickup.
+                  </CardDescription>
+                </div>
+                <Button type="button" size="sm" onClick={() => setIsGrabOpen(true)} className="gap-1.5">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  Grab Next 10 Leads
+                </Button>
               </CardHeader>
               <CardContent>
                 <DataTable
@@ -837,8 +1065,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   searchable
                   searchPlaceholder="Search available leads..."
                   getSearchableText={(r) => `${r.parentName} ${r.studentName} ${r.phone} ${r.courseInterested}`}
-                  emptyTitle="No Unassigned Leads Available"
-                  emptyDescription="All current enquiries have already been assigned."
+                  emptyTitle="Available Pool Empty"
+                  emptyDescription="No unassigned eligible leads are waiting in the pool."
                 />
               </CardContent>
             </Card>
@@ -847,14 +1075,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           {section === "add-lead" ? (
             <Card className="border-border bg-card shadow-xs">
               <CardHeader>
-                <CardTitle className="text-base">Create New Enquiry</CardTitle>
-                <CardDescription>
-                  Creates the CRM record, assigns you immediately as Primary Counsellor, and sets status to New Enquiry.
+                <CardTitle className="text-base">Add New Enquiry Directly to Your Workspace</CardTitle>
+                <CardDescription className="text-xs">
+                  New leads added here are automatically assigned to {counsellorDisplayName}.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Button type="button" onClick={() => setIsAddLeadOpen(true)} className="gap-1.5">
-                  <Plus className="h-4 w-4" />
+                <Button type="button" onClick={() => setIsAddLeadOpen(true)} className="gap-2">
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Open Add Lead Form
                 </Button>
               </CardContent>
@@ -862,52 +1090,71 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           ) : null}
 
           {section === "to-call" ? (
-            <Card className="border-border bg-card shadow-xs">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base">To Call Queue ({data.toCallLeads.length})</CardTitle>
-                  <CardDescription>
-                    Sorted by priority (HOT → WARM → NORMAL → COLD) and due follow-up date. Click Call Report to log call activity.
-                  </CardDescription>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    To Call ({filteredToCallQueue.length})
+                  </span>
+                  {data.overview.overdueCount > 0 ? (
+                    <Badge variant="destructive" className="text-[10px]">
+                      {data.overview.overdueCount} Overdue First
+                    </Badge>
+                  ) : null}
                 </div>
-                <div className="w-44">
-                  <SelectField
-                    value={data.priorityFilter}
-                    onChange={data.setPriorityFilter}
-                    options={[{ value: "all", label: "All Priorities" }, ...PRIORITY_CHOICES]}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Input
+                    value={toCallSearch}
+                    onChange={(e) => setToCallSearch(e.target.value)}
+                    placeholder="Search name, phone..."
+                    className="h-8 w-44 text-xs"
                   />
+                  <div className="w-36">
+                    <SelectField
+                      value={data.priorityFilter}
+                      onChange={data.setPriorityFilter}
+                      options={[{ value: "all", label: "All Priorities" }, ...PRIORITY_CHOICES]}
+                    />
+                  </div>
                 </div>
-              </CardHeader>
-              <CardContent>
-                <DataTable
-                  data={data.toCallLeads}
-                  columns={myLeadColumns}
-                  getRowKey={(r) => r.id}
-                  searchable
-                  searchPlaceholder="Search To Call leads..."
-                  getSearchableText={(r) => `${r.parentName} ${r.studentName} ${r.primaryPhone}`}
-                  emptyTitle="To Call Queue Empty"
-                  emptyDescription="No active assigned leads require outreach."
+              </div>
+
+              {filteredToCallQueue.length === 0 ? (
+                <EmptyState
+                  title="To Call Queue Empty"
+                  description="No active leads waiting for calls."
                 />
-              </CardContent>
-            </Card>
+              ) : (
+                <div className="grid gap-1.5 md:grid-cols-2">
+                  {filteredToCallQueue.map((lead) => (
+                    <CompactLeadCard
+                      key={lead.id}
+                      lead={lead}
+                      isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                      onCall={setCallLead}
+                      onWhatsApp={setWaLead}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           ) : null}
 
           {section === "follow-ups" ? (
             <Card className="border-border bg-card shadow-xs">
-              <CardHeader>
-                <CardTitle className="text-base">My Scheduled & Completed Follow-ups</CardTitle>
-                <CardDescription>
-                  Complete scheduled follow-up actions to earn +2 Counsellor points.
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Follow-ups ({sortedMyFollowups.length})</CardTitle>
+                <CardDescription className="text-xs">
+                  Overdue and today&apos;s scheduled follow-ups (IST) appear at the top.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="pt-0">
                 <DataTable
-                  data={data.myFollowups}
+                  data={sortedMyFollowups}
                   columns={followupColumns}
                   getRowKey={(r) => r.id}
                   emptyTitle="No Follow-ups Assigned"
-                  emptyDescription="Schedule follow-ups after calling a lead or completing a demo."
+                  emptyDescription="Tap Call on any lead and save a note + next follow-up date."
                 />
               </CardContent>
             </Card>
@@ -915,10 +1162,10 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
           {section === "demos" ? (
             <Card className="border-border bg-card shadow-xs">
-              <CardHeader>
-                <CardTitle className="text-base">My Demo Bookings & Returned Demo Reports</CardTitle>
-                <CardDescription>
-                  Completed demos return directly to you with Demo Mentor feedback and admission recommendation.
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">My Demo Bookings & Returned Demos</CardTitle>
+                <CardDescription className="text-xs">
+                  Completed demos return to you with Demo Mentor feedback.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -927,7 +1174,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   columns={demoColumns}
                   getRowKey={(r) => r.demoId}
                   emptyTitle="No Demo Bookings Scheduled"
-                  emptyDescription="Select To Demo on any lead to schedule a demo with an available Demo Mentor."
+                  emptyDescription="Select To Demo on any lead to schedule a demo."
                 />
               </CardContent>
             </Card>
@@ -935,10 +1182,10 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
           {section === "admissions" ? (
             <Card className="border-border bg-card shadow-xs">
-              <CardHeader>
+              <CardHeader className="pb-2">
                 <CardTitle className="text-base">Confirmed Admissions ({data.admissions.length})</CardTitle>
-                <CardDescription>
-                  Package amount and paid amount are recorded separately with automatic Balance = Package - Paid calculation.
+                <CardDescription className="text-xs">
+                  Recorded packages and fee payments.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -947,37 +1194,54 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   columns={admissionColumns}
                   getRowKey={(r) => r.id}
                   emptyTitle="No Confirmed Admissions Yet"
-                  emptyDescription="Selecting Admission Won on a lead opens the Package & Payment Confirmation workflow."
+                  emptyDescription="Confirmed admissions appear here."
                 />
               </CardContent>
             </Card>
           ) : null}
 
           {section === "reports" ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <Card className="border-border bg-card shadow-xs">
-                <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {REPORT_DATE_PRESETS.map((p) => (
+                <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {REPORT_PERIOD_TABS.map((tab) => (
                       <Button
-                        key={p.key}
+                        key={tab.key}
                         type="button"
                         size="sm"
-                        variant={data.reportPreset === p.key ? "default" : "outline"}
-                        onClick={() => data.setReportPreset(p.key)}
+                        variant={data.reportPreset === tab.key ? "default" : "outline"}
+                        onClick={() => data.setReportPreset(tab.key)}
+                        className="h-8 px-3 text-xs"
                       >
-                        {p.label}
+                        {tab.label}
                       </Button>
                     ))}
+                    {isCeoOrManager ? (
+                      <div className="w-48">
+                        <SelectField
+                          value={data.selectedReportStaffId}
+                          onChange={data.setSelectedReportStaffId}
+                          options={[
+                            { value: "all", label: "All Academic Counsellors" },
+                            ...data.reportStaffOptions.map((s) => ({
+                              value: s.userId,
+                              label: s.fullName,
+                            })),
+                          ]}
+                        />
+                      </div>
+                    ) : null}
                   </div>
+
                   {data.reportPreset === "custom" ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Input
                         type="date"
                         aria-label="Report start date"
                         value={data.reportCustomStart}
                         onChange={(e) => data.setReportCustomStart(e.target.value)}
-                        className="h-8 w-36"
+                        className="h-8 w-36 text-xs"
                       />
                       <span className="text-xs text-muted-foreground">to</span>
                       <Input
@@ -985,61 +1249,60 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                         aria-label="Report end date"
                         value={data.reportCustomEnd}
                         onChange={(e) => data.setReportCustomEnd(e.target.value)}
-                        className="h-8 w-36"
+                        className="h-8 w-36 text-xs"
                       />
                     </div>
                   ) : null}
-                  <div className="flex gap-2">
+
+                  <div className="flex gap-1.5">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => data.exportIndividualReport("csv")}
-                      className="gap-1.5"
+                      className="h-8 gap-1 text-xs"
                     >
-                      <Download className="h-3.5 w-3.5" />
-                      Export CSV
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      CSV
                     </Button>
                     <Button
                       type="button"
                       size="sm"
                       onClick={() => data.exportIndividualReport("xlsx")}
-                      className="gap-1.5"
+                      className="h-8 gap-1 text-xs"
                     >
-                      <Download className="h-3.5 w-3.5" />
-                      Export Excel
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Excel
                     </Button>
                   </div>
                 </CardContent>
               </Card>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
                 {[
-                  { label: "Total Calls", value: data.reportMetrics.totalCalls },
-                  { label: "Connected Calls", value: data.reportMetrics.connectedCalls },
-                  { label: "Not Connected Calls", value: data.reportMetrics.notConnectedCalls },
-                  { label: "Follow-ups Completed", value: data.reportMetrics.followupsCompleted },
-                  { label: "Pending Follow-ups", value: data.reportMetrics.pendingFollowups },
-                  { label: "Demo Bookings", value: data.reportMetrics.demoBookings },
-                  { label: "Demo Completed", value: data.reportMetrics.demoCompleted },
-                  { label: "Admissions Won", value: data.reportMetrics.admissionsWon },
-                  { label: "Lost Leads", value: data.reportMetrics.lostLeads },
-                  { label: "Total Points", value: data.reportMetrics.totalPoints },
+                  { label: "Calls Made", value: data.reportMetrics.totalCalls },
+                  { label: "Notes Written", value: data.reportMetrics.notesWritten },
+                  { label: "Follow-ups Done", value: data.reportMetrics.followupsCompleted },
+                  { label: "Demos Booked", value: data.reportMetrics.demoBookings },
+                  { label: "Admissions", value: data.reportMetrics.admissionsWon },
+                  { label: "Points Earned", value: data.reportMetrics.totalPoints },
                 ].map((m) => (
                   <Card key={m.label} className="border-border bg-card shadow-xs">
-                    <CardContent className="p-4">
+                    <CardContent className="p-3">
                       <p className="text-xs text-muted-foreground">{m.label}</p>
-                      <p className="mt-1 text-2xl font-bold text-foreground">{m.value}</p>
+                      <p className="mt-0.5 text-xl font-bold text-foreground tabular-nums">
+                        {m.value}
+                      </p>
                     </CardContent>
                   </Card>
                 ))}
-                <Card className="border-border bg-card shadow-xs sm:col-span-2">
-                  <CardContent className="space-y-2 p-4">
+                <Card className="border-border bg-card shadow-xs col-span-2">
+                  <CardContent className="space-y-1.5 p-3">
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Conversion Rate</span>
-                      <TrendingUp className="h-4 w-4 text-primary" />
+                      <span>Conversion %</span>
+                      <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
                     </div>
-                    <p className="text-2xl font-bold text-primary">
+                    <p className="text-xl font-bold text-primary tabular-nums">
                       {data.reportMetrics.conversionRate}%
                     </p>
                     <ProgressIndicator
@@ -1053,29 +1316,31 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           ) : null}
 
           {section === "points" ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
                 {[
                   { label: "Today's Points", value: data.pointSummary.todayPoints },
                   { label: "Weekly Points", value: data.pointSummary.weeklyPoints },
                   { label: "Monthly Points", value: data.pointSummary.monthlyPoints },
                   { label: "Total Points", value: data.pointSummary.totalPoints },
-                  { label: "Current Ranking", value: data.pointSummary.myRank },
+                  { label: "Rank", value: data.pointSummary.myRank },
                 ].map((s) => (
                   <Card key={s.label} className="border-border bg-card shadow-xs">
-                    <CardContent className="p-4">
+                    <CardContent className="p-3">
                       <p className="text-xs text-muted-foreground">{s.label}</p>
-                      <p className="mt-1 text-2xl font-bold text-foreground">{s.value}</p>
+                      <p className="mt-0.5 text-xl font-bold text-foreground tabular-nums">
+                        {s.value}
+                      </p>
                     </CardContent>
                   </Card>
                 ))}
               </div>
 
               <Card className="border-border bg-card shadow-xs">
-                <CardHeader>
+                <CardHeader className="pb-2">
                   <CardTitle className="text-base">Point Transactions Ledger (Read-Only)</CardTitle>
-                  <CardDescription>
-                    Connected Call = 1 pt · Completed Follow-up = 2 pts · Demo Conversion = 5 pts. Credits are system-audited and cannot be edited manually.
+                  <CardDescription className="text-xs">
+                    Demo Booked: +5 pts · Closing After Demo: +5 pts · Direct Admission: +10 pts. Awarded once per lead per milestone.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -1084,7 +1349,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     columns={ledgerColumns}
                     getRowKey={(r) => r.id}
                     emptyTitle="No Point Credits Recorded Yet"
-                    emptyDescription="Submit connected calls, complete follow-ups, or confirm admissions to earn audited points."
+                    emptyDescription="Move leads to Demo Booked or Admission to earn milestone points automatically."
                   />
                 </CardContent>
               </Card>
@@ -1092,10 +1357,12 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           ) : null}
 
           {section === "scoreboard" ? (
-            <LeaderboardCard
-              entries={data.roleOps.leaderboard}
+            <ScoreboardPanel
+              entries={data.scoreboardEntries}
+              period={data.scoreboardPeriod}
+              onPeriodChange={data.setScoreboardPeriod}
               currentUserId={data.session?.userId ?? null}
-              title={`Authorized Team Scoreboard · Your Position: ${data.pointSummary.myRank}`}
+              isLoading={data.scoreboardLoading}
             />
           ) : null}
 
@@ -1105,11 +1372,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <CardTitle className="flex items-center gap-2 text-base">
-                      <BookOpen className="h-4 w-4 text-primary" />
+                      <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
                       FAQ Knowledge Base Search
                     </CardTitle>
-                    <CardDescription>
-                      Find verified course, fee, schedule, and admission answers quickly during parent calls.
+                    <CardDescription className="text-xs">
+                      Find verified course, fee, schedule, and admission answers quickly during calls.
                     </CardDescription>
                   </div>
                   <Button asChild size="sm" variant="outline">
@@ -1146,12 +1413,12 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 ) : (
                   <div className="grid gap-3 md:grid-cols-2">
                     {visibleFaqs.map((faq) => (
-                      <div key={faq.id} className="rounded-lg border border-border bg-secondary/40 p-4 text-sm">
-                        <Badge variant="outline" className="mb-1.5 text-[10px]">
+                      <div key={faq.id} className="rounded-lg border border-border bg-secondary/40 p-3 text-sm">
+                        <Badge variant="outline" className="mb-1 text-[10px]">
                           {faq.category}
                         </Badge>
                         <p className="font-semibold text-foreground">{faq.question}</p>
-                        <p className="mt-1.5 whitespace-pre-line text-xs text-muted-foreground">
+                        <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
                           {faq.answer}
                         </p>
                       </div>
@@ -1167,10 +1434,10 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
               <Card className="border-border bg-card shadow-xs lg:col-span-2">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-base">
-                    <MessageSquarePlus className="h-4 w-4 text-primary" />
+                    <MessageSquarePlus className="h-4 w-4 text-primary" aria-hidden="true" />
                     Ask Marketing Head
                   </CardTitle>
-                  <CardDescription>
+                  <CardDescription className="text-xs">
                     Submit unanswered parent queries so Marketing Head can answer and publish them.
                   </CardDescription>
                 </CardHeader>
@@ -1213,8 +1480,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
               <Card className="border-border bg-card shadow-xs lg:col-span-3">
                 <CardHeader>
-                  <CardTitle className="text-base">Submitted FAQ Questions & Answers</CardTitle>
-                  <CardDescription>Track status: Submitted → Under Review → Answered → Closed.</CardDescription>
+                  <CardTitle className="text-base">Submitted FAQ Questions &amp; Answers</CardTitle>
+                  <CardDescription className="text-xs">Track status: Submitted → Under Review → Answered.</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <DataTable
@@ -1233,10 +1500,10 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
             <Card className="border-border bg-card shadow-xs">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
-                  Admission Counsellor Profile & Access Rules
+                  <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Academic Counsellor Profile &amp; Access Rules
                 </CardTitle>
-                <CardDescription>
+                <CardDescription className="text-xs">
                   Verified Supabase identity and row-level isolation enforced by PostgreSQL RLS.
                 </CardDescription>
               </CardHeader>
@@ -1244,11 +1511,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div className="rounded-lg border border-border bg-secondary/40 p-3">
                     <p className="text-xs text-muted-foreground">Counsellor Name</p>
-                    <p className="font-semibold text-foreground">{data.session?.fullName ?? "Admission Counsellor"}</p>
+                    <p className="font-semibold text-foreground">{counsellorDisplayName}</p>
                   </div>
                   <div className="rounded-lg border border-border bg-secondary/40 p-3">
                     <p className="text-xs text-muted-foreground">Role</p>
-                    <p className="font-semibold text-primary">{data.session?.roleLabel ?? "Academic Counsellor"}</p>
+                    <p className="font-semibold text-primary">Academic Counsellor</p>
                   </div>
                   <div className="rounded-lg border border-border bg-secondary/40 p-3">
                     <p className="text-xs text-muted-foreground">Email</p>
@@ -1260,15 +1527,15 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     <p className="mb-1.5 font-semibold text-foreground">Authorized Access</p>
                     <ul className="space-y-1 text-muted-foreground">
                       <li>• View assigned leads + eligible unassigned lead pool</li>
-                      <li>• FIFO Grab Next 10 Leads & self-assign leads transactionally</li>
-                      <li>• Log personal call reports, schedule demos & confirm admissions</li>
-                      <li>• Search FAQs, ask questions, and export own performance reports</li>
+                      <li>• FIFO Grab Next 10 Leads &amp; self-assign leads transactionally</li>
+                      <li>• Log compulsory call notes, set follow-ups, schedule demos &amp; confirm admissions</li>
+                      <li>• Search FAQs, ask questions, view Scoreboard &amp; export performance reports</li>
                     </ul>
                   </div>
                   <div className="rounded-lg border border-border bg-secondary/30 p-3">
-                    <p className="mb-1.5 font-semibold text-foreground">Restricted Boundaries (RLS)</p>
+                    <p className="mb-1.5 font-semibold text-foreground">Database Restrictions</p>
                     <ul className="space-y-1 text-muted-foreground">
-                      <li>• Cannot view or edit other counsellors&apos; call activities</li>
+                      <li>• Cannot view or edit other counsellors&apos; private call activities</li>
                       <li>• Cannot edit point transactions manually</li>
                       <li>• Cannot modify confirmed admission financial records</li>
                       <li>• Cannot access CEO settings or staff account management</li>
@@ -1303,9 +1570,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       <CounsellorCallReportModal
         lead={callLead}
         companyId={data.workspace.companyId}
-        counsellorName={data.session?.fullName ?? "Admission Counsellor"}
+        counsellorName={counsellorDisplayName}
         onOpenChange={(o) => !o && setCallLead(null)}
         onSaved={data.refreshAll}
+      />
+
+      <WhatsAppFollowupModal
+        lead={waLead}
+        onOpenChange={(o) => !o && setWaLead(null)}
       />
 
       <ScheduleDemoModal

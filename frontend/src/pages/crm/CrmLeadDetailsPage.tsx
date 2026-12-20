@@ -57,6 +57,7 @@ import {
   formatDate,
   formatDateTime,
   formatPhoneNumber,
+  getTodayIstIso,
   hasCrmPermission,
   normalizeErrorMessage,
 } from "@/utils";
@@ -82,7 +83,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const [costCategoryInput, setCostCategoryInput] = React.useState("");
   const [costDescriptionInput, setCostDescriptionInput] = React.useState("");
   const [costDateInput, setCostDateInput] = React.useState(() =>
-    new Date().toISOString().slice(0, 10),
+    getTodayIstIso(),
   );
   const [costSaving, setCostSaving] = React.useState(false);
   const [costError, setCostError] = React.useState<string | null>(null);
@@ -159,7 +160,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
     setCostCategoryInput(acquisitionCost?.costCategory ?? "");
     setCostDescriptionInput(acquisitionCost?.costDescription ?? "");
     setCostDateInput(
-      acquisitionCost?.recordedDate || new Date().toISOString().slice(0, 10),
+      acquisitionCost?.recordedDate || getTodayIstIso(),
     );
     setCostError(null);
     setIsCostModalOpen(true);
@@ -621,6 +622,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
               toast.success("Interaction note saved");
               setNoteText("");
               setIsNoteOpen(false);
+              refresh();
               void loadHistory();
             })
             .catch((err) => toast.error(normalizeErrorMessage(err)));

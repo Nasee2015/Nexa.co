@@ -13,7 +13,7 @@ import type {
   DemoLeaderboardPeriod,
   MarketingDateFilterPreset,
 } from "@/types";
-import { normalizeErrorMessage } from "@/utils";
+import { getTodayIstIso, normalizeErrorMessage, toIstDateIso } from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
 import { useCrmWorkspace } from "./use-crm";
@@ -21,8 +21,8 @@ import { resolveMarketingDateBounds } from "./use-marketing-head";
 
 function isDateWithin(value: string | null | undefined, startIso: string, endIso: string): boolean {
   if (!value) return false;
-  const part = value.slice(0, 10);
-  return part >= startIso && part <= endIso;
+  const part = toIstDateIso(value);
+  return Boolean(part) && part >= startIso && part <= endIso;
 }
 
 export function useDemoMentorData() {
@@ -30,7 +30,7 @@ export function useDemoMentorData() {
   const { workspace, isLoading: wsLoading, error: wsError, refresh: refreshWs } = useCrmWorkspace();
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
 
-  const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [todayIso] = useState(() => getTodayIstIso());
   const [selectedPreset, setSelectedPreset] = useState<MarketingDateFilterPreset>("this_month");
   const [customStartDate, setCustomStartDate] = useState<string>(todayIso);
   const [customEndDate, setCustomEndDate] = useState<string>(todayIso);
@@ -134,7 +134,7 @@ export function useDemoMentorData() {
     for (const tx of myMentorPointsLedger) {
       if (tx.status !== "Approved" && tx.status !== "Reversed") continue;
       totalPoints += tx.points;
-      const d = tx.createdAt.slice(0, 10);
+      const d = toIstDateIso(tx.createdAt);
       if (d === todayIso) todayPoints += tx.points;
       if (d >= weekAgoIso) weeklyPoints += tx.points;
       if (d >= monthStartIso) monthlyPoints += tx.points;

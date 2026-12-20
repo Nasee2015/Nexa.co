@@ -12,7 +12,7 @@ import type {
   MarketingDateFilterPreset,
   StaffAccountRecord,
 } from "@/types";
-import { normalizeErrorMessage } from "@/utils";
+import { getTodayIstIso, normalizeErrorMessage, toIstDateIso } from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
 import { useCrmWorkspace } from "./use-crm";
@@ -79,7 +79,7 @@ export function resolveMarketingDateBounds(
 
 function isIsoWithinRange(value: string | null | undefined, startIso: string, endIso: string): boolean {
   if (!value) return false;
-  const datePart = value.slice(0, 10);
+  const datePart = toIstDateIso(value);
   if (!datePart) return false;
   return datePart >= startIso && datePart <= endIso;
 }
@@ -89,7 +89,7 @@ export function useMarketingHeadData() {
   const { workspace, isLoading: wsLoading, error: wsError, refresh: refreshWs } = useCrmWorkspace();
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
 
-  const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [todayIso] = useState(() => getTodayIstIso());
   const [datePreset, setDatePreset] = useState<MarketingDateFilterPreset>("this_month");
   const [customStartDate, setCustomStartDate] = useState<string>(todayIso);
   const [customEndDate, setCustomEndDate] = useState<string>(todayIso);

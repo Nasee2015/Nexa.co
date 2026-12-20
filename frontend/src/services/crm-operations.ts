@@ -21,6 +21,8 @@ import type {
   CrmLeadSource,
   CrmPackageOption,
   CrmPointTransactionRecord,
+  CrmScoreboardEntry,
+  CrmScoreboardPeriod,
   CrmSourcePerformanceRow,
   CrmTeamMemberRecord,
   CrmWorkAssignmentRecord,
@@ -31,7 +33,9 @@ import type {
   WaytoneAuthRole,
 } from "@/types";
 import {
+  getTodayIstIso,
   resolveWaytoneRoleFromDbName,
+  toIstDateIso,
   WAYTONE_ROLE_DB_NAMES,
   WAYTONE_ROLE_LABELS,
 } from "@/utils";
@@ -79,7 +83,7 @@ export async function fetchCrmCallStats(
     };
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayIstIso();
   const perStaff = new Map<string, { totalCalls: number; connectedCalls: number }>();
   let connectedCalls = 0;
   let myTotalCallsToday = 0;
@@ -98,7 +102,7 @@ export async function fetchCrmCallStats(
     perStaff.set(empKey, entry);
 
     if (userId && row.employee_id === userId) {
-      if ((row.interaction_date ?? "").slice(0, 10) === todayIso) {
+      if (toIstDateIso(row.interaction_date) === todayIso) {
         myTotalCallsToday += 1;
       }
       if (isConnected) {
@@ -136,6 +140,34 @@ export async function fetchCrmLeaderboard(
     userId: String(row.user_id),
     fullName: String(row.full_name ?? "Staff"),
     roleName: String(row.role_name ?? "Staff"),
+    counsellorPoints: Number(row.counsellor_points ?? 0),
+    demoMentorPoints: Number(row.demo_mentor_points ?? 0),
+    totalPoints: Number(row.total_points ?? 0),
+  }));
+}
+
+export async function fetchCrmScoreboard(
+  companyId: string,
+  period: CrmScoreboardPeriod = "live",
+): Promise<CrmScoreboardEntry[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_crm_scoreboard", {
+    p_company_id: companyId,
+    p_period: period,
+  });
+  if (error || !Array.isArray(data)) {
+    return [];
+  }
+
+  return data.map((row) => ({
+    rank: Number(row.rank_position ?? 1),
+    membershipId: String(row.membership_id),
+    userId: String(row.user_id),
+    fullName: String(row.full_name ?? "Staff"),
+    roleName: String(row.role_name ?? "Staff"),
+    demosCount: Number(row.demos_count ?? 0),
+    admissionsCount: Number(row.admissions_count ?? 0),
     counsellorPoints: Number(row.counsellor_points ?? 0),
     demoMentorPoints: Number(row.demo_mentor_points ?? 0),
     totalPoints: Number(row.total_points ?? 0),
@@ -864,6 +896,31 @@ export async function fetchCrmCallLogs(
   }));
 }
 
+export async function fetchCrmInteractionNotes(
+  companyId: string,
+): Promise<Array<{ id: string; leadId: string; employeeId: string; interactionDate: string; notes: string }>> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("lead_interactions")
+    .select("id, lead_id, employee_id, interaction_date, notes")
+    .eq("company_id", companyId)
+    .order("interaction_date", { ascending: false })
+    .limit(500);
+
+  if (error || !data) return [];
+
+  return data
+    .filter((row) => typeof row.notes === "string" && row.notes.trim().length > 0)
+    .map((row) => ({
+      id: row.id,
+      leadId: row.lead_id,
+      employeeId: row.employee_id ?? "",
+      interactionDate: row.interaction_date,
+      notes: row.notes ?? "",
+    }));
+}
+
 export async function fetchAvailableUnassignedLeads(
   companyId: string,
   limit = 100,
@@ -1101,7 +1158,7 @@ export async function confirmCounsellorAdmission(input: {
     p_cost_category: input.costCategory?.trim() ?? "",
     p_cost_description: input.costDescription?.trim() ?? "",
     p_cost_recorded_date:
-      input.costRecordedDate?.trim() || new Date().toISOString().slice(0, 10),
+      input.costRecordedDate?.trim() || getTodayIstIso(),
   });
 
   if (error) throw new Error(error.message);
@@ -1199,7 +1256,7 @@ export async function upsertAdmissionLeadCost(input: {
     p_cost_category: input.costCategory?.trim() ?? "",
     p_cost_description: input.costDescription?.trim() ?? "",
     p_recorded_date:
-      input.recordedDate?.trim() || new Date().toISOString().slice(0, 10),
+      input.recordedDate?.trim() || getTodayIstIso(),
   });
 
   if (error) throw new Error(error.message);

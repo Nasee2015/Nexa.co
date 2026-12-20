@@ -1,3 +1,4 @@
+import { getCurrentIstMonthKey, toIstDateIso } from "./date";
 import type {
   CrmAdmissionRecord,
   CrmCallLogRecord,
@@ -45,9 +46,7 @@ export interface BuildCrmActivitySeriesParams {
 }
 
 function toIsoDay(value: string | null | undefined): string {
-  if (!value) return "";
-  const part = value.trim().slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(part) ? part : "";
+  return toIstDateIso(value);
 }
 
 const SHORT_MONTHS = [
@@ -167,7 +166,7 @@ export function collectActivityMonths(
     "leads" | "followups" | "callLogs" | "demos" | "admissions"
   >,
 ): string[] {
-  const months = new Set<string>([new Date().toISOString().slice(0, 7)]);
+  const months = new Set<string>([getCurrentIstMonthKey()]);
   const events = extractNormalizedEvents({ ...params, employeeId: "all" });
   for (const ev of events) {
     months.add(ev.date.slice(0, 7));

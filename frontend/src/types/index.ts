@@ -1,5 +1,6 @@
 export type {
   AuthenticatedStaffSession,
+  CounsellorReportPeriod,
   CrmAdmissionPaymentMode,
   CrmAdmissionRecord,
   CrmAvailableUnassignedLead,
@@ -17,6 +18,8 @@ export type {
   CrmLeaderboardEntry,
   CrmPackageOption,
   CrmPointTransactionRecord,
+  CrmScoreboardEntry,
+  CrmScoreboardPeriod,
   CrmSourcePerformanceRow,
   CrmTeamMemberRecord,
   CrmWorkAssignmentAssigneeRecord,

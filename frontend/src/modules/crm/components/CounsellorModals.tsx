@@ -1,8 +1,7 @@
 import * as React from "react";
-import { AlertCircle, CheckCircle2, Layers, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Layers, PhoneCall, Sparkles } from "lucide-react";
 import {
   Button,
-  Checkbox,
   DatePickerField,
   ErrorMessage,
   FormSection,
@@ -45,7 +44,10 @@ import {
   formatCurrencyINR,
   formatDateTime,
   formatPhoneNumber,
+  getIstDateOffsetIso,
+  getTodayIstIso,
   normalizeErrorMessage,
+  toTelHref,
   validateAndNormalizeIndianMobile,
   validateRequired,
 } from "@/utils";
@@ -78,11 +80,15 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
     setError(null);
     try {
       const assigned = await grabNextUnassignedLeads(companyId, 10);
-      toast.success(
-        assigned.length > 0
-          ? `Successfully grabbed ${assigned.length} unassigned lead(s) in FIFO order.`
-          : "No eligible unassigned leads remain in queue.",
-      );
+      if (assigned.length === 0) {
+        toast.success("No eligible unassigned leads remain in queue.");
+      } else if (assigned.length < 10) {
+        toast.success(
+          `Grabbed ${assigned.length} available unassigned lead(s) (only ${assigned.length} existed in queue).`,
+        );
+      } else {
+        toast.success("Grabbed 10 unassigned leads into My Leads & To Call.");
+      }
       onOpenChange(false);
       onGrabbed();
     } catch (err) {
@@ -265,7 +271,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
           gender: "",
           courseInterested: courseInterested.trim(),
           sourceId: resolvedSourceId,
-          enquiryDate: new Date().toISOString().slice(0, 10),
+          enquiryDate: getTodayIstIso(),
           assignedTo: counsellorUserId ?? "",
           priority: "NORMAL",
           stageId: newStage.id,
@@ -379,24 +385,53 @@ const CallReportFormBody: React.FC<{
   const [studentRequirement, setStudentRequirement] = React.useState("");
   const [courseDiscussed, setCourseDiscussed] = React.useState(lead.courseInterested);
   const [notes, setNotes] = React.useState("");
-  const [followupRequired, setFollowupRequired] = React.useState(true);
+  const [noteStepCompleted, setNoteStepCompleted] = React.useState(false);
+  const [showMoreDetails, setShowMoreDetails] = React.useState(false);
   const [nextFollowupDate, setNextFollowupDate] = React.useState(
-    () => lead.nextFollowupDate || new Date().toISOString().slice(0, 10),
+    () => lead.nextFollowupDate || getIstDateOffsetIso(1),
   );
-  const [nextFollowupTime, setNextFollowupTime] = React.useState(lead.nextFollowupTime || "11:00");
+  const [nextFollowupTime, setNextFollowupTime] = React.useState(lead.nextFollowupTime || "11:00 AM");
   const [loggedAtLabel] = React.useState(() => formatDateTime(new Date().toISOString()));
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (isSubmitting || !companyId) return;
+  const telHref = toTelHref(lead.primaryPhone);
+  const displayName = lead.studentName?.trim() || lead.parentName?.trim() || lead.leadName;
 
-    if (!callResult) {
-      setError("Call Result is required.");
+  const attemptBlockedClose = React.useCallback(() => {
+    if (isSubmitting) return;
+    if (!notes.trim()) {
+      const msg =
+        "Call note is compulsory. Please write a note about this call before closing or moving to the next lead.";
+      setError(msg);
+      toast.error("Please write a call note before closing.");
       return;
     }
-    if (followupRequired && !nextFollowupDate) {
+    const msg = noteStepCompleted
+      ? "Please save your call & follow-up to complete this call before moving to another lead."
+      : "Please click Save Call Note first before closing or moving to another lead.";
+    setError(msg);
+    toast.error(msg);
+  }, [isSubmitting, noteStepCompleted, notes]);
+
+  const handleSaveNoteStep = () => {
+    if (!notes.trim()) {
+      const msg = "Call note cannot be empty. Write what happened on the call first.";
+      setError(msg);
+      return;
+    }
+    setError(null);
+    setNoteStepCompleted(true);
+  };
+
+  const submitCallRecord = async (withFollowup: boolean) => {
+    if (isSubmitting || !companyId) return;
+    if (!notes.trim()) {
+      setError("Call note is compulsory.");
+      setNoteStepCompleted(false);
+      return;
+    }
+    if (withFollowup && !nextFollowupDate) {
       setError("Please select Next Follow-up Date.");
       return;
     }
@@ -412,17 +447,17 @@ const CallReportFormBody: React.FC<{
         studentRequirement: studentRequirement.trim(),
         courseDiscussed: courseDiscussed.trim(),
         notes: notes.trim(),
-        followupRequired,
-        nextFollowupDate: followupRequired ? nextFollowupDate : null,
-        nextFollowupTime: followupRequired ? nextFollowupTime : "",
+        followupRequired: withFollowup,
+        nextFollowupDate: withFollowup ? nextFollowupDate : null,
+        nextFollowupTime: withFollowup ? nextFollowupTime : "",
       });
       toast.success(
-        callResult === "Connected"
-          ? "Call report saved (+1 Connected Call point credited)."
-          : "Call report & follow-up saved.",
+        withFollowup
+          ? "Call note & next follow-up saved."
+          : "Call note saved to lead history.",
       );
-      onClose();
       onSaved();
+      onClose();
     } catch (err) {
       const msg = normalizeErrorMessage(err);
       setError(msg);
@@ -433,97 +468,218 @@ const CallReportFormBody: React.FC<{
   };
 
   return (
-    <RecordFormModal
+    <Modal
       open
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) {
+          attemptBlockedClose();
+        }
       }}
-      mode="add"
-      title={`Call Report — ${lead.studentName || lead.leadName}`}
-      description={`Phone: ${formatPhoneNumber(lead.primaryPhone)}`}
-      submitLabel="Submit Call Report"
-      isSubmitting={isSubmitting}
-      errorMessage={error}
-      onSubmit={handleSubmit}
-      sizeClassName="sm:max-w-2xl"
     >
-      <FormSection title="Automatic Call Metadata" columns={3}>
-        <TextInputField label="Lead ID" disabled value={lead.id.slice(0, 8)} onChange={() => {}} />
-        <TextInputField label="Counsellor Name" disabled value={counsellorName} onChange={() => {}} />
-        <TextInputField label="Call Date & Time" disabled value={loggedAtLabel} onChange={() => {}} />
-      </FormSection>
-
-      <FormSection title="Call Evaluation" columns={2}>
-        <SelectField
-          label="Call Result"
-          required
-          value={callResult}
-          onChange={setCallResult}
-          options={[
-            { value: "Connected", label: "Connected (+1 Point)" },
-            { value: "Not Connected", label: "Not Connected" },
-            { value: "Busy", label: "Busy" },
-            { value: "Switched Off", label: "Switched Off" },
-            { value: "No Answer", label: "No Answer" },
-            { value: "Call Back Requested", label: "Call Back Requested" },
-            { value: "Interested", label: "Interested" },
-            { value: "Not Interested", label: "Not Interested" },
-          ]}
-        />
-        <TextInputField
-          label="Interested Course"
-          value={courseDiscussed}
-          onChange={setCourseDiscussed}
-          placeholder="Course discussed on call"
-        />
-        <TextInputField
-          label="Parent Response"
-          value={parentResponse}
-          onChange={setParentResponse}
-          placeholder="e.g. Requested evening batch details"
-        />
-        <TextInputField
-          label="Student Requirement"
-          value={studentRequirement}
-          onChange={setStudentRequirement}
-          placeholder="Student learning goal or level"
-        />
-      </FormSection>
-
-      <TextareaField
-        label="Call Notes"
-        rows={3}
-        value={notes}
-        onChange={setNotes}
-        placeholder="Detailed call summary..."
-      />
-
-      <div className="space-y-3 rounded-lg border border-border bg-secondary/40 p-3">
-        <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-foreground">
-          <Checkbox
-            checked={followupRequired}
-            onCheckedChange={(checked) => setFollowupRequired(Boolean(checked))}
-          />
-          <span>Follow-up Required</span>
-        </label>
-        {followupRequired ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <DatePickerField
-              label="Next Follow-up Date"
-              required
-              value={nextFollowupDate}
-              onChange={setNextFollowupDate}
-            />
-            <TextInputField
-              label="Next Follow-up Time"
-              value={nextFollowupTime}
-              onChange={setNextFollowupTime}
-              placeholder="e.g. 16:30 or 4:30 PM"
-            />
+      <ModalContent className="sm:max-w-lg">
+        <ModalHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <div>
+              <ModalTitle className="text-base">{displayName}</ModalTitle>
+              <ModalDescription className="text-xs">
+                {formatPhoneNumber(lead.primaryPhone)} · {counsellorName} · {loggedAtLabel}
+              </ModalDescription>
+            </div>
+            {telHref ? (
+              <a
+                href={telHref}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+              >
+                <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
+                Dial Now
+              </a>
+            ) : null}
           </div>
-        ) : null}
-      </div>
-    </RecordFormModal>
+        </ModalHeader>
+
+        <div className="space-y-3 py-1">
+          {error ? <ErrorMessage message={error} /> : null}
+
+          {!noteStepCompleted ? (
+            <>
+              <SelectField
+                id="call-result-select"
+                label="Call Result"
+                required
+                value={callResult}
+                onChange={setCallResult}
+                options={[
+                  { value: "Connected", label: "Connected" },
+                  { value: "Not Connected", label: "Not Connected" },
+                  { value: "Busy", label: "Busy" },
+                  { value: "Switched Off", label: "Switched Off" },
+                  { value: "No Answer", label: "No Answer" },
+                  { value: "Call Back Requested", label: "Call Back Requested" },
+                  { value: "Interested", label: "Interested" },
+                  { value: "Not Interested", label: "Not Interested" },
+                ]}
+              />
+
+              <TextareaField
+                id="compulsory-call-note"
+                label="Call Note (Required before closing)"
+                required
+                rows={3}
+                value={notes}
+                onChange={(val) => {
+                  setNotes(val);
+                  if (error && val.trim()) setError(null);
+                }}
+                placeholder="Write a brief note about the call (spoken to parent, next action, interest)..."
+              />
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreDetails((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  {showMoreDetails ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {showMoreDetails ? "Hide extra fields" : "Add course / parent response (optional)"}
+                </button>
+                {showMoreDetails ? (
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <TextInputField
+                      label="Interested Course"
+                      value={courseDiscussed}
+                      onChange={setCourseDiscussed}
+                      placeholder="Course discussed"
+                    />
+                    <TextInputField
+                      label="Parent Response"
+                      value={parentResponse}
+                      onChange={setParentResponse}
+                      placeholder="Summary response"
+                    />
+                    <TextInputField
+                      label="Student Requirement"
+                      value={studentRequirement}
+                      onChange={setStudentRequirement}
+                      placeholder="Learning goal"
+                      className="sm:col-span-2"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs">
+                <div className="space-y-0.5">
+                  <p className="flex items-center gap-1 font-semibold text-emerald-800">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Step 1 Complete — Call Note Ready ({callResult})
+                  </p>
+                  <p className="text-emerald-900">{notes.trim()}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setNoteStepCompleted(false)}
+                  className="h-7 px-2 text-xs"
+                >
+                  Edit
+                </Button>
+              </div>
+
+              <div className="space-y-2.5 rounded-lg border border-border bg-secondary/40 p-3">
+                <p className="text-xs font-semibold text-foreground">
+                  Step 2: Set Next Follow-up Date & Time (IST)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setNextFollowupDate(getTodayIstIso())}
+                    className="h-7 px-2 text-xs"
+                  >
+                    Today
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setNextFollowupDate(getIstDateOffsetIso(1))}
+                    className="h-7 px-2 text-xs"
+                  >
+                    Tomorrow
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setNextFollowupDate(getIstDateOffsetIso(3))}
+                    className="h-7 px-2 text-xs"
+                  >
+                    +3 Days
+                  </Button>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <DatePickerField
+                    id="call-followup-date"
+                    label="Next Follow-up Date"
+                    required
+                    value={nextFollowupDate}
+                    onChange={setNextFollowupDate}
+                  />
+                  <TextInputField
+                    id="call-followup-time"
+                    label="Next Follow-up Time"
+                    value={nextFollowupTime}
+                    onChange={setNextFollowupTime}
+                    placeholder="e.g. 11:00 AM"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <ModalFooter className="gap-2 sm:gap-2">
+          {!noteStepCompleted ? (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={attemptBlockedClose}>
+                Close
+              </Button>
+              <Button type="button" size="sm" onClick={handleSaveNoteStep}>
+                Save Call Note →
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => void submitCallRecord(false)}
+              >
+                Save Note Only
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => void submitCallRecord(true)}
+              >
+                {isSubmitting ? "Saving..." : "Save Note & Follow-up"}
+              </Button>
+            </>
+          )}
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   );
 };
 
@@ -565,7 +721,7 @@ const ScheduleDemoFormBody: React.FC<{
 }> = ({ lead, companyId, mentors, onClose, onScheduled }) => {
   const [studentName, setStudentName] = React.useState(lead.studentName || lead.leadName);
   const [parentName, setParentName] = React.useState(lead.parentName);
-  const [demoDate, setDemoDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [demoDate, setDemoDate] = React.useState(() => getTodayIstIso());
   const [demoTime, setDemoTime] = React.useState("10:30 AM");
   const [preferredSlot, setPreferredSlot] = React.useState("Morning (9 AM - 12 PM)");
   const [mentorId, setMentorId] = React.useState(mentors[0]?.userId ?? "");
@@ -736,7 +892,7 @@ const ConfirmAdmissionFormBody: React.FC<{
     firstPkg ? String(firstPkg.defaultAmount) : "0",
   );
   const [paidAmount, setPaidAmount] = React.useState("0");
-  const [paymentDate, setPaymentDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = React.useState(() => getTodayIstIso());
   const [paymentMode, setPaymentMode] = React.useState<CrmAdmissionPaymentMode>("UPI");
   const [txRef, setTxRef] = React.useState("");
   const [notes, setNotes] = React.useState("");
@@ -744,7 +900,7 @@ const ConfirmAdmissionFormBody: React.FC<{
   const [costCategory, setCostCategory] = React.useState("");
   const [costDescription, setCostDescription] = React.useState("");
   const [costRecordedDate, setCostRecordedDate] = React.useState(() =>
-    new Date().toISOString().slice(0, 10),
+    getTodayIstIso(),
   );
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);

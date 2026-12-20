@@ -360,7 +360,7 @@ export const FaqManagementPage: React.FC = () => {
             Counsellor Questions Queue ({questionsQueue.length})
           </CardTitle>
           <CardDescription>
-            Review submitted FAQ questions from Admission Counsellors, answer them, and optionally publish to the live FAQ library.
+            Review submitted FAQ questions from Academic Counsellors, answer them, and optionally publish to the live FAQ library.
           </CardDescription>
         </CardHeader>
         <CardContent>

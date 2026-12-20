@@ -10,6 +10,7 @@ import type {
   CrmMappableFieldKey,
   CrmMappedLeadRow,
 } from "@/types";
+import { getTodayIstIso, toIstDateIso } from "./date";
 import { validateEmail } from "./validation";
 
 export const CRM_TEMPLATE_HEADERS = [
@@ -302,7 +303,7 @@ export async function parseSpreadsheetFile(file: File): Promise<{
       headers.forEach((header, idx) => {
         const val = cells[idx];
         if (val instanceof Date) {
-          record[header] = val.toISOString().slice(0, 10);
+          record[header] = toIstDateIso(val) || val.toISOString().slice(0, 10);
         } else {
           record[header] = val === null || val === undefined ? "" : String(val).trim();
         }
@@ -335,7 +336,7 @@ function normalizeDateInput(rawDate: string): string | null {
   if (Number.isNaN(parsed.getTime())) {
     return null;
   }
-  return parsed.toISOString().slice(0, 10);
+  return toIstDateIso(parsed) || parsed.toISOString().slice(0, 10);
 }
 
 function normalizePriorityInput(raw: string): CrmLeadPriority {
@@ -481,7 +482,7 @@ export function evaluateImportRows({
       gender: mappedMutable.gender,
       courseInterested: mappedMutable.courseInterested,
       leadSource: mappedMutable.leadSource,
-      enquiryDate: mappedMutable.enquiryDate || new Date().toISOString().slice(0, 10),
+      enquiryDate: mappedMutable.enquiryDate || getTodayIstIso(),
       assignedEmployee: "",
       priority: normalizePriorityInput(mappedMutable.priority),
       notes: mappedMutable.notes,

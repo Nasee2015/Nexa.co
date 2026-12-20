@@ -24,7 +24,7 @@ import { toast, useCrmWorkspace } from "@/hooks";
 import { CompleteFollowupModal, CrmHeaderBar } from "@/modules/crm";
 import { rescheduleWaytoneFollowup } from "@/services";
 import type { CrmFollowupItem } from "@/types";
-import { formatDate, formatPhoneNumber, normalizeErrorMessage } from "@/utils";
+import { formatDate, formatPhoneNumber, getTodayIstIso, normalizeErrorMessage } from "@/utils";
 
 export const CrmFollowupsPage: React.FC = () => {
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
@@ -34,7 +34,7 @@ export const CrmFollowupsPage: React.FC = () => {
   const [rescheduleTime, setRescheduleTime] = React.useState("10:30 AM");
   const [rescheduleNotes, setRescheduleNotes] = React.useState("");
 
-  const [todayIso] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [todayIso] = React.useState(() => getTodayIstIso());
 
   const buckets = React.useMemo(() => {
     const todays: CrmFollowupItem[] = [];

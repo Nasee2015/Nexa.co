@@ -49,7 +49,23 @@ export {
   paginateItems,
   type PaginationSlice,
 } from "./data";
-export { formatDate, formatDateTime } from "./date";
+export {
+  formatDate,
+  formatDateTime,
+  getCurrentIstMonthKey,
+  getIstDateOffsetIso,
+  getIstMonthStartIso,
+  getTodayIstIso,
+  IST_TIMEZONE,
+  toIstDateIso,
+} from "./date";
+export {
+  buildWhatsAppFollowupMessage,
+  buildWhatsAppFollowupUrl,
+  toTelHref,
+  toWhatsAppPhoneDigits,
+  WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
+} from "@/config/whatsapp";
 export { getSupabaseEnvStatus } from "./env";
 export { formatPhoneNumber, normalizePhoneNumber } from "./phone";
 export {

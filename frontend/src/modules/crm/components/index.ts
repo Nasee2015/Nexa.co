@@ -1,4 +1,8 @@
 export {
+  CompactLeadCard,
+  type CompactLeadCardProps,
+} from "./CompactLeadCard";
+export {
   ConfirmAdmissionModal,
   CounsellorAddLeadModal,
   CounsellorCallReportModal,
@@ -39,6 +43,14 @@ export {
   SourcePerformanceCard,
   type SourcePerformanceCardProps,
 } from "./SourcePerformanceCard";
+export {
+  ScoreboardPanel,
+  type ScoreboardPanelProps,
+} from "./ScoreboardPanel";
+export {
+  WhatsAppFollowupModal,
+  type WhatsAppFollowupModalProps,
+} from "./WhatsAppFollowupModal";
 export {
   CounsellorDetailModal,
   MultiCounsellorAssignModal,

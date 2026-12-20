@@ -9,7 +9,7 @@ import {
 import { toast } from "@/hooks";
 import { completeWaytoneFollowup, scheduleWaytoneFollowup } from "@/services";
 import type { CrmEmployeeOption, CrmFollowupItem, CrmFollowupType } from "@/types";
-import { normalizeErrorMessage, validateRequired } from "@/utils";
+import { getTodayIstIso, normalizeErrorMessage, validateRequired } from "@/utils";
 
 export interface ScheduleFollowupModalProps {
   open: boolean;
@@ -33,7 +33,7 @@ const ScheduleFollowupFormInstance: React.FC<ScheduleFollowupModalProps> = ({
   onSaved,
 }) => {
   const [scheduledDate, setScheduledDate] = React.useState(
-    () => new Date().toISOString().slice(0, 10),
+    () => getTodayIstIso(),
   );
   const [scheduledTime, setScheduledTime] = React.useState("10:30 AM");
   const [followupType, setFollowupType] = React.useState<CrmFollowupType>("Call");

@@ -22,6 +22,7 @@ import type {
 import { WAYTONE_CRM_STAGE_NAMES } from "@/types";
 import {
   buildCsvDocument,
+  getTodayIstIso,
   hasCrmPermission,
   mapDatabaseRoleNameToCrmRole,
   normalizePhoneNumber,
@@ -81,7 +82,7 @@ export function computeCrmDashboardMetrics(
   stages: readonly CrmPipelineStage[],
   followups: readonly CrmFollowupItem[],
   activities: CrmDashboardMetrics["recentActivities"] = [],
-  todayIso: string = new Date().toISOString().slice(0, 10),
+  todayIso: string = getTodayIstIso(),
 ): CrmDashboardMetrics {
   const totalLeads = leads.length;
 
@@ -552,7 +553,7 @@ export async function createWaytoneLead(
     p_stage_id: resolvedStageId,
     p_assigned_to: input.assignedTo || null,
     p_priority: input.priority,
-    p_enquiry_date: input.enquiryDate || new Date().toISOString().slice(0, 10),
+    p_enquiry_date: input.enquiryDate || getTodayIstIso(),
     p_next_followup_date: input.nextFollowupDate || null,
     p_next_followup_time: input.nextFollowupTime.trim() || null,
     p_notes: input.notes.trim(),
@@ -758,9 +759,9 @@ function buildFollowupTimestampIso(dateStr: string, rawTime: string): string {
       mm = h24Match[2];
     }
   }
-  const parsed = new Date(`${cleanDate}T${hh}:${mm}:00`);
+  const parsed = new Date(`${cleanDate}T${hh}:${mm}:00+05:30`);
   if (Number.isNaN(parsed.getTime())) {
-    return new Date(`${cleanDate}T10:00:00`).toISOString();
+    return new Date(`${cleanDate}T10:00:00+05:30`).toISOString();
   }
   return parsed.toISOString();
 }
@@ -796,14 +797,20 @@ export async function scheduleWaytoneFollowup(params: {
 
   if (error) throw new Error(error.message);
 
-  await supabase
+  const leadUpdatePayload: Record<string, unknown> = {
+    next_followup_date: params.scheduledDate,
+    next_followup_time: params.scheduledTime || null,
+  };
+  if (params.assignedTo) {
+    leadUpdatePayload.assigned_to = params.assignedTo;
+  }
+
+  const { error: leadUpdateErr } = await supabase
     .from("leads")
-    .update({
-      next_followup_date: params.scheduledDate,
-      next_followup_time: params.scheduledTime || null,
-    })
+    .update(leadUpdatePayload)
     .eq("id", params.leadId)
     .eq("company_id", params.companyId);
+  if (leadUpdateErr) throw new Error(leadUpdateErr.message);
 }
 
 export async function completeWaytoneFollowup(
@@ -879,6 +886,14 @@ export async function addWaytoneLeadNote(
     notes: notes.trim(),
   });
   if (error) throw new Error(error.message);
+
+  if (notes.trim()) {
+    await supabase
+      .from("leads")
+      .update({ notes: notes.trim() })
+      .eq("id", leadId)
+      .eq("company_id", companyId);
+  }
 }
 
 export async function fetchWaytoneLeadDetails(
@@ -1211,7 +1226,7 @@ export async function executeWaytoneBatchImport(params: {
           gender: row.mapped.gender,
           courseInterested: row.mapped.courseInterested,
           sourceId: resolvedRowSourceId ?? "",
-          enquiryDate: row.mapped.enquiryDate || new Date().toISOString().slice(0, 10),
+          enquiryDate: row.mapped.enquiryDate || getTodayIstIso(),
           assignedTo: "",
           priority: row.mapped.priority,
           stageId: "",

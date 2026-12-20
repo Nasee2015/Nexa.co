@@ -45,7 +45,7 @@ import {
 
 const CREATABLE_STAFF_ROLES: Array<{ value: WaytoneAuthRole; label: string }> = [
   { value: "marketing_manager", label: "Marketing Head" },
-  { value: "academic_counsellor", label: "Admission Counsellor" },
+  { value: "academic_counsellor", label: "Academic Counsellor" },
   { value: "demo_mentor", label: "Demo Mentor" },
 ];
 

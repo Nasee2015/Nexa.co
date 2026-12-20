@@ -29,6 +29,7 @@ import {
 } from "@/types";
 import {
   findDuplicateLeadsInMemory,
+  getTodayIstIso,
   normalizeErrorMessage,
   validateEmail,
   validateNumberRange,
@@ -69,7 +70,7 @@ function buildInitialValues(
       gender: "",
       courseInterested: "",
       sourceId: "",
-      enquiryDate: new Date().toISOString().slice(0, 10),
+      enquiryDate: getTodayIstIso(),
       assignedTo: "",
       priority: "Medium",
       stageId: defaultStageId,

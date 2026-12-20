@@ -158,6 +158,23 @@ export interface CrmLeaderboardEntry {
   readonly totalPoints: number;
 }
 
+export type CrmScoreboardPeriod = "live" | "yesterday" | "week" | "month";
+
+export interface CrmScoreboardEntry {
+  readonly rank: number;
+  readonly membershipId: string;
+  readonly userId: string;
+  readonly fullName: string;
+  readonly roleName: string;
+  readonly demosCount: number;
+  readonly admissionsCount: number;
+  readonly counsellorPoints: number;
+  readonly demoMentorPoints: number;
+  readonly totalPoints: number;
+}
+
+export type CounsellorReportPeriod = "day" | "week" | "month" | "total" | "custom";
+
 export type MarketingDateFilterPreset =
   | "today"
   | "yesterday"

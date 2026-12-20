@@ -361,7 +361,7 @@ export const COUNSELLOR_NAV_ITEMS: NavItemConfig[] = [
     label: "Dashboard",
     path: "/dashboard/counsellor",
     icon: LayoutDashboard,
-    description: "Personalized Admission Counsellor KPI cards and daily overview.",
+    description: "Personalized Academic Counsellor KPI cards and daily overview.",
   },
   {
     key: "ac-my-leads",
@@ -459,7 +459,7 @@ export const COUNSELLOR_NAV_ITEMS: NavItemConfig[] = [
     label: "My Profile",
     path: "/counsellor/profile",
     icon: UserCircle2,
-    description: "Verified Admission Counsellor account and access scope.",
+    description: "Verified Academic Counsellor account and access scope.",
   },
 ];
 
@@ -546,9 +546,9 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
   }
   if (pathname === "/dashboard/counsellor") {
     return {
-      title: "Admission Counsellor Dashboard",
+      title: "Academic Counsellor Dashboard",
       breadcrumbs: [
-        { label: "Admission Counsellor", href: "/dashboard/counsellor" },
+        { label: "Academic Counsellor", href: "/dashboard/counsellor" },
         { label: "Dashboard" },
       ],
     };
@@ -558,7 +558,7 @@ export function resolveRouteMeta(pathname: string): RouteMeta {
     return {
       title: acMatch.label,
       breadcrumbs: [
-        { label: "Admission Counsellor", href: "/dashboard/counsellor" },
+        { label: "Academic Counsellor", href: "/dashboard/counsellor" },
         { label: acMatch.label },
       ],
       description: acMatch.description,

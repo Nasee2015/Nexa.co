@@ -96,7 +96,7 @@ const SECTION_META: Record<MarketingHeadSection, { title: string; subtitle: stri
   },
   team: {
     title: "Sales Team Management",
-    subtitle: "Monitor Admission Counsellors assigned to your team and compare individual KPIs.",
+    subtitle: "Monitor Academic Counsellors assigned to your team and compare individual KPIs.",
   },
   leads: {
     title: "Team CRM Leads",
@@ -630,7 +630,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
               <CardHeader>
                 <CardTitle className="text-base">Sales Team Management & Staff Comparison</CardTitle>
                 <CardDescription>
-                  Admission Counsellors in your authorized team with live lead, call, demo, conversion, and point metrics.
+                  Academic Counsellors in your authorized team with live lead, call, demo, conversion, and point metrics.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -909,7 +909,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                   <div className="rounded-lg border border-border bg-secondary/40 p-3">
                     <p className="text-xs text-muted-foreground">Authorized Team Size</p>
                     <p className="font-semibold text-foreground">
-                      {data.authorizedCounsellors.length} Admission Counsellor(s)
+                      {data.authorizedCounsellors.length} Academic Counsellor(s)
                     </p>
                   </div>
                 </div>

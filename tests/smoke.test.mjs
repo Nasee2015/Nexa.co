@@ -48,7 +48,16 @@ try {
     resolveCrmPermissions,
     buildCrmActivitySeries,
     collectActivityMonths,
+    getTodayIstIso,
+    getIstDateOffsetIso,
+    toIstDateIso,
+    WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
+    buildWhatsAppFollowupMessage,
+    buildWhatsAppFollowupUrl,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
+  const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
+    "/frontend/src/hooks/use-counsellor.ts"
+  )
   const { WAYTONE_PLANNED_MODULES } = await vite.ssrLoadModule(
     "/frontend/src/modules/index.ts"
   )
@@ -828,6 +837,33 @@ try {
     assert.equal(daySeries.totals.followup, 2)
     assert.equal(daySeries.totals.demo, 0)
     assert.equal(daySeries.totals.admission, 0)
+  })
+
+  await test("IST date helpers, central WhatsApp template, Academic Counsellor role naming, and report bounds work correctly", () => {
+    // 20:00 UTC is 01:30 AM next day in Asia/Kolkata (+05:30)
+    const utcNight = new Date("2026-12-19T20:00:00.000Z")
+    assert.equal(getTodayIstIso(utcNight), "2026-12-20")
+    assert.equal(getIstDateOffsetIso(-1, utcNight), "2026-12-19")
+    assert.equal(toIstDateIso("2026-12-19T20:00:00.000Z"), "2026-12-20")
+
+    assert.ok(WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE.includes("[Name]"))
+    const msgNamed = buildWhatsAppFollowupMessage("Amina")
+    assert.ok(msgNamed.includes("Hi Amina, Waytone-"))
+    const msgUnnamed = buildWhatsAppFollowupMessage("")
+    assert.ok(!msgUnnamed.includes("[Name]"))
+    assert.ok(msgUnnamed.startsWith("Hi, Waytone-"))
+
+    const waUrl = buildWhatsAppFollowupUrl("9876543210", msgNamed)
+    assert.ok(waUrl !== null && waUrl.startsWith("https://wa.me/919876543210?text="))
+
+    const metaHome = resolveRouteMeta("/dashboard/counsellor")
+    assert.equal(metaHome.title, "Academic Counsellor Dashboard")
+
+    const boundsTotal = resolveCounsellorReportBounds("total", "2026-12-20", "", "")
+    assert.equal(boundsTotal.startIso, "1970-01-01")
+    const boundsCustom = resolveCounsellorReportBounds("custom", "2026-12-20", "2026-12-01", "2026-12-15")
+    assert.equal(boundsCustom.startIso, "2026-12-01")
+    assert.equal(boundsCustom.endIso, "2026-12-15")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

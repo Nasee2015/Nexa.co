@@ -4,10 +4,13 @@ import {
   fetchCrmAdmissionRecords,
   fetchCrmCallLogs,
   fetchCrmFaqQuestions,
+  fetchCrmInteractionNotes,
   fetchCrmPackages,
+  fetchCrmScoreboard,
   fetchDemoReports,
 } from "@/services";
 import type {
+  CounsellorReportPeriod,
   CrmAdmissionRecord,
   CrmAvailableUnassignedLead,
   CrmCallLogRecord,
@@ -16,13 +19,21 @@ import type {
   CrmLeadRecord,
   CrmPackageOption,
   CrmPointTransactionRecord,
-  MarketingDateFilterPreset,
+  CrmScoreboardEntry,
+  CrmScoreboardPeriod,
 } from "@/types";
-import { buildCsvDocument, buildXlsxWorkbook, normalizeErrorMessage } from "@/utils";
+import {
+  buildCsvDocument,
+  buildXlsxWorkbook,
+  getIstDateOffsetIso,
+  getIstMonthStartIso,
+  getTodayIstIso,
+  normalizeErrorMessage,
+  toIstDateIso,
+} from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
 import { useCrmWorkspace } from "./use-crm";
-import { resolveMarketingDateBounds } from "./use-marketing-head";
 
 const PRIORITY_WEIGHT: Record<string, number> = {
   HOT: 4,
@@ -40,9 +51,33 @@ function priorityWeight(priority: string | undefined): number {
 }
 
 function isDateWithin(val: string | null | undefined, startIso: string, endIso: string): boolean {
-  if (!val) return false;
-  const part = val.slice(0, 10);
-  return part >= startIso && part <= endIso;
+  const part = toIstDateIso(val);
+  return Boolean(part) && part >= startIso && part <= endIso;
+}
+
+export function resolveCounsellorReportBounds(
+  period: CounsellorReportPeriod,
+  todayIso: string,
+  customStart: string,
+  customEnd: string,
+): { startIso: string; endIso: string; label: string } {
+  if (period === "day") {
+    return { startIso: todayIso, endIso: todayIso, label: todayIso };
+  }
+  if (period === "week") {
+    const startIso = getIstDateOffsetIso(-6);
+    return { startIso, endIso: todayIso, label: `${startIso} to ${todayIso}` };
+  }
+  if (period === "month") {
+    const startIso = getIstMonthStartIso();
+    return { startIso, endIso: todayIso, label: `${startIso} to ${todayIso}` };
+  }
+  if (period === "custom") {
+    const s = customStart || todayIso;
+    const e = customEnd || todayIso;
+    return { startIso: s <= e ? s : e, endIso: s <= e ? e : s, label: `${s} to ${e}` };
+  }
+  return { startIso: "1970-01-01", endIso: "2999-12-31", label: "All Time (Total)" };
 }
 
 export function useCounsellorData() {
@@ -50,7 +85,7 @@ export function useCounsellorData() {
   const { workspace, isLoading: wsLoading, error: wsError, refresh: refreshWs } = useCrmWorkspace();
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
 
-  const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [todayIso] = useState(() => getTodayIstIso());
 
   // My Leads filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -60,13 +95,22 @@ export function useCounsellorData() {
   const [leadDateFilter, setLeadDateFilter] = useState("");
   const [hideLostLeads, setHideLostLeads] = useState(true);
 
-  // Report date range filters
-  const [reportPreset, setReportPreset] = useState<MarketingDateFilterPreset>("this_month");
+  // Reports state (Day | Week | Month | Total | Custom)
+  const [reportPreset, setReportPreset] = useState<CounsellorReportPeriod>("day");
   const [reportCustomStart, setReportCustomStart] = useState(todayIso);
   const [reportCustomEnd, setReportCustomEnd] = useState(todayIso);
+  const [selectedReportStaffId, setSelectedReportStaffId] = useState<string>("all");
+
+  // Scoreboard state (Live | Yesterday | Week | Month)
+  const [scoreboardPeriod, setScoreboardPeriod] = useState<CrmScoreboardPeriod>("live");
+  const [scoreboardEntries, setScoreboardEntries] = useState<CrmScoreboardEntry[]>([]);
+  const [loadedScoreboardKey, setLoadedScoreboardKey] = useState<string>("");
 
   const [availableLeads, setAvailableLeads] = useState<CrmAvailableUnassignedLead[]>([]);
   const [callLogs, setCallLogs] = useState<CrmCallLogRecord[]>([]);
+  const [noteInteractions, setNoteInteractions] = useState<
+    Array<{ id: string; leadId: string; employeeId: string; interactionDate: string; notes: string }>
+  >([]);
   const [demoReports, setDemoReports] = useState<CrmDemoReportRecord[]>([]);
   const [packages, setPackages] = useState<CrmPackageOption[]>([]);
   const [admissions, setAdmissions] = useState<CrmAdmissionRecord[]>([]);
@@ -91,15 +135,17 @@ export function useCounsellorData() {
     Promise.all([
       fetchAvailableUnassignedLeads(companyId, 100),
       fetchCrmCallLogs(companyId, workspace.employees),
+      fetchCrmInteractionNotes(companyId),
       fetchDemoReports(companyId),
       fetchCrmPackages(companyId),
       fetchCrmAdmissionRecords(companyId, workspace.employees),
       fetchCrmFaqQuestions(companyId, workspace.employees),
     ])
-      .then(([avail, calls, reps, pkgs, adms, qs]) => {
+      .then(([avail, calls, notes, reps, pkgs, adms, qs]) => {
         if (cancelled) return;
         setAvailableLeads(avail);
         setCallLogs(calls);
+        setNoteInteractions(notes);
         setDemoReports(reps);
         setPackages(pkgs);
         setAdmissions(adms);
@@ -117,13 +163,40 @@ export function useCounsellorData() {
     };
   }, [companyId, reloadTick, session, workspace.employees]);
 
+  const activeScoreboardKey = `${companyId ?? ""}:${scoreboardPeriod}:${reloadTick}`;
+  const scoreboardLoading = Boolean(
+    companyId && session && loadedScoreboardKey !== activeScoreboardKey,
+  );
+
+  useEffect(() => {
+    if (!companyId || !session) return;
+    let cancelled = false;
+    fetchCrmScoreboard(companyId, scoreboardPeriod)
+      .then((rows) => {
+        if (!cancelled) {
+          setScoreboardEntries(rows);
+          setLoadedScoreboardKey(activeScoreboardKey);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadedScoreboardKey(activeScoreboardKey);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeScoreboardKey, companyId, scoreboardPeriod, session]);
+
   const myLeads: CrmLeadRecord[] = useMemo(() => {
     const raw =
       currentRole === "academic_counsellor" && currentUserId
         ? workspace.leads.filter((l) => l.assignedTo === currentUserId)
         : workspace.leads;
 
-    return [...raw].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
+    return [...raw].sort((a, b) =>
+      (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt),
+    );
   }, [currentRole, currentUserId, workspace.leads]);
 
   const filteredMyLeads = useMemo(() => {
@@ -147,16 +220,94 @@ export function useCounsellorData() {
         return false;
       }
       if (sourceFilter !== "all" && l.sourceName !== sourceFilter) return false;
-      if (leadDateFilter && l.enquiryDate !== leadDateFilter && l.createdAt.slice(0, 10) !== leadDateFilter) {
+      if (
+        leadDateFilter &&
+        l.enquiryDate !== leadDateFilter &&
+        toIstDateIso(l.createdAt) !== leadDateFilter
+      ) {
         return false;
       }
       if (q) {
-        const hay = `${l.leadName} ${l.parentName} ${l.studentName} ${l.primaryPhone} ${l.courseInterested}`.toLowerCase();
+        const hay =
+          `${l.leadName} ${l.parentName} ${l.studentName} ${l.primaryPhone} ${l.courseInterested} ${l.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [hideLostLeads, leadDateFilter, myLeads, priorityFilter, searchQuery, sourceFilter, statusFilter]);
+
+  const myCallLogs = useMemo(
+    () =>
+      currentUserId && currentRole === "academic_counsellor"
+        ? callLogs.filter((c) => c.employeeId === currentUserId)
+        : callLogs,
+    [callLogs, currentRole, currentUserId],
+  );
+
+  const myNoteInteractions = useMemo(
+    () =>
+      currentUserId && currentRole === "academic_counsellor"
+        ? noteInteractions.filter((n) => n.employeeId === currentUserId)
+        : noteInteractions,
+    [currentRole, currentUserId, noteInteractions],
+  );
+
+  const myFollowups = useMemo(
+    () =>
+      currentUserId && currentRole === "academic_counsellor"
+        ? workspace.followups.filter((f) => f.assignedTo === currentUserId)
+        : workspace.followups,
+    [currentRole, currentUserId, workspace.followups],
+  );
+
+  // Determine overdue & today lead sets cleanly in Asia/Kolkata IST
+  const overdueLeadIdSet = useMemo(() => {
+    const ids = new Set<string>();
+    for (const f of myFollowups) {
+      if (f.status !== "Scheduled") continue;
+      const d = toIstDateIso(f.scheduledDate || f.followupDate);
+      if (d && d < todayIso) {
+        ids.add(f.leadId);
+      }
+    }
+    for (const l of myLeads) {
+      const isClosed =
+        l.status === "Lost" ||
+        l.status === "Converted" ||
+        l.stageName === "Lost" ||
+        l.stageName === "Admission";
+      if (isClosed) continue;
+      const nd = toIstDateIso(l.nextFollowupDate);
+      if (nd && nd < todayIso) {
+        ids.add(l.id);
+      }
+    }
+    return ids;
+  }, [myFollowups, myLeads, todayIso]);
+
+  const dueTodayLeadIdSet = useMemo(() => {
+    const ids = new Set<string>();
+    for (const f of myFollowups) {
+      if (f.status !== "Scheduled") continue;
+      const d = toIstDateIso(f.scheduledDate || f.followupDate);
+      if (d === todayIso) {
+        ids.add(f.leadId);
+      }
+    }
+    for (const l of myLeads) {
+      const isClosed =
+        l.status === "Lost" ||
+        l.status === "Converted" ||
+        l.stageName === "Lost" ||
+        l.stageName === "Admission";
+      if (isClosed) continue;
+      const nd = toIstDateIso(l.nextFollowupDate);
+      if (nd === todayIso) {
+        ids.add(l.id);
+      }
+    }
+    return ids;
+  }, [myFollowups, myLeads, todayIso]);
 
   const toCallLeads = useMemo(() => {
     return myLeads
@@ -173,49 +324,50 @@ export function useCounsellorData() {
         return true;
       })
       .sort((a, b) => {
+        const aOverdue = overdueLeadIdSet.has(a.id) ? 1 : 0;
+        const bOverdue = overdueLeadIdSet.has(b.id) ? 1 : 0;
+        if (aOverdue !== bOverdue) return bOverdue - aOverdue;
+
+        const aToday = dueTodayLeadIdSet.has(a.id) ? 1 : 0;
+        const bToday = dueTodayLeadIdSet.has(b.id) ? 1 : 0;
+        if (aToday !== bToday) return bToday - aToday;
+
+        const aDate = toIstDateIso(a.nextFollowupDate) || "9999-12-31";
+        const bDate = toIstDateIso(b.nextFollowupDate) || "9999-12-31";
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
+
         const pw = priorityWeight(b.priority) - priorityWeight(a.priority);
         if (pw !== 0) return pw;
-        return (a.nextFollowupDate || "9999-12-31").localeCompare(
-          b.nextFollowupDate || "9999-12-31",
-        );
+        return a.createdAt.localeCompare(b.createdAt);
       });
-  }, [myLeads, priorityFilter]);
+  }, [dueTodayLeadIdSet, myLeads, overdueLeadIdSet, priorityFilter]);
 
-  const myCallLogs = useMemo(
-    () =>
-      currentUserId && currentRole === "academic_counsellor"
-        ? callLogs.filter((c) => c.employeeId === currentUserId)
-        : callLogs,
-    [callLogs, currentRole, currentUserId],
-  );
-
-  const myFollowups = useMemo(
-    () =>
-      currentUserId && currentRole === "academic_counsellor"
-        ? workspace.followups.filter((f) => f.assignedTo === currentUserId)
-        : workspace.followups,
-    [currentRole, currentUserId, workspace.followups],
-  );
+  // "ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today" prioritizes overdue + today + new leads not yet called
+  const toCallTodayLeads = useMemo(() => {
+    return toCallLeads.filter(
+      (l) =>
+        overdueLeadIdSet.has(l.id) ||
+        dueTodayLeadIdSet.has(l.id) ||
+        l.stageName === "New Enquiry" ||
+        !l.lastContactedAt,
+    );
+  }, [dueTodayLeadIdSet, overdueLeadIdSet, toCallLeads]);
 
   const myCounsellorPointsLedger: CrmPointTransactionRecord[] = useMemo(
     () =>
       roleOps.pointTransactions.filter(
         (tx) =>
           tx.pointCategory === "Counsellor" &&
-          (!currentUserId || tx.staffName === session?.fullName || tx.membershipId === session?.membershipId),
+          (!currentUserId ||
+            tx.staffName === session?.fullName ||
+            tx.membershipId === session?.membershipId),
       ),
     [currentUserId, roleOps.pointTransactions, session?.fullName, session?.membershipId],
   );
 
   const pointSummary = useMemo(() => {
-    const todayDate = new Date(`${todayIso}T00:00:00Z`);
-    const weekAgo = new Date(todayDate);
-    weekAgo.setUTCDate(weekAgo.getUTCDate() - 6);
-    const weekAgoIso = weekAgo.toISOString().slice(0, 10);
-
-    const monthStart = new Date(todayDate);
-    monthStart.setUTCDate(1);
-    const monthStartIso = monthStart.toISOString().slice(0, 10);
+    const weekAgoIso = getIstDateOffsetIso(-6);
+    const monthStartIso = getIstMonthStartIso();
 
     let todayPoints = 0;
     let weeklyPoints = 0;
@@ -225,7 +377,7 @@ export function useCounsellorData() {
     for (const tx of myCounsellorPointsLedger) {
       if (tx.status !== "Approved" && tx.status !== "Reversed") continue;
       totalPoints += tx.points;
-      const d = tx.createdAt.slice(0, 10);
+      const d = toIstDateIso(tx.createdAt);
       if (d === todayIso) todayPoints += tx.points;
       if (d >= weekAgoIso) weeklyPoints += tx.points;
       if (d >= monthStartIso) monthlyPoints += tx.points;
@@ -258,18 +410,27 @@ export function useCounsellorData() {
   );
 
   const availableMentors = useMemo(
-    () => roleOps.staffDirectory.filter((s) => s.role === "demo_mentor" && s.accountStatus === "active"),
+    () =>
+      roleOps.staffDirectory.filter(
+        (s) => s.role === "demo_mentor" && s.accountStatus === "active",
+      ),
     [roleOps.staffDirectory],
   );
 
   const overview = useMemo(() => {
     const newLeads = myLeads.filter((l) => l.stageName === "New Enquiry").length;
-    const todaysCalls = myCallLogs.filter((c) => c.interactionDate.slice(0, 10) === todayIso).length;
+    const todaysCalls = myCallLogs.filter((c) => toIstDateIso(c.interactionDate) === todayIso).length;
     const connectedCalls = myCallLogs.filter(
       (c) => c.outcome.trim().toLowerCase() === "connected",
     ).length;
     const pendingFollowups = myFollowups.filter((f) => f.status === "Scheduled").length;
+    const followupsToday = dueTodayLeadIdSet.size;
+    const overdueCount = overdueLeadIdSet.size;
     const demoBookings = myDemos.length;
+    const demosBookedStage = myLeads.filter(
+      (l) => l.stageName === "Demo Booked" || l.stageName === "Demo Scheduled",
+    ).length;
+    const demosBookedCount = Math.max(demoBookings, demosBookedStage);
     const demoCompleted = myDemos.filter(
       (d) => d.status === "Completed" || d.status === "Attended",
     ).length;
@@ -284,48 +445,154 @@ export function useCounsellorData() {
       todaysCalls,
       connectedCalls,
       pendingFollowups,
-      demoBookings,
+      followupsToday,
+      overdueCount,
+      demoBookings: demosBookedCount,
       demoCompleted,
       admissionWon,
       lostLeads,
       myTotalPoints: pointSummary.totalPoints,
     };
-  }, [myCallLogs, myDemos, myFollowups, myLeads, pointSummary.totalPoints, todayIso]);
+  }, [
+    dueTodayLeadIdSet.size,
+    myCallLogs,
+    myDemos,
+    myFollowups,
+    myLeads,
+    overdueLeadIdSet.size,
+    pointSummary.totalPoints,
+    todayIso,
+  ]);
+
+  const stageSummary = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const l of myLeads) {
+      const label =
+        l.status === "Converted"
+          ? "Admission"
+          : l.stageName === "Demo Scheduled"
+            ? "Demo Booked"
+            : l.stageName;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+    const order = [
+      "New Enquiry",
+      "Contacted",
+      "Interested",
+      "Demo Booked",
+      "Demo Completed",
+      "Follow-up",
+      "Admission",
+      "Lost",
+    ];
+    return order.map((stageName) => ({
+      stageName,
+      count: counts.get(stageName) ?? 0,
+    }));
+  }, [myLeads]);
 
   const reportBounds = useMemo(
-    () => resolveMarketingDateBounds(reportPreset, todayIso, reportCustomStart, reportCustomEnd),
+    () =>
+      resolveCounsellorReportBounds(
+        reportPreset,
+        todayIso,
+        reportCustomStart,
+        reportCustomEnd,
+      ),
     [reportCustomEnd, reportCustomStart, reportPreset, todayIso],
   );
 
+  // Scoped reports: CEO can view All Staff or pick any individual staff member; Counsellor sees own report
+  const reportStaffOptions = useMemo(
+    () =>
+      roleOps.staffDirectory.filter(
+        (s) => s.accountStatus === "active" && s.role === "academic_counsellor",
+      ),
+    [roleOps.staffDirectory],
+  );
+
   const reportMetrics = useMemo(() => {
-    const periodCalls = myCallLogs.filter((c) =>
+    const isCeoScope = currentRole === "ceo" || currentRole === "marketing_manager";
+    const filterUid = isCeoScope
+      ? selectedReportStaffId !== "all"
+        ? selectedReportStaffId
+        : null
+      : currentUserId;
+
+    const scopedCallsSource = filterUid
+      ? callLogs.filter((c) => c.employeeId === filterUid)
+      : isCeoScope
+        ? callLogs
+        : myCallLogs;
+    const scopedNotesSource = filterUid
+      ? noteInteractions.filter((n) => n.employeeId === filterUid)
+      : isCeoScope
+        ? noteInteractions
+        : myNoteInteractions;
+    const scopedFollowupsSource = filterUid
+      ? workspace.followups.filter((f) => f.assignedTo === filterUid)
+      : isCeoScope
+        ? workspace.followups
+        : myFollowups;
+    const scopedDemosSource = filterUid
+      ? roleOps.demos.filter((d) => d.counsellorId === filterUid)
+      : isCeoScope
+        ? roleOps.demos
+        : myDemos;
+    const scopedLeadsSource = filterUid
+      ? workspace.leads.filter((l) => l.assignedTo === filterUid)
+      : isCeoScope
+        ? workspace.leads
+        : myLeads;
+
+    const filterMembershipId = filterUid
+      ? roleOps.staffDirectory.find((s) => s.userId === filterUid)?.membershipId ?? null
+      : null;
+
+    const scopedPointsSource = filterMembershipId
+      ? roleOps.pointTransactions.filter(
+          (tx) => tx.pointCategory === "Counsellor" && tx.membershipId === filterMembershipId,
+        )
+      : isCeoScope
+        ? roleOps.pointTransactions.filter((tx) => tx.pointCategory === "Counsellor")
+        : myCounsellorPointsLedger;
+
+    const periodCalls = scopedCallsSource.filter((c) =>
       isDateWithin(c.interactionDate, reportBounds.startIso, reportBounds.endIso),
     );
     const connectedCalls = periodCalls.filter(
       (c) => c.outcome.trim().toLowerCase() === "connected",
     ).length;
     const notConnectedCalls = periodCalls.length - connectedCalls;
-    const periodFollowups = myFollowups.filter((f) =>
-      isDateWithin(f.followupDate, reportBounds.startIso, reportBounds.endIso),
+
+    const notesWritten = scopedNotesSource.filter((n) =>
+      isDateWithin(n.interactionDate, reportBounds.startIso, reportBounds.endIso),
+    ).length;
+
+    const periodFollowups = scopedFollowupsSource.filter((f) =>
+      isDateWithin(f.completedAt || f.scheduledDate || f.followupDate, reportBounds.startIso, reportBounds.endIso),
     );
     const followupsCompleted = periodFollowups.filter((f) => f.status === "Completed").length;
     const pendingFollowups = periodFollowups.filter((f) => f.status === "Scheduled").length;
-    const periodDemos = myDemos.filter((d) =>
+
+    const periodDemos = scopedDemosSource.filter((d) =>
       isDateWithin(d.scheduledDate, reportBounds.startIso, reportBounds.endIso),
     );
     const demoCompleted = periodDemos.filter(
       (d) => d.status === "Completed" || d.status === "Attended",
     ).length;
-    const periodLeads = myLeads.filter((l) =>
+    const periodLeads = scopedLeadsSource.filter((l) =>
       isDateWithin(l.enquiryDate || l.createdAt, reportBounds.startIso, reportBounds.endIso),
     );
-    const admissionsWon = periodLeads.filter(
-      (l) => l.status === "Converted" || l.stageName === "Admission",
+    const admissionsWon = scopedLeadsSource.filter(
+      (l) =>
+        (l.status === "Converted" || l.stageName === "Admission") &&
+        isDateWithin(l.updatedAt || l.enquiryDate || l.createdAt, reportBounds.startIso, reportBounds.endIso),
     ).length;
     const lostLeads = periodLeads.filter(
       (l) => l.status === "Lost" || l.stageName === "Lost",
     ).length;
-    const periodPoints = myCounsellorPointsLedger
+    const periodPoints = scopedPointsSource
       .filter(
         (tx) =>
           (tx.status === "Approved" || tx.status === "Reversed") &&
@@ -340,6 +607,7 @@ export function useCounsellorData() {
       totalCalls: periodCalls.length,
       connectedCalls,
       notConnectedCalls,
+      notesWritten,
       followupsCompleted,
       pendingFollowups,
       demoBookings: periodDemos.length,
@@ -349,24 +617,40 @@ export function useCounsellorData() {
       totalPoints: periodPoints,
       conversionRate,
     };
-  }, [myCallLogs, myCounsellorPointsLedger, myDemos, myFollowups, myLeads, reportBounds.endIso, reportBounds.startIso]);
+  }, [
+    callLogs,
+    currentRole,
+    currentUserId,
+    myCallLogs,
+    myCounsellorPointsLedger,
+    myDemos,
+    myFollowups,
+    myLeads,
+    myNoteInteractions,
+    noteInteractions,
+    reportBounds.endIso,
+    reportBounds.startIso,
+    roleOps.demos,
+    roleOps.pointTransactions,
+    roleOps.staffDirectory,
+    selectedReportStaffId,
+    workspace.followups,
+    workspace.leads,
+  ]);
 
   const exportIndividualReport = useCallback(
     (format: "csv" | "xlsx") => {
-      const headers = ["Metric", "Value", "Date Range"];
-      const rangeLabel = `${reportBounds.startIso} to ${reportBounds.endIso}`;
+      const headers = ["Metric", "Value", "Period"];
+      const rangeLabel = reportBounds.label;
       const rows = [
-        ["Total Calls", String(reportMetrics.totalCalls), rangeLabel],
+        ["Calls Made", String(reportMetrics.totalCalls), rangeLabel],
         ["Connected Calls", String(reportMetrics.connectedCalls), rangeLabel],
-        ["Not Connected Calls", String(reportMetrics.notConnectedCalls), rangeLabel],
-        ["Follow-ups Completed", String(reportMetrics.followupsCompleted), rangeLabel],
-        ["Pending Follow-ups", String(reportMetrics.pendingFollowups), rangeLabel],
-        ["Demo Bookings", String(reportMetrics.demoBookings), rangeLabel],
-        ["Demo Completed", String(reportMetrics.demoCompleted), rangeLabel],
-        ["Admissions Won", String(reportMetrics.admissionsWon), rangeLabel],
-        ["Lost Leads", String(reportMetrics.lostLeads), rangeLabel],
-        ["Total Points", String(reportMetrics.totalPoints), rangeLabel],
-        ["Conversion Rate (%)", `${reportMetrics.conversionRate}%`, rangeLabel],
+        ["Notes Written", String(reportMetrics.notesWritten), rangeLabel],
+        ["Follow-ups Done", String(reportMetrics.followupsCompleted), rangeLabel],
+        ["Demos Booked", String(reportMetrics.demoBookings), rangeLabel],
+        ["Admissions", String(reportMetrics.admissionsWon), rangeLabel],
+        ["Conversion %", `${reportMetrics.conversionRate}%`, rangeLabel],
+        ["Points Earned", String(reportMetrics.totalPoints), rangeLabel],
       ];
 
       if (format === "csv") {
@@ -375,13 +659,13 @@ export function useCounsellorData() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `counsellor-report-${reportBounds.startIso}.csv`;
+        a.download = `counsellor-report-${reportPreset}-${todayIso}.csv`;
         a.click();
         URL.revokeObjectURL(url);
         return;
       }
 
-      const bytes = buildXlsxWorkbook("My Performance Report", [headers, ...rows]);
+      const bytes = buildXlsxWorkbook("Academic Counsellor Report", [headers, ...rows]);
       const safeBytes = new Uint8Array(bytes);
       const blob = new Blob([safeBytes], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -389,11 +673,11 @@ export function useCounsellorData() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `counsellor-report-${reportBounds.startIso}.xlsx`;
+      a.download = `counsellor-report-${reportPreset}-${todayIso}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     },
-    [reportBounds.endIso, reportBounds.startIso, reportMetrics],
+    [reportBounds.label, reportMetrics, reportPreset, todayIso],
   );
 
   return {
@@ -421,12 +705,23 @@ export function useCounsellorData() {
     setReportCustomStart,
     reportCustomEnd,
     setReportCustomEnd,
+    selectedReportStaffId,
+    setSelectedReportStaffId,
+    reportStaffOptions,
     reportBounds,
     reportMetrics,
+    scoreboardPeriod,
+    setScoreboardPeriod,
+    scoreboardEntries,
+    scoreboardLoading,
     availableLeads,
     myLeads,
     filteredMyLeads,
     toCallLeads,
+    toCallTodayLeads,
+    overdueLeadIdSet,
+    dueTodayLeadIdSet,
+    stageSummary,
     myCallLogs,
     myFollowups,
     myDemos,
