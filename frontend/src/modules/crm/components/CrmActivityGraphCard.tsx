@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BarChart3, RotateCcw } from "lucide-react";
+import { RotateCcw, TrendingUp } from "lucide-react";
 import {
   Button,
   Card,
@@ -182,6 +182,8 @@ export const CrmActivityGraphCard: React.FC<CrmActivityGraphCardProps> = ({
     return Math.max(1, maxVal);
   }, [metricMode, series.buckets]);
 
+  const [hoveredBucketIdx, setHoveredBucketIdx] = React.useState<number | null>(null);
+
   const hasActiveFilters =
     employeeId !== "all" || monthFilter !== "all" || dateFilter !== "";
 
@@ -215,7 +217,7 @@ export const CrmActivityGraphCard: React.FC<CrmActivityGraphCardProps> = ({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
+              <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>{title}</span>
             </CardTitle>
             <CardDescription>{description}</CardDescription>
@@ -339,7 +341,7 @@ export const CrmActivityGraphCard: React.FC<CrmActivityGraphCardProps> = ({
           })}
         </div>
 
-        {/* Bar Chart Surface */}
+        {/* Line Chart Surface */}
         {!hasVisibleData ? (
           <EmptyState
             title="No Activity Data for Selected Filters"
@@ -354,65 +356,185 @@ export const CrmActivityGraphCard: React.FC<CrmActivityGraphCardProps> = ({
           />
         ) : (
           <div className="space-y-3 rounded-lg border border-border bg-secondary/30 p-3 sm:p-4">
-            <div className="overflow-x-auto pb-1">
-              <div
-                aria-label="CRM Activity Bar Chart"
-                className="relative flex min-w-[320px] items-end gap-4 pt-6"
-              >
-                {/* Y-Axis Guides */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-7 top-6 flex flex-col justify-between">
-                  {[maxBarValue, Math.ceil(maxBarValue / 2), 0].map((tick, idx) => (
-                    <div key={`${idx}-${tick}`} className="flex items-center gap-2">
-                      <span className="w-6 shrink-0 text-right text-[10px] font-medium text-muted-foreground">
-                        {tick}
-                      </span>
-                      <div className="h-px flex-1 border-t border-dashed border-border/80" />
-                    </div>
-                  ))}
-                </div>
-
-                {/* Plot Columns */}
-                <div className="relative z-10 flex flex-1 items-end justify-around gap-3 pl-8">
-                  {series.buckets.map((bucket) => (
-                    <div
-                      key={bucket.key}
-                      className="flex min-w-[56px] flex-1 flex-col items-center gap-2"
-                    >
-                      <div className="flex h-44 w-full items-end justify-center gap-1.5 px-1">
-                        {visibleSeries.map((s) => {
-                          const val = bucket[s.key];
-                          const heightPct = val > 0 ? Math.max(8, Math.round((val / maxBarValue) * 100)) : 0;
-                          return (
-                            <div
-                              key={s.key}
-                              title={`${bucket.label} — ${s.label}: ${val}`}
-                              className="flex h-full flex-col items-center justify-end"
-                              style={{ width: metricMode === "all" ? "14px" : "28px" }}
-                            >
-                              {val > 0 ? (
-                                <span className="mb-1 text-[10px] font-semibold text-foreground">
-                                  {val}
-                                </span>
-                              ) : null}
-                              <div
-                                className="w-full rounded-t-sm transition-all"
-                                style={{
-                                  height: val > 0 ? `${heightPct}%` : "2px",
-                                  backgroundColor: val > 0 ? s.color : "hsl(var(--border))",
-                                  opacity: val > 0 ? 1 : 0.45,
-                                }}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <span className="truncate text-[11px] font-medium text-muted-foreground">
-                        {bucket.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+            {hoveredBucketIdx !== null && series.buckets[hoveredBucketIdx] ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5 text-xs">
+                <span className="font-semibold text-foreground">
+                  {series.buckets[hoveredBucketIdx].label}:
+                </span>
+                {visibleSeries.map((s) => (
+                  <span key={s.key} className="inline-flex items-center gap-1">
+                    <span className={cn("h-2 w-2 rounded-full", s.dotClass)} />
+                    <span className="text-muted-foreground">{s.label}:</span>
+                    <strong className="text-foreground tabular-nums">
+                      {series.buckets[hoveredBucketIdx][s.key]}
+                    </strong>
+                  </span>
+                ))}
               </div>
+            ) : null}
+
+            <div className="overflow-x-auto pb-1">
+              {(() => {
+                const count = series.buckets.length;
+                const svgWidth = Math.max(460, count * 76);
+                const svgHeight = 220;
+                const padLeft = 36;
+                const padRight = 20;
+                const padTop = 22;
+                const padBottom = 34;
+                const plotWidth = svgWidth - padLeft - padRight;
+                const plotHeight = svgHeight - padTop - padBottom;
+
+                const getX = (idx: number): number => {
+                  if (count <= 1) return padLeft + plotWidth / 2;
+                  return padLeft + (idx / (count - 1)) * plotWidth;
+                };
+                const getY = (val: number): number => {
+                  return padTop + plotHeight - (val / maxBarValue) * plotHeight;
+                };
+
+                const ticks = [maxBarValue, Math.ceil(maxBarValue / 2), 0];
+
+                return (
+                  <svg
+                    role="img"
+                    aria-label="CRM Activity Line Chart"
+                    viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                    className="h-56 w-full min-w-[420px] select-none"
+                    onMouseLeave={() => setHoveredBucketIdx(null)}
+                  >
+                    {/* Horizontal Y-Axis Gridlines */}
+                    {ticks.map((tick, tIdx) => {
+                      const yPos = getY(tick);
+                      return (
+                        <g key={`${tIdx}-${tick}`}>
+                          <line
+                            x1={padLeft}
+                            x2={svgWidth - padRight}
+                            y1={yPos}
+                            y2={yPos}
+                            stroke="#E2E8F0"
+                            strokeDasharray="4 4"
+                            strokeWidth={1}
+                          />
+                          <text
+                            x={padLeft - 8}
+                            y={yPos + 3.5}
+                            textAnchor="end"
+                            fill="#64748B"
+                            fontSize="10"
+                          >
+                            {tick}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Vertical Hover Guide */}
+                    {hoveredBucketIdx !== null && hoveredBucketIdx < count ? (
+                      <line
+                        x1={getX(hoveredBucketIdx)}
+                        x2={getX(hoveredBucketIdx)}
+                        y1={padTop}
+                        y2={padTop + plotHeight}
+                        stroke="#94A3B8"
+                        strokeDasharray="3 3"
+                        strokeWidth={1}
+                      />
+                    ) : null}
+
+                    {/* Series Polylines & Area Tint (in single-series mode) */}
+                    {visibleSeries.map((s) => {
+                      const coords = series.buckets.map((b, idx) => ({
+                        x: getX(idx),
+                        y: getY(b[s.key]),
+                        val: b[s.key],
+                        label: b.label,
+                      }));
+                      const pointsStr = coords.map((c) => `${c.x},${c.y}`).join(" ");
+                      const areaPath =
+                        metricMode !== "all" && coords.length > 1
+                          ? `M ${coords[0].x},${padTop + plotHeight} L ${coords
+                              .map((c) => `${c.x},${c.y}`)
+                              .join(" L ")} L ${coords[coords.length - 1].x},${padTop + plotHeight} Z`
+                          : null;
+
+                      return (
+                        <g key={s.key}>
+                          {areaPath ? (
+                            <path d={areaPath} fill={s.color} fillOpacity={0.09} />
+                          ) : null}
+                          {coords.length > 1 ? (
+                            <polyline
+                              fill="none"
+                              stroke={s.color}
+                              strokeWidth={2.5}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              points={pointsStr}
+                            />
+                          ) : null}
+                          {coords.map((pt, pIdx) => (
+                            <g key={`${s.key}-${pIdx}`}>
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={hoveredBucketIdx === pIdx ? 5.5 : 4}
+                                fill="#FFFFFF"
+                                stroke={s.color}
+                                strokeWidth={2.5}
+                              >
+                                <title>{`${pt.label} — ${s.label}: ${pt.val}`}</title>
+                              </circle>
+                              {pt.val > 0 && (metricMode !== "all" || hoveredBucketIdx === pIdx || count <= 8) ? (
+                                <text
+                                  x={pt.x}
+                                  y={pt.y - 9}
+                                  textAnchor="middle"
+                                  fill="#1E293B"
+                                  fontSize="10"
+                                  fontWeight="600"
+                                >
+                                  {pt.val}
+                                </text>
+                              ) : null}
+                            </g>
+                          ))}
+                        </g>
+                      );
+                    })}
+
+                    {/* X-Axis Labels & Hover Hit Columns */}
+                    {series.buckets.map((bucket, idx) => {
+                      const cx = getX(idx);
+                      const hitWidth = count <= 1 ? plotWidth : plotWidth / count;
+                      return (
+                        <g key={bucket.key}>
+                          <text
+                            x={cx}
+                            y={svgHeight - 10}
+                            textAnchor="middle"
+                            fill="#64748B"
+                            fontSize="10.5"
+                          >
+                            {bucket.label}
+                          </text>
+                          <rect
+                            x={cx - hitWidth / 2}
+                            y={padTop}
+                            width={Math.max(24, hitWidth)}
+                            height={plotHeight + 24}
+                            fill="transparent"
+                            className="cursor-pointer"
+                            onMouseEnter={() => setHoveredBucketIdx(idx)}
+                            onClick={() => setHoveredBucketIdx(idx)}
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                );
+              })()}
             </div>
 
             {/* Chart Legend */}
@@ -420,7 +542,10 @@ export const CrmActivityGraphCard: React.FC<CrmActivityGraphCardProps> = ({
               <div className="flex flex-wrap items-center gap-3">
                 {visibleSeries.map((s) => (
                   <span key={s.key} className="inline-flex items-center gap-1.5">
-                    <span className={cn("h-2.5 w-2.5 rounded-xs", s.dotClass)} />
+                    <span className="relative inline-flex w-4 items-center justify-center">
+                      <span className={cn("h-0.5 w-4 rounded-full", s.dotClass)} />
+                      <span className={cn("absolute h-2 w-2 rounded-full border border-white", s.dotClass)} />
+                    </span>
                     <span>{s.label}</span>
                   </span>
                 ))}
