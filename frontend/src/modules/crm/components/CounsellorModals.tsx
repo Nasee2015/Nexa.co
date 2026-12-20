@@ -28,6 +28,7 @@ import {
   resolveSourceSelectionToId,
   scheduleCounsellorDemoBooking,
   submitCounsellorCallReport,
+  updateLeadPriorityValue,
 } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import type {
@@ -387,6 +388,15 @@ const CallReportFormBody: React.FC<{
   onSaved: () => void;
 }> = ({ lead, companyId, counsellorName, onClose, onSaved }) => {
   const [callResult, setCallResult] = React.useState("Connected");
+  const [leadPriority, setLeadPriority] = React.useState<CrmLeadPriority>(() => {
+    const upper = (lead.priority ?? "").trim().toUpperCase();
+    if (upper === "HOT" || upper === "WARM" || upper === "COLD" || upper === "NORMAL" || upper === "DEAD") {
+      return upper;
+    }
+    if (upper === "URGENT" || upper === "HIGH") return "HOT";
+    if (upper === "LOW") return "COLD";
+    return "NORMAL";
+  });
   const [parentResponse, setParentResponse] = React.useState("");
   const [studentRequirement, setStudentRequirement] = React.useState("");
   const [courseDiscussed, setCourseDiscussed] = React.useState(lead.courseInterested);
@@ -456,6 +466,9 @@ const CallReportFormBody: React.FC<{
         nextFollowupDate: withFollowup ? nextFollowupDate : null,
         nextFollowupTime: "",
       });
+      if (leadPriority !== lead.priority) {
+        await updateLeadPriorityValue(companyId, lead.id, leadPriority);
+      }
       toast.success(
         withFollowup
           ? "Call note & next follow-up saved."
@@ -507,23 +520,39 @@ const CallReportFormBody: React.FC<{
 
           {!noteStepCompleted ? (
             <>
-              <SelectField
-                id="call-result-select"
-                label="Call Result"
-                required
-                value={callResult}
-                onChange={setCallResult}
-                options={[
-                  { value: "Connected", label: "Connected" },
-                  { value: "Not Connected", label: "Not Connected" },
-                  { value: "Busy", label: "Busy" },
-                  { value: "Switched Off", label: "Switched Off" },
-                  { value: "No Answer", label: "No Answer" },
-                  { value: "Call Back Requested", label: "Call Back Requested" },
-                  { value: "Interested", label: "Interested" },
-                  { value: "Not Interested", label: "Not Interested" },
-                ]}
-              />
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <SelectField
+                  id="call-result-select"
+                  label="Call Result"
+                  required
+                  value={callResult}
+                  onChange={setCallResult}
+                  options={[
+                    { value: "Connected", label: "Connected" },
+                    { value: "Not Connected", label: "Not Connected" },
+                    { value: "Busy", label: "Busy" },
+                    { value: "Switched Off", label: "Switched Off" },
+                    { value: "No Answer", label: "No Answer" },
+                    { value: "Call Back Requested", label: "Call Back Requested" },
+                    { value: "Interested", label: "Interested" },
+                    { value: "Not Interested", label: "Not Interested" },
+                  ]}
+                />
+                <SelectField
+                  id="call-lead-priority-select"
+                  label="Lead Priority"
+                  required
+                  value={leadPriority}
+                  onChange={(val) => setLeadPriority(val as CrmLeadPriority)}
+                  options={[
+                    { value: "HOT", label: "Hot" },
+                    { value: "WARM", label: "Warm" },
+                    { value: "COLD", label: "Cold" },
+                    { value: "NORMAL", label: "Normal" },
+                    { value: "DEAD", label: "Dead" },
+                  ]}
+                />
+              </div>
 
               <TextareaField
                 id="compulsory-call-note"

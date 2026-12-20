@@ -405,6 +405,11 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
             setValues((p) => ({ ...p, priority: val as CrmLeadPriority }))
           }
           options={[
+            { value: "HOT", label: "Hot" },
+            { value: "WARM", label: "Warm" },
+            { value: "NORMAL", label: "Normal" },
+            { value: "COLD", label: "Cold" },
+            { value: "DEAD", label: "Dead" },
             { value: "Low", label: "Low" },
             { value: "Medium", label: "Medium" },
             { value: "High", label: "High" },

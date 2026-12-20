@@ -6,6 +6,7 @@ export type PriorityLevel =
   | "warm"
   | "normal"
   | "cold"
+  | "dead"
   | "low"
   | "medium"
   | "high"
@@ -16,13 +17,14 @@ const PRIORITY_VARIANT_MAP: Record<PriorityLevel, BadgeProps["variant"]> = {
   warm: "warning",
   normal: "info",
   cold: "secondary",
+  dead: "outline",
   low: "secondary",
   medium: "info",
   high: "warning",
   urgent: "destructive",
 };
 
-const UPPER_LABELS = new Set(["hot", "warm", "normal", "cold"]);
+const UPPER_LABELS = new Set(["hot", "warm", "normal", "cold", "dead"]);
 
 export interface PriorityBadgeProps extends Omit<BadgeProps, "variant"> {
   priority: PriorityLevel | string;

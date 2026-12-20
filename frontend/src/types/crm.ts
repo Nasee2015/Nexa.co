@@ -29,6 +29,7 @@ export type CrmLeadPriority =
   | "WARM"
   | "NORMAL"
   | "COLD"
+  | "DEAD"
   | "Low"
   | "Medium"
   | "High"

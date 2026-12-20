@@ -3,6 +3,25 @@
 -- Milestone Points (+5 Demo Booked, +5 After Demo / +10 Direct), & Scoreboard
 -- =============================================================================
 
+-- 0. Expand leads.priority check constraint cleanly to support DEAD alongside existing levels
+DO $$
+DECLARE
+  v_cname text;
+BEGIN
+  FOR v_cname IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.leads'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%priority%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.leads DROP CONSTRAINT IF EXISTS %I', v_cname);
+  END LOOP;
+  ALTER TABLE public.leads
+    ADD CONSTRAINT leads_priority_check
+    CHECK (priority IN ('HOT', 'WARM', 'NORMAL', 'COLD', 'DEAD', 'Low', 'Medium', 'High', 'Urgent'));
+END $$;
+
 -- 1. Ensure point rules exist for milestone-based rewards
 INSERT INTO public.point_rules (company_id, task_type, base_points, approval_required, is_active)
 SELECT public.waytone_company_id(), v.task_type, v.base_points, false, true

@@ -116,10 +116,11 @@ const LEAD_STATUS_CHOICES = [
 ];
 
 const PRIORITY_CHOICES: Array<{ value: CrmLeadPriority; label: string }> = [
-  { value: "HOT", label: "HOT" },
-  { value: "WARM", label: "WARM" },
-  { value: "NORMAL", label: "NORMAL" },
-  { value: "COLD", label: "COLD" },
+  { value: "HOT", label: "Hot" },
+  { value: "WARM", label: "Warm" },
+  { value: "COLD", label: "Cold" },
+  { value: "NORMAL", label: "Normal" },
+  { value: "DEAD", label: "Dead" },
 ];
 
 const REPORT_PERIOD_TABS: Array<{ key: CounsellorReportPeriod; label: string }> = [

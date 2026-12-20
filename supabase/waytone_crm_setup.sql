@@ -597,7 +597,7 @@ CREATE TABLE IF NOT EXISTS public.leads (
   assigned_to uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   loss_reason_id uuid,
   priority text NOT NULL DEFAULT 'Medium'
-    CHECK (priority IN ('HOT', 'WARM', 'NORMAL', 'COLD', 'Low', 'Medium', 'High', 'Urgent')),
+    CHECK (priority IN ('HOT', 'WARM', 'NORMAL', 'COLD', 'DEAD', 'Low', 'Medium', 'High', 'Urgent')),
   status text NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Won', 'Lost', 'Converted', 'Archived')),
   course_interested text NOT NULL DEFAULT '',
   enquiry_date date NOT NULL DEFAULT CURRENT_DATE,

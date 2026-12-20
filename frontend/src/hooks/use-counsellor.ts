@@ -44,6 +44,7 @@ const PRIORITY_WEIGHT: Record<string, number> = {
   MEDIUM: 2,
   COLD: 1,
   LOW: 1,
+  DEAD: 0,
 };
 
 function priorityWeight(priority: string | undefined): number {

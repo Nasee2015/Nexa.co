@@ -341,6 +341,11 @@ function normalizeDateInput(rawDate: string): string | null {
 
 function normalizePriorityInput(raw: string): CrmLeadPriority {
   const normalized = raw.trim().toLowerCase();
+  if (normalized === "hot") return "HOT";
+  if (normalized === "warm") return "WARM";
+  if (normalized === "normal") return "NORMAL";
+  if (normalized === "cold") return "COLD";
+  if (normalized === "dead") return "DEAD";
   if (normalized === "low") return "Low";
   if (normalized === "high") return "High";
   if (normalized === "urgent") return "Urgent";
