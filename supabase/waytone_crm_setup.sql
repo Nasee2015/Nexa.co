@@ -769,7 +769,7 @@ CREATE TABLE IF NOT EXISTS public.lead_import_rows (
   created_lead_id uuid,
   created_at timestamptz NOT NULL DEFAULT timezone('utc', now()),
   CONSTRAINT fk_lead_import_rows_job_company FOREIGN KEY (import_job_id, company_id) REFERENCES public.lead_import_jobs(id, company_id) ON DELETE CASCADE,
-  CONSTRAINT fk_lead_import_rows_lead_company FOREIGN KEY (created_lead_id, company_id) REFERENCES public.leads(id, company_id) ON DELETE SET NULL
+  CONSTRAINT fk_lead_import_rows_lead_company FOREIGN KEY (created_lead_id) REFERENCES public.leads(id) ON DELETE SET NULL
 );
 
 CREATE OR REPLACE FUNCTION public.record_lead_stage_transition()
@@ -844,7 +844,7 @@ CREATE TABLE IF NOT EXISTS public.crm_work_assignments (
   review_notes text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT timezone('utc', now()),
   updated_at timestamptz NOT NULL DEFAULT timezone('utc', now()),
-  CONSTRAINT fk_crm_work_lead_company FOREIGN KEY (lead_id, company_id) REFERENCES public.leads(id, company_id) ON DELETE SET NULL,
+  CONSTRAINT fk_crm_work_lead_company FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE SET NULL,
   CONSTRAINT uq_crm_work_id_company UNIQUE (id, company_id)
 );
 
@@ -993,7 +993,7 @@ CREATE TABLE IF NOT EXISTS public.point_transactions (
   CONSTRAINT fk_point_tx_rule_company FOREIGN KEY (point_rule_id, company_id) REFERENCES public.point_rules(id, company_id) ON DELETE SET NULL,
   CONSTRAINT fk_point_tx_demo_company FOREIGN KEY (demo_id, company_id) REFERENCES public.crm_demos(id, company_id) ON DELETE SET NULL,
   CONSTRAINT fk_point_tx_student_company FOREIGN KEY (student_id, company_id) REFERENCES public.students(id, company_id) ON DELETE SET NULL,
-  CONSTRAINT fk_point_tx_lead_company FOREIGN KEY (lead_id, company_id) REFERENCES public.leads(id, company_id) ON DELETE SET NULL
+  CONSTRAINT fk_point_tx_lead_company FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE SET NULL
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_point_tx_company_idempotency
@@ -2118,6 +2118,9 @@ BEGIN
   VALUES (p_company_id, v_req.lead_id, 'lead_permanently_deleted', v_uid, jsonb_build_object('request_id', v_req.id, 'lead_name', v_req.lead_name, 'lead_phone', v_req.lead_phone, 'requested_by', v_req.requested_by, 'reason', v_req.reason, 'review_notes', v_notes));
   UPDATE public.lead_delete_requests SET status = 'Approved', reviewed_by = v_uid, review_notes = v_notes, reviewed_at = timezone('utc', now()), lead_id = NULL WHERE id = p_request_id AND company_id = p_company_id;
   IF v_req.lead_id IS NOT NULL THEN
+    UPDATE public.point_transactions SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
+    UPDATE public.crm_work_assignments SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
+    UPDATE public.lead_import_rows SET created_lead_id = NULL WHERE company_id = p_company_id AND created_lead_id = v_req.lead_id;
     DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
     DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
     DELETE FROM public.leads WHERE id = v_req.lead_id AND company_id = p_company_id;
@@ -2160,6 +2163,9 @@ BEGIN
   VALUES (p_company_id, NULL, v_lead.lead_name, COALESCE(v_lead.phone, ''), COALESCE(v_stage_name, ''), v_uid, 'ceo', v_clean_reason, 'Approved', v_uid, v_clean_reason, timezone('utc', now()));
   INSERT INTO public.crm_audit_logs (company_id, lead_id, action, actor_id, metadata)
   VALUES (p_company_id, p_lead_id, 'lead_permanently_deleted', v_uid, jsonb_build_object('lead_name', v_lead.lead_name, 'lead_phone', v_lead.phone, 'reason', v_clean_reason));
+  UPDATE public.point_transactions SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = p_lead_id;
+  UPDATE public.crm_work_assignments SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = p_lead_id;
+  UPDATE public.lead_import_rows SET created_lead_id = NULL WHERE company_id = p_company_id AND created_lead_id = p_lead_id;
   DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = p_lead_id;
   DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = p_lead_id;
   DELETE FROM public.leads WHERE id = p_lead_id AND company_id = p_company_id;

@@ -863,6 +863,9 @@ BEGIN
   WHERE id = p_request_id AND company_id = p_company_id;
 
   IF v_req.lead_id IS NOT NULL THEN
+    UPDATE public.point_transactions SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
+    UPDATE public.crm_work_assignments SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
+    UPDATE public.lead_import_rows SET created_lead_id = NULL WHERE company_id = p_company_id AND created_lead_id = v_req.lead_id;
     DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
     DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = v_req.lead_id;
     DELETE FROM public.leads WHERE id = v_req.lead_id AND company_id = p_company_id;
@@ -998,6 +1001,9 @@ BEGIN
     jsonb_build_object('lead_name', v_lead.lead_name, 'lead_phone', v_lead.phone, 'reason', v_clean_reason)
   );
 
+  UPDATE public.point_transactions SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = p_lead_id;
+  UPDATE public.crm_work_assignments SET lead_id = NULL WHERE company_id = p_company_id AND lead_id = p_lead_id;
+  UPDATE public.lead_import_rows SET created_lead_id = NULL WHERE company_id = p_company_id AND created_lead_id = p_lead_id;
   DELETE FROM public.crm_admission_records WHERE company_id = p_company_id AND lead_id = p_lead_id;
   DELETE FROM public.lead_conversion_history WHERE company_id = p_company_id AND lead_id = p_lead_id;
   DELETE FROM public.leads WHERE id = p_lead_id AND company_id = p_company_id;
@@ -1005,5 +1011,17 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION public.ceo_permanently_delete_lead(uuid, uuid, text) TO authenticated;
 
+-- Prevent composite ON DELETE SET NULL from clearing company_id on dependent tables
+ALTER TABLE public.point_transactions DROP CONSTRAINT IF EXISTS fk_point_tx_lead_company;
+ALTER TABLE public.point_transactions
+  ADD CONSTRAINT fk_point_tx_lead_company FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE SET NULL;
+
+ALTER TABLE public.crm_work_assignments DROP CONSTRAINT IF EXISTS fk_crm_work_lead_company;
+ALTER TABLE public.crm_work_assignments
+  ADD CONSTRAINT fk_crm_work_lead_company FOREIGN KEY (lead_id) REFERENCES public.leads(id) ON DELETE SET NULL;
+
+ALTER TABLE public.lead_import_rows DROP CONSTRAINT IF EXISTS fk_lead_import_rows_lead_company;
+ALTER TABLE public.lead_import_rows
+  ADD CONSTRAINT fk_lead_import_rows_lead_company FOREIGN KEY (created_lead_id) REFERENCES public.leads(id) ON DELETE SET NULL;
 
 NOTIFY pgrst, 'reload schema';
