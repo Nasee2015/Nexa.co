@@ -312,6 +312,13 @@ export const DEMO_MENTOR_NAV_ITEMS: NavItemConfig[] = [
     description: "Assigned demo students, parent contact info, and session actions.",
   },
   {
+    key: "dm-student-status",
+    label: "Demo Students Status",
+    path: "/mentor/student-status",
+    icon: UserCheck,
+    description: "See who took admission, did not take admission, or is pending — and what happened.",
+  },
+  {
     key: "dm-schedule",
     label: "Demo Schedule",
     path: "/mentor/schedule",
@@ -338,13 +345,6 @@ export const DEMO_MENTOR_NAV_ITEMS: NavItemConfig[] = [
     path: "/mentor/points",
     icon: Award,
     description: "Today's, weekly, monthly, and total +10 Demo Mentor points.",
-  },
-  {
-    key: "dm-leaderboard",
-    label: "Leaderboard",
-    path: "/mentor/leaderboard",
-    icon: Trophy,
-    description: "Demo Mentor ranking by completed demos, admissions won, and points.",
   },
   {
     key: "dm-profile",

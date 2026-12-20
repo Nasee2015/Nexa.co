@@ -59,6 +59,7 @@ try {
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
     computeCounsellorAdmissionLeaderboard,
+    summarizeDemoStudentOutcomes,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
     "/frontend/src/hooks/use-counsellor.ts"
@@ -484,11 +485,11 @@ try {
     assert.deepEqual(mentorNavLabels, [
       "Dashboard",
       "My Demo Students",
+      "Demo Students Status",
       "Demo Schedule",
       "Demo Reports",
       "My Performance",
       "My Points",
-      "Leaderboard",
       "My Profile",
     ])
 
@@ -1013,6 +1014,26 @@ try {
     })
     assert.equal(mhCustomMonths.granularity, "month")
     assert.equal(mhCustomMonths.totals.admissions, 1)
+
+    // Demo Students Status summary (Confirmed vs Pending vs Not Taken Admission)
+    assert.equal(resolveRouteMeta("/mentor/student-status").title, "Demo Students Status")
+    const demoOutcomeSample = [
+      { demoId: "d1", status: "Completed", admissionStatus: "Confirmed", notes: "", hasReport: true },
+      { demoId: "d2", status: "Completed", admissionStatus: "Lost", notes: "Parent declined fees", hasReport: true },
+      { demoId: "d3", status: "Student Absent", admissionStatus: "Pending", notes: "", hasReport: false },
+      { demoId: "d4", status: "Scheduled", admissionStatus: "Pending", notes: "", hasReport: false },
+    ]
+    const demoReportsMap = new Map([
+      ["d1", { admissionRecommendation: "Confirmed Admission", parentFeedback: "Very happy", mentorRemarks: "" }],
+      ["d2", { admissionRecommendation: "Needs follow-up", parentFeedback: "Fee concern", mentorRemarks: "" }],
+    ])
+    const outcomeSummary = summarizeDemoStudentOutcomes(demoOutcomeSample, demoReportsMap)
+    assert.equal(outcomeSummary.counts.total, 4)
+    assert.equal(outcomeSummary.counts.admissionTaken, 1)
+    assert.equal(outcomeSummary.counts.notTakenAdmission, 2)
+    assert.equal(outcomeSummary.counts.pendingAdmission, 1)
+    assert.equal(outcomeSummary.items.find((i) => i.demo.demoId === "d2")?.whatHappened.includes("Fee concern"), true)
+    assert.equal(outcomeSummary.items.find((i) => i.demo.demoId === "d3")?.outcomeBucket, "not_taken")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

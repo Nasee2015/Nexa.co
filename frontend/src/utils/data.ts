@@ -380,3 +380,120 @@ export function computeCounsellorAdmissionLeaderboard(
     ...row,
   }));
 }
+
+export type DemoStudentOutcomeBucket = "confirmed" | "pending" | "not_taken";
+
+export interface DemoStudentOutcomeSummaryItem<TDemo> {
+  readonly demo: TDemo;
+  readonly outcomeBucket: DemoStudentOutcomeBucket;
+  readonly outcomeLabel: string;
+  readonly whatHappened: string;
+}
+
+export interface DemoStudentOutcomesSummary<TDemo> {
+  readonly counts: {
+    readonly total: number;
+    readonly admissionTaken: number;
+    readonly pendingAdmission: number;
+    readonly notTakenAdmission: number;
+  };
+  readonly items: readonly DemoStudentOutcomeSummaryItem<TDemo>[];
+}
+
+export function summarizeDemoStudentOutcomes<
+  TDemo extends {
+    demoId: string;
+    status: string;
+    admissionStatus: string;
+    notes?: string;
+    hasReport?: boolean;
+  },
+>(
+  demos: readonly TDemo[],
+  reportByDemoId: ReadonlyMap<
+    string,
+    {
+      admissionRecommendation?: string;
+      parentFeedback?: string;
+      mentorRemarks?: string;
+    }
+  >,
+): DemoStudentOutcomesSummary<TDemo> {
+  let admissionTaken = 0;
+  let pendingAdmission = 0;
+  let notTakenAdmission = 0;
+
+  const items: DemoStudentOutcomeSummaryItem<TDemo>[] = demos.map((demo) => {
+    const statusLower = demo.status.trim().toLowerCase();
+    const admLower = demo.admissionStatus.trim().toLowerCase();
+    const report = reportByDemoId.get(demo.demoId);
+    const reportNote = [
+      report?.admissionRecommendation?.trim(),
+      report?.parentFeedback?.trim(),
+      report?.mentorRemarks?.trim(),
+      demo.notes?.trim(),
+    ]
+      .filter((v): v is string => Boolean(v))
+      .join(" · ");
+
+    if (admLower === "confirmed") {
+      admissionTaken += 1;
+      return {
+        demo,
+        outcomeBucket: "confirmed",
+        outcomeLabel: "Admission Taken",
+        whatHappened: reportNote || "Student completed demo and confirmed admission.",
+      };
+    }
+
+    if (
+      admLower === "lost" ||
+      statusLower === "cancelled" ||
+      statusLower === "student absent" ||
+      statusLower === "no show"
+    ) {
+      notTakenAdmission += 1;
+      const fallbackReason =
+        statusLower === "student absent" || statusLower === "no show"
+          ? "Student did not attend the scheduled demo."
+          : statusLower === "cancelled"
+            ? "Demo session was cancelled."
+            : "Student did not take admission after demo (Marked Lost).";
+      return {
+        demo,
+        outcomeBucket: "not_taken",
+        outcomeLabel: "Not Taken Admission",
+        whatHappened: reportNote || fallbackReason,
+      };
+    }
+
+    pendingAdmission += 1;
+    const fallbackPending =
+      statusLower === "completed" || statusLower === "attended"
+        ? demo.hasReport
+          ? "Demo completed & report submitted — awaiting admission confirmation."
+          : "Demo completed — demo report or admission decision pending."
+        : statusLower === "rescheduled"
+          ? "Demo rescheduled — awaiting session."
+          : statusLower === "in progress"
+            ? "Demo session currently in progress."
+            : "Demo scheduled — awaiting demo completion.";
+
+    return {
+      demo,
+      outcomeBucket: "pending",
+      outcomeLabel: "Pending Admission",
+      whatHappened: reportNote || fallbackPending,
+    };
+  });
+
+  return {
+    counts: {
+      total: demos.length,
+      admissionTaken,
+      pendingAdmission,
+      notTakenAdmission,
+    },
+    items,
+  };
+}

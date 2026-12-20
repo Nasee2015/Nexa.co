@@ -1,8 +1,8 @@
 import * as React from "react";
 import {
+  ArrowLeft,
   Award,
   Calendar,
-  CalendarCheck,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -12,8 +12,11 @@ import {
   RefreshCw,
   ShieldCheck,
   TrendingUp,
-  Trophy,
+  UserCheck,
+  Users,
+  XCircle,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -48,23 +51,28 @@ import { DemoReportModal } from "@/modules/crm";
 import { updateDemoBookingStatus } from "@/services";
 import type {
   CrmDemoBookingRecord,
-  CrmDemoMentorLeaderboardEntry,
   CrmDemoReportRecord,
   CrmPointTransactionRecord,
-  DemoLeaderboardPeriod,
   DemoSessionStatus,
   MarketingDateFilterPreset,
 } from "@/types";
-import { formatDate, formatDateTime, formatPhoneNumber, normalizeErrorMessage } from "@/utils";
+import {
+  formatDate,
+  formatDateTime,
+  formatPhoneNumber,
+  normalizeErrorMessage,
+  summarizeDemoStudentOutcomes,
+  type DemoStudentOutcomeSummaryItem,
+} from "@/utils";
 
 export type DemoMentorSection =
   | "overview"
+  | "student-status"
   | "students"
   | "schedule"
   | "reports"
   | "performance"
   | "points"
-  | "leaderboard"
   | "profile";
 
 export interface DemoMentorDashboardPageProps {
@@ -76,7 +84,7 @@ const DATE_PRESETS: Array<{ key: MarketingDateFilterPreset; label: string }> = [
   { key: "yesterday", label: "Yesterday" },
   { key: "this_week", label: "This Week" },
   { key: "this_month", label: "This Month" },
-  { key: "custom", label: "Custom Date Range" },
+  { key: "custom", label: "Custom" },
 ];
 
 const DEMO_STATUS_OPTIONS: Array<{ value: DemoSessionStatus; label: string }> = [
@@ -91,7 +99,11 @@ const DEMO_STATUS_OPTIONS: Array<{ value: DemoSessionStatus; label: string }> = 
 const SECTION_HEADER: Record<DemoMentorSection, { title: string; subtitle: string }> = {
   overview: {
     title: "Demo Mentor Dashboard",
-    subtitle: "Assigned demo sessions, upcoming schedule, evaluation reports, and +10 admission points.",
+    subtitle: "Compact overview of your assigned demos, today's sessions, and student status.",
+  },
+  "student-status": {
+    title: "Demo Students Status",
+    subtitle: "See which demo students confirmed admission, did not take admission, or are pending — and what happened.",
   },
   students: {
     title: "My Demo Students",
@@ -113,10 +125,6 @@ const SECTION_HEADER: Record<DemoMentorSection, { title: string; subtitle: strin
     title: "My Points",
     subtitle: "Read-only Demo Mentor conversion points (+10 pts per confirmed admission after your demo).",
   },
-  leaderboard: {
-    title: "Demo Mentor Leaderboard",
-    subtitle: "Authorized ranking by completed demos, confirmed admissions won, and net mentor points.",
-  },
   profile: {
     title: "My Profile & Access Scope",
     subtitle: "Verified Supabase session identity and strict Demo Mentor permission boundaries.",
@@ -132,6 +140,9 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
   );
   const [detailDemo, setDetailDemo] = React.useState<CrmDemoBookingRecord | null>(null);
   const [updatingDemoId, setUpdatingDemoId] = React.useState<string | null>(null);
+  const [outcomeFilter, setOutcomeFilter] = React.useState<
+    "all" | "confirmed" | "pending" | "not_taken"
+  >("all");
 
   const meta = SECTION_HEADER[section];
 
@@ -149,14 +160,24 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
     }
   };
 
+  const studentOutcomes = React.useMemo(
+    () => summarizeDemoStudentOutcomes(data.myDemos, data.reportByDemoId),
+    [data.myDemos, data.reportByDemoId],
+  );
+
+  const filteredOutcomeRows = React.useMemo(() => {
+    if (outcomeFilter === "all") return [...studentOutcomes.items];
+    return studentOutcomes.items.filter((item) => item.outcomeBucket === outcomeFilter);
+  }, [outcomeFilter, studentOutcomes.items]);
+
   const overviewCards = [
-    { label: "Total Assigned Demos", value: data.overview.totalAssigned, icon: GraduationCap },
+    { label: "Total Assigned", value: data.overview.totalAssigned, icon: GraduationCap },
     { label: "Today's Demos", value: data.overview.todaysDemos, icon: Calendar },
-    { label: "Upcoming Demos", value: data.overview.upcomingDemos, icon: Clock },
-    { label: "Completed Demos", value: data.overview.completedDemos, icon: CheckCircle2 },
-    { label: "Pending Demo Reports", value: data.overview.pendingReports, icon: ClipboardCheck },
+    { label: "Upcoming", value: data.overview.upcomingDemos, icon: Clock },
+    { label: "Completed", value: data.overview.completedDemos, icon: CheckCircle2 },
+    { label: "Pending Reports", value: data.overview.pendingReports, icon: ClipboardCheck },
     { label: "Admissions Won", value: data.overview.admissionsWon, icon: Award },
-    { label: "My Total Points", value: data.overview.totalPoints, icon: Trophy },
+    { label: "My Total Points", value: data.overview.totalPoints, icon: Award },
   ];
 
   const studentDemoColumns: DataTableColumn<CrmDemoBookingRecord>[] = [
@@ -179,11 +200,6 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
       cell: (r) => formatPhoneNumber(r.primaryPhone),
     },
     {
-      key: "assignedDate",
-      header: "Assigned Date",
-      cell: (r) => formatDate(r.assignedDate || r.scheduledDate),
-    },
-    {
       key: "scheduledDate",
       header: "Demo Date",
       cell: (r) => `${formatDate(r.scheduledDate)} ${r.scheduledTime}`.trim(),
@@ -191,7 +207,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
     { key: "status", header: "Demo Status", cell: (r) => <StatusBadge status={r.status} /> },
     {
       key: "admissionStatus",
-      header: "Admission Status",
+      header: "Admission",
       cell: (r) => (
         <Badge
           variant={
@@ -213,7 +229,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
         <div className="flex flex-wrap items-center gap-1.5">
           <Button type="button" size="sm" variant="ghost" onClick={() => setDetailDemo(row)}>
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            View Details
+            Details
           </Button>
           {row.status === "Scheduled" || row.status === "Rescheduled" ? (
             <Button
@@ -224,7 +240,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
               onClick={() => void handleStatusUpdate(row, "In Progress")}
             >
               <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              Start Demo
+              Start
             </Button>
           ) : null}
           {row.status !== "Completed" && row.status !== "Attended" ? (
@@ -236,7 +252,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
               onClick={() => void handleStatusUpdate(row, "Completed")}
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Mark Completed
+              Complete
             </Button>
           ) : null}
           <Button
@@ -246,7 +262,93 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
             onClick={() => setSelectedReportDemo(row)}
           >
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            {row.hasReport ? "Update Demo Report" : "Submit Demo Report"}
+            {row.hasReport ? "Edit Report" : "Submit Report"}
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const outcomeColumns: DataTableColumn<DemoStudentOutcomeSummaryItem<CrmDemoBookingRecord>>[] = [
+    {
+      key: "studentName",
+      header: "Who (Student & Parent)",
+      cell: (row) => (
+        <div>
+          <p className="font-semibold text-foreground">{row.demo.studentName}</p>
+          <p className="text-xs text-muted-foreground">
+            {row.demo.parentName ? `${row.demo.parentName} · ` : ""}
+            {formatPhoneNumber(row.demo.primaryPhone)}
+          </p>
+          {row.demo.courseInterested ? (
+            <p className="text-[11px] text-primary">{row.demo.courseInterested}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "counsellor",
+      header: "Counsellor",
+      cell: (row) => (
+        <span className="text-xs text-foreground">{row.demo.counsellorName || "—"}</span>
+      ),
+    },
+    {
+      key: "demoSession",
+      header: "Demo Date & Session",
+      cell: (row) => (
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-foreground">
+            {formatDate(row.demo.scheduledDate)} {row.demo.scheduledTime}
+          </p>
+          <StatusBadge status={row.demo.status} />
+        </div>
+      ),
+    },
+    {
+      key: "outcome",
+      header: "Admission Outcome",
+      cell: (row) => (
+        <Badge
+          variant={
+            row.outcomeBucket === "confirmed"
+              ? "success"
+              : row.outcomeBucket === "not_taken"
+                ? "destructive"
+                : "warning"
+          }
+        >
+          {row.outcomeLabel}
+        </Badge>
+      ),
+    },
+    {
+      key: "whatHappened",
+      header: "What Happened",
+      cell: (row) => (
+        <p className="max-w-xs text-xs text-muted-foreground">{row.whatHappened}</p>
+      ),
+    },
+    {
+      key: "actions",
+      header: "Inspect",
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setDetailDemo(row.demo)}
+          >
+            View
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={row.demo.hasReport ? "ghost" : "default"}
+            onClick={() => setSelectedReportDemo(row.demo)}
+          >
+            {row.demo.hasReport ? "Report" : "Add Report"}
           </Button>
         </div>
       ),
@@ -337,7 +439,9 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
     {
       key: "points",
       header: "Points",
-      cell: (r) => <span className="font-semibold text-foreground">{r.points > 0 ? `+${r.points}` : r.points}</span>,
+      cell: (r) => (
+        <span className="font-semibold text-foreground">{r.points > 0 ? `+${r.points}` : r.points}</span>
+      ),
     },
     {
       key: "refs",
@@ -353,31 +457,6 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
     { key: "reason", header: "Reason", cell: (r) => r.reason },
     { key: "status", header: "Status", cell: (r) => <StatusBadge status={r.status} /> },
     { key: "createdAt", header: "Recorded At", cell: (r) => formatDateTime(r.createdAt) },
-  ];
-
-  const leaderboardColumns: DataTableColumn<CrmDemoMentorLeaderboardEntry>[] = [
-    {
-      key: "rank",
-      header: "Rank",
-      cell: (r) => <Badge variant={r.rank === 1 ? "default" : "outline"}>#{r.rank}</Badge>,
-    },
-    {
-      key: "mentorName",
-      header: "Mentor Name",
-      cell: (r) => (
-        <span className="font-medium text-foreground">
-          {r.mentorName}
-          {data.session?.userId === r.userId ? " (You)" : ""}
-        </span>
-      ),
-    },
-    { key: "completedDemos", header: "Completed Demos", cell: (r) => r.completedDemos },
-    { key: "admissionsWon", header: "Admissions Won", cell: (r) => r.admissionsWon },
-    {
-      key: "totalPoints",
-      header: "Total Points",
-      cell: (r) => <Badge variant="info">{r.totalPoints} pts</Badge>,
-    },
   ];
 
   const completedTotal = data.scheduleBuckets.completed.length;
@@ -399,26 +478,50 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
   const showDateFilter = section === "overview" || section === "students" || section === "performance";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title={meta.title}
         description={meta.subtitle}
-        breadcrumbs={[
-          { label: "Demo Mentor", href: "/dashboard/mentor" },
-          { label: meta.title },
-        ]}
+        breadcrumbs={
+          section === "overview"
+            ? [
+                { label: "Waytone CRM", href: "/" },
+                { label: "Demo Mentor Dashboard" },
+              ]
+            : [
+                { label: "Demo Mentor", href: "/dashboard/mentor" },
+                { label: meta.title },
+              ]
+        }
         actions={
-          <Button type="button" variant="outline" size="sm" onClick={data.refreshAll} className="gap-1.5">
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {section !== "overview" ? (
+              <Button asChild variant="outline" size="sm" className="gap-1.5">
+                <Link to="/dashboard/mentor">
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  Back to Demo Mentor Dashboard
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild size="sm" className="gap-1.5">
+                <Link to="/mentor/student-status">
+                  <UserCheck className="h-4 w-4" aria-hidden="true" />
+                  Demo Students Status ({studentOutcomes.counts.total})
+                </Link>
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="sm" onClick={data.refreshAll} className="gap-1.5">
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
       {showDateFilter ? (
-        <Card className="border-border bg-card shadow-xs">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="flex flex-wrap items-center gap-2">
+        <Card className="border-border bg-white shadow-2xs">
+          <CardContent className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
                 <Calendar className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 Period:
@@ -430,6 +533,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                   size="sm"
                   variant={data.datePreset === preset.key ? "default" : "outline"}
                   onClick={() => data.setDatePreset(preset.key)}
+                  className="h-7 px-2.5 text-xs"
                 >
                   {preset.label}
                 </Button>
@@ -456,7 +560,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
               </div>
             ) : (
               <span className="text-xs text-muted-foreground">
-                Showing {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
+                {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
               </span>
             )}
           </CardContent>
@@ -472,20 +576,24 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
             <>
               <section
                 aria-label="Demo Mentor Overview Cards"
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7"
+                className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7"
               >
                 {overviewCards.map((item) => {
                   const Icon = item.icon;
                   return (
-                    <Card key={item.label} className="border-border bg-card shadow-xs">
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-                            <p className="mt-1 text-2xl font-bold text-foreground">{item.value}</p>
+                    <Card key={item.label} className="border-border bg-white shadow-2xs">
+                      <CardContent className="px-3 py-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-[11px] font-medium text-muted-foreground">
+                              {item.label}
+                            </p>
+                            <p className="text-lg font-bold leading-tight text-foreground tabular-nums">
+                              {item.value}
+                            </p>
                           </div>
-                          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary text-primary">
-                            <Icon className="h-4 w-4" aria-hidden="true" />
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary">
+                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                           </span>
                         </div>
                       </CardContent>
@@ -494,10 +602,49 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 })}
               </section>
 
-              <Card className="border-border bg-card shadow-xs">
-                <CardHeader>
+              <section
+                aria-label="Demo Mentor Quick Actions"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-white px-3 py-2.5"
+              >
+                <Button asChild size="sm" className="gap-1.5">
+                  <Link to="/mentor/student-status">
+                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Demo Students Status
+                    <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
+                      {studentOutcomes.counts.pendingAdmission} pending
+                    </Badge>
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/mentor/demos">
+                    <GraduationCap className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    My Demo Students
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/mentor/schedule">
+                    <Calendar className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Demo Schedule
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/mentor/reports">
+                    <ClipboardCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Demo Reports
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/mentor/points">
+                    <Award className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    My Points
+                  </Link>
+                </Button>
+              </section>
+
+              <Card className="border-border bg-white shadow-2xs">
+                <CardHeader className="pb-2">
                   <CardTitle className="text-base">Today&apos;s Assigned Demo Sessions</CardTitle>
-                  <CardDescription>
+                  <CardDescription className="text-xs">
                     Start your session, update live status, and submit your 10-field demo report once done.
                   </CardDescription>
                 </CardHeader>
@@ -515,8 +662,97 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
             </>
           ) : null}
 
+          {section === "student-status" ? (
+            <div className="space-y-4">
+              <section
+                aria-label="Demo Student Admission Outcome Summary"
+                className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
+              >
+                {[
+                  {
+                    key: "all" as const,
+                    label: "Total Demo Students",
+                    value: studentOutcomes.counts.total,
+                    icon: Users,
+                    hint: "All students assigned to your demos",
+                  },
+                  {
+                    key: "confirmed" as const,
+                    label: "Admission Taken",
+                    value: studentOutcomes.counts.admissionTaken,
+                    icon: CheckCircle2,
+                    hint: "Confirmed admissions after demo",
+                  },
+                  {
+                    key: "pending" as const,
+                    label: "Pending Admission",
+                    value: studentOutcomes.counts.pendingAdmission,
+                    icon: Clock,
+                    hint: "Students awaiting decision / follow-up",
+                  },
+                  {
+                    key: "not_taken" as const,
+                    label: "Not Taken Admission",
+                    value: studentOutcomes.counts.notTakenAdmission,
+                    icon: XCircle,
+                    hint: "Lost, cancelled, or student absent",
+                  },
+                ].map((stat) => {
+                  const Icon = stat.icon;
+                  const active = outcomeFilter === stat.key;
+                  return (
+                    <button
+                      key={stat.key}
+                      type="button"
+                      onClick={() => setOutcomeFilter(stat.key)}
+                      className={`rounded-xl border p-3.5 text-left transition-colors ${
+                        active
+                          ? "border-primary bg-blue-50"
+                          : "border-border bg-white hover:bg-secondary/50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
+                        <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+                      </div>
+                      <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+                        {stat.value}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{stat.hint}</p>
+                    </button>
+                  );
+                })}
+              </section>
+
+              <Card className="border-border bg-white shadow-2xs">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">
+                    Demo Students — What Happened & Admission Status ({filteredOutcomeRows.length})
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Click the cards above to inspect who confirmed admission, who did not take admission, and who is pending.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <DataTable
+                    data={filteredOutcomeRows}
+                    columns={outcomeColumns}
+                    getRowKey={(r) => r.demo.demoId}
+                    searchable
+                    searchPlaceholder="Search student, parent, phone, counsellor, or outcome..."
+                    getSearchableText={(r) =>
+                      `${r.demo.studentName} ${r.demo.parentName} ${r.demo.primaryPhone} ${r.demo.counsellorName} ${r.outcomeLabel} ${r.whatHappened}`
+                    }
+                    emptyTitle="No Students Match This Filter"
+                    emptyDescription="Select another status filter or check when demos are assigned."
+                  />
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
           {section === "students" ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader>
                 <CardTitle className="text-base">My Demo Students</CardTitle>
                 <CardDescription>
@@ -540,7 +776,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
 
           {section === "schedule" ? (
             <div className="space-y-4">
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardHeader>
                   <CardTitle className="text-base">Demo Schedule by Status</CardTitle>
                   <CardDescription>
@@ -575,7 +811,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 </CardContent>
               </Card>
 
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardHeader>
                   <CardTitle className="text-base">Recent Demo Status Change History</CardTitle>
                   <CardDescription>Auditable timestamp & user trail from PostgreSQL.</CardDescription>
@@ -604,7 +840,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
 
           {section === "reports" ? (
             <div className="space-y-4">
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardHeader>
                   <CardTitle className="text-base">Pending Demo Reports ({data.overview.pendingReports})</CardTitle>
                   <CardDescription>
@@ -622,7 +858,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 </CardContent>
               </Card>
 
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardHeader>
                   <CardTitle className="text-base">Submitted Demo Reports ({data.reports.length})</CardTitle>
                   <CardDescription>
@@ -644,7 +880,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
 
           {section === "performance" ? (
             <div className="grid gap-4 md:grid-cols-3">
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardContent className="space-y-2 p-4">
                   <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                     <span>Demo-to-Admission Conversion</span>
@@ -657,7 +893,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                   />
                 </CardContent>
               </Card>
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardContent className="space-y-2 p-4">
                   <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                     <span>Demo Report Completion</span>
@@ -667,33 +903,32 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                   <ProgressIndicator value={reportCoverage} label="Submitted Reports Coverage" />
                 </CardContent>
               </Card>
-              <Card className="border-border bg-card shadow-xs">
+              <Card className="border-border bg-white shadow-2xs">
                 <CardContent className="space-y-2 p-4">
                   <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                    <span>Leaderboard Position</span>
-                    <Trophy className="h-4 w-4 text-primary" />
+                    <span>Net Mentor Points</span>
+                    <Award className="h-4 w-4 text-primary" />
                   </div>
-                  <p className="text-2xl font-bold text-primary">{data.myRank}</p>
+                  <p className="text-2xl font-bold text-primary">{data.pointSummary.totalPoints} pts</p>
                   <p className="text-xs text-muted-foreground">
-                    Net Mentor Points: {data.pointSummary.totalPoints} pts
+                    Admissions Won: {data.pointSummary.admissionsWon}
                   </p>
                 </CardContent>
               </Card>
             </div>
           ) : null}
 
-          {(section === "points" || section === "overview") ? (
+          {section === "points" ? (
             <section className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 {[
                   { label: "Today's Points", value: data.pointSummary.todayPoints },
                   { label: "Weekly Points", value: data.pointSummary.weeklyPoints },
                   { label: "Monthly Points", value: data.pointSummary.monthlyPoints },
                   { label: "Total Points", value: data.pointSummary.totalPoints },
                   { label: "Admissions Won", value: data.pointSummary.admissionsWon },
-                  { label: "Leaderboard Position", value: data.myRank },
                 ].map((stat) => (
-                  <Card key={stat.label} className="border-border bg-card shadow-xs">
+                  <Card key={stat.label} className="border-border bg-white shadow-2xs">
                     <CardContent className="p-3.5">
                       <p className="text-[11px] font-medium text-muted-foreground">{stat.label}</p>
                       <p className="mt-1 text-xl font-bold text-foreground">{stat.value}</p>
@@ -702,74 +937,28 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 ))}
               </div>
 
-              {section === "points" ? (
-                <Card className="border-border bg-card shadow-xs">
-                  <CardHeader>
-                    <CardTitle className="text-base">Demo Mentor Point Transactions (Read-Only)</CardTitle>
-                    <CardDescription>
-                      +10 points are awarded automatically once per confirmed admission matching your conducted demo. Reversals appear automatically if an admission is cancelled.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <DataTable
-                      data={data.myMentorPointsLedger}
-                      columns={leaderboardColumns.length ? ledgerColumns : ledgerColumns}
-                      getRowKey={(r) => r.id}
-                      emptyTitle="No Demo Mentor Point Transactions Yet"
-                      emptyDescription="Points are credited strictly upon verified admission confirmation in CRM."
-                    />
-                  </CardContent>
-                </Card>
-              ) : null}
+              <Card className="border-border bg-white shadow-2xs">
+                <CardHeader>
+                  <CardTitle className="text-base">Demo Mentor Point Transactions (Read-Only)</CardTitle>
+                  <CardDescription>
+                    +10 points are awarded automatically once per confirmed admission matching your conducted demo. Reversals appear automatically if an admission is cancelled.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <DataTable
+                    data={data.myMentorPointsLedger}
+                    columns={ledgerColumns}
+                    getRowKey={(r) => r.id}
+                    emptyTitle="No Demo Mentor Point Transactions Yet"
+                    emptyDescription="Points are credited strictly upon verified admission confirmation in CRM."
+                  />
+                </CardContent>
+              </Card>
             </section>
           ) : null}
 
-          {(section === "leaderboard" || section === "overview") ? (
-            <Card className="border-border bg-card shadow-xs">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <CalendarCheck className="h-4 w-4 text-primary" />
-                    Demo Mentor Leaderboard
-                  </CardTitle>
-                  <CardDescription>
-                    Ranks Demo Mentors solely on demo completions, confirmed admissions won, and +10 conversion points.
-                  </CardDescription>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      { key: "weekly", label: "Weekly" },
-                      { key: "monthly", label: "Monthly" },
-                      { key: "all_time", label: "All Time" },
-                    ] as Array<{ key: DemoLeaderboardPeriod; label: string }>
-                  ).map((p) => (
-                    <Button
-                      key={p.key}
-                      type="button"
-                      size="sm"
-                      variant={data.leaderboardPeriod === p.key ? "default" : "outline"}
-                      onClick={() => data.setLeaderboardPeriod(p.key)}
-                    >
-                      {p.label}
-                    </Button>
-                  ))}
-                </div>
-              </CardHeader>
-              <CardContent>
-                <DataTable
-                  data={data.mentorLeaderboard}
-                  columns={leaderboardColumns}
-                  getRowKey={(r) => r.userId}
-                  emptyTitle="No Demo Mentor Leaderboard Data"
-                  emptyDescription="Rankings calculate automatically from confirmed demo-to-admission conversions."
-                />
-              </CardContent>
-            </Card>
-          ) : null}
-
           {section === "profile" ? (
-            <Card className="border-border bg-card shadow-xs">
+            <Card className="border-border bg-white shadow-2xs">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <ShieldCheck className="h-4 w-4 text-primary" />
@@ -800,9 +989,9 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                     <p className="mb-1.5 font-semibold text-foreground">Authorized Actions</p>
                     <ul className="space-y-1 text-muted-foreground">
                       <li>• View only demo students assigned to your Mentor ID</li>
-                      <li>• View required parent contact & student details for assigned demos</li>
+                      <li>• Inspect demo students admission outcomes & status</li>
                       <li>• Update assigned demo status & submit/edit your demo reports</li>
-                      <li>• View your own conversion points & Demo Mentor Leaderboard</li>
+                      <li>• View your own conversion points</li>
                     </ul>
                   </div>
                   <div className="rounded-lg border border-border bg-secondary/30 p-3">
@@ -853,7 +1042,15 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
               </div>
               <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
                 <span className="text-muted-foreground">Admission Status</span>
-                <Badge variant={detailDemo.admissionStatus === "Confirmed" ? "success" : "secondary"}>
+                <Badge
+                  variant={
+                    detailDemo.admissionStatus === "Confirmed"
+                      ? "success"
+                      : detailDemo.admissionStatus === "Lost"
+                        ? "destructive"
+                        : "secondary"
+                  }
+                >
                   {detailDemo.admissionStatus}
                 </Badge>
               </div>

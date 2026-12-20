@@ -316,6 +316,14 @@ export const AppRoutes: React.FC = () => {
             }
           />
           <Route
+            path="/mentor/student-status"
+            element={
+              <ProtectedRoute allowedRoles={["ceo", "demo_mentor"]}>
+                <DemoMentorDashboardPage section="student-status" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/mentor/schedule"
             element={
               <ProtectedRoute allowedRoles={["ceo", "demo_mentor"]}>
@@ -349,11 +357,7 @@ export const AppRoutes: React.FC = () => {
           />
           <Route
             path="/mentor/leaderboard"
-            element={
-              <ProtectedRoute allowedRoles={["ceo", "demo_mentor"]}>
-                <DemoMentorDashboardPage section="leaderboard" />
-              </ProtectedRoute>
-            }
+            element={<Navigate to="/dashboard/mentor" replace />}
           />
           <Route
             path="/mentor/profile"
