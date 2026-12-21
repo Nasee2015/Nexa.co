@@ -28,6 +28,8 @@ import {
   getIstDateOffsetIso,
   getIstMonthStartIso,
   getTodayIstIso,
+  isLeadClosedForCalling,
+  isLeadLostOrNotInterested,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   toIstDateIso,
@@ -203,10 +205,13 @@ export function useCounsellorData() {
 
   const filteredMyLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const includesLostFilter = statusFilters.some((s) => s.trim().toLowerCase() === "lost");
+    const includesLostOrNotInt = statusFilters.some((s) => {
+      const t = s.trim().toLowerCase();
+      return t === "lost" || t === "not interested";
+    });
     return myLeads.filter((l) => {
-      const isLost = l.status === "Lost" || l.stageName === "Lost";
-      if (hideLostLeads && isLost && !includesLostFilter) return false;
+      const isLostLike = isLeadLostOrNotInterested(l);
+      if (hideLostLeads && isLostLike && !includesLostOrNotInt) return false;
       if (!matchesLeadStatusFilter(l, statusFilters)) return false;
       if (priorityFilter !== "all" && l.priority.toUpperCase() !== priorityFilter.toUpperCase()) {
         return false;
@@ -252,64 +257,56 @@ export function useCounsellorData() {
     [currentRole, currentUserId, workspace.followups],
   );
 
+  const closedLeadIdSet = useMemo(
+    () => new Set(myLeads.filter((l) => isLeadClosedForCalling(l)).map((l) => l.id)),
+    [myLeads],
+  );
+
   // Determine overdue & today lead sets cleanly in Asia/Kolkata IST
   const overdueLeadIdSet = useMemo(() => {
     const ids = new Set<string>();
     for (const f of myFollowups) {
       if (f.status !== "Scheduled") continue;
+      if (closedLeadIdSet.has(f.leadId)) continue;
       const d = toIstDateIso(f.scheduledDate || f.followupDate);
       if (d && d < todayIso) {
         ids.add(f.leadId);
       }
     }
     for (const l of myLeads) {
-      const isClosed =
-        l.status === "Lost" ||
-        l.status === "Converted" ||
-        l.stageName === "Lost" ||
-        l.stageName === "Admission";
-      if (isClosed) continue;
+      if (isLeadClosedForCalling(l)) continue;
       const nd = toIstDateIso(l.nextFollowupDate);
       if (nd && nd < todayIso) {
         ids.add(l.id);
       }
     }
     return ids;
-  }, [myFollowups, myLeads, todayIso]);
+  }, [closedLeadIdSet, myFollowups, myLeads, todayIso]);
 
   const dueTodayLeadIdSet = useMemo(() => {
     const ids = new Set<string>();
     for (const f of myFollowups) {
       if (f.status !== "Scheduled") continue;
+      if (closedLeadIdSet.has(f.leadId)) continue;
       const d = toIstDateIso(f.scheduledDate || f.followupDate);
       if (d === todayIso) {
         ids.add(f.leadId);
       }
     }
     for (const l of myLeads) {
-      const isClosed =
-        l.status === "Lost" ||
-        l.status === "Converted" ||
-        l.stageName === "Lost" ||
-        l.stageName === "Admission";
-      if (isClosed) continue;
+      if (isLeadClosedForCalling(l)) continue;
       const nd = toIstDateIso(l.nextFollowupDate);
       if (nd === todayIso) {
         ids.add(l.id);
       }
     }
     return ids;
-  }, [myFollowups, myLeads, todayIso]);
+  }, [closedLeadIdSet, myFollowups, myLeads, todayIso]);
 
   const toCallLeads = useMemo(() => {
     return myLeads
       .filter((l) => {
-        const isClosed =
-          l.status === "Lost" ||
-          l.status === "Converted" ||
-          l.stageName === "Lost" ||
-          l.stageName === "Admission";
-        if (isClosed) return false;
+        if (isLeadClosedForCalling(l)) return false;
         if (priorityFilter !== "all" && l.priority.toUpperCase() !== priorityFilter.toUpperCase()) {
           return false;
         }
@@ -465,9 +462,11 @@ export function useCounsellorData() {
       const label =
         l.status === "Converted"
           ? "Admission"
-          : l.stageName === "Demo Scheduled"
-            ? "Demo Booked"
-            : l.stageName;
+          : isLeadLostOrNotInterested(l)
+            ? "Lost"
+            : l.stageName === "Demo Scheduled"
+              ? "Demo Booked"
+              : l.stageName;
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     const order = [

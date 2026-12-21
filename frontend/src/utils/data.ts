@@ -598,3 +598,36 @@ export const WAYTONE_LOST_REASON_PRESETS = [
   "Timing / Batch Issue",
   "Other",
 ] as const;
+
+export function isLeadLostOrNotInterested(lead: {
+  status?: string | null;
+  stageName?: string | null;
+  latestCallOutcome?: string | null;
+}): boolean {
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+  return (
+    statusLower === "lost" ||
+    stageLower === "lost" ||
+    stageLower === "not interested" ||
+    outcomeLower === "not interested"
+  );
+}
+
+export function isLeadClosedForCalling(lead: {
+  status?: string | null;
+  stageName?: string | null;
+  latestCallOutcome?: string | null;
+}): boolean {
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  return (
+    isLeadLostOrNotInterested(lead) ||
+    statusLower === "converted" ||
+    statusLower === "won" ||
+    statusLower === "archived" ||
+    stageLower === "admission" ||
+    stageLower === "admission won"
+  );
+}

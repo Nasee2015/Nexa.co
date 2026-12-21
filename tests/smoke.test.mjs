@@ -60,6 +60,8 @@ try {
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
     computeCounsellorAdmissionLeaderboard,
+    isLeadClosedForCalling,
+    isLeadLostOrNotInterested,
     matchesLeadStatusFilter,
     summarizeDemoStudentOutcomes,
     WAYTONE_CALL_OUTCOME_STATUSES,
@@ -1077,6 +1079,13 @@ try {
     assert.ok(resolveCompactCardAppearance(leadCallNotAttending).containerClass.includes("bg-slate-900"))
     assert.ok(resolveCompactCardAppearance(leadWrongData).containerClass.includes("bg-red-600"))
     assert.ok(resolveCompactCardAppearance(leadNotInterested).containerClass.includes("bg-red-600"))
+
+    // Not Interested treated like Lost and hidden from To Call Queue
+    assert.equal(isLeadLostOrNotInterested(leadNotInterested), true)
+    assert.equal(isLeadClosedForCalling(leadNotInterested), true)
+    assert.equal(isLeadClosedForCalling({ stageName: "Lost", status: "Lost", latestCallOutcome: "" }), true)
+    assert.equal(isLeadClosedForCalling(leadFollow), false)
+    assert.equal(isLeadClosedForCalling(leadBusy), false)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
