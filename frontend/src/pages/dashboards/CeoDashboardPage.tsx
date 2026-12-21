@@ -33,7 +33,6 @@ import {
 import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
   CeoStaffComparisonCard,
-  CrmActivityGraphCard,
   LeadDeleteApprovalCard,
   LeadFormModal,
   SourcePieChartCard,
@@ -413,17 +412,6 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
             callLogs={roleOps.callLogs}
             demos={roleOps.demos}
             admissions={roleOps.admissions}
-          />
-
-          <CrmActivityGraphCard
-            title="CEO Activity Graph — Calls Connected, Demos, Admissions & Follow-ups"
-            description="Switch between Demo, Admission, Call Connected, and Follow-up metrics filtered by Employee, Date, or Month."
-            leads={workspace.leads}
-            followups={workspace.followups}
-            callLogs={roleOps.callLogs}
-            demos={roleOps.demos}
-            admissions={roleOps.admissions}
-            employees={workspace.employees}
           />
 
           <div className="grid gap-4 lg:grid-cols-2">
