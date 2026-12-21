@@ -6,9 +6,11 @@ import {
   ClipboardList,
   History,
   Layers,
-  PhoneCall,
   Plus,
   ShieldAlert,
+  UserCheck,
+  UserX,
+  XCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
@@ -24,24 +26,29 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
+  SelectField,
   StatusBadge,
   type DataTableColumn,
 } from "@/components";
 import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
+  CeoStaffComparisonCard,
   CrmActivityGraphCard,
   LeadDeleteApprovalCard,
   LeadFormModal,
   SourcePieChartCard,
 } from "@/modules/crm";
+import { fetchCrmLeadAssignments } from "@/services";
 import type { CrmLeadRecord, CrmPointTransactionRecord } from "@/types";
 import {
+  computeCeoOverviewMetrics,
   computeCounsellorAdmissionLeaderboard,
   formatDateTime,
   getTodayIstIso,
   matchesLeadStatusFilter,
-  toIstDateIso,
+  resolveCeoPeriodBounds,
   WAYTONE_PIPELINE_STAGE_GROUPS,
+  type CeoPeriodPreset,
 } from "@/utils";
 
 export type CeoDashboardSection =
@@ -89,79 +96,65 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [selectedStatusTone, setSelectedStatusTone] = React.useState<string>("all");
+  const [overviewPeriod, setOverviewPeriod] = React.useState<CeoPeriodPreset>("today");
+  const [overviewStaffId, setOverviewStaffId] = React.useState<string>("all");
+  const [leadAssignments, setLeadAssignments] = React.useState<
+    Array<{ leadId: string; assignedTo: string; assignedAt: string }>
+  >([]);
 
   const [todayIst] = React.useState(() => getTodayIstIso());
 
-  const todayCallCount = React.useMemo(
-    () =>
-      new Set(
-        roleOps.callLogs
-          .filter((c) => toIstDateIso(c.interactionDate) === todayIst)
-          .map((c) => c.leadId),
-      ).size,
-    [roleOps.callLogs, todayIst],
+  React.useEffect(() => {
+    if (!workspace.companyId) return;
+    let cancelled = false;
+    void fetchCrmLeadAssignments(workspace.companyId).then((rows) => {
+      if (!cancelled) {
+        setLeadAssignments(rows);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace.companyId, workspace.leads.length]);
+
+  const overviewBounds = React.useMemo(
+    () => resolveCeoPeriodBounds(overviewPeriod, todayIst),
+    [overviewPeriod, todayIst],
   );
 
-  const todayFollowupCount = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const f of workspace.followups) {
-      if (toIstDateIso(f.createdAt) === todayIst || toIstDateIso(f.scheduledDate) === todayIst) {
-        ids.add(f.leadId);
-      }
-    }
-    for (const l of workspace.leads) {
-      const stageLower = l.stageName.trim().toLowerCase();
-      if (
-        (stageLower === "follow-up" || stageLower === "followup") &&
-        toIstDateIso(l.updatedAt) === todayIst
-      ) {
-        ids.add(l.id);
-      }
-    }
-    return ids.size;
-  }, [workspace.followups, workspace.leads, todayIst]);
+  const overviewMetrics = React.useMemo(
+    () =>
+      computeCeoOverviewMetrics({
+        startIso: overviewBounds.startIso,
+        endIso: overviewBounds.endIso,
+        staffId: overviewStaffId,
+        leads: workspace.leads,
+        assignments: leadAssignments,
+        callLogs: roleOps.callLogs,
+        demos: roleOps.demos,
+        admissions: roleOps.admissions,
+      }),
+    [
+      leadAssignments,
+      overviewBounds.endIso,
+      overviewBounds.startIso,
+      overviewStaffId,
+      roleOps.admissions,
+      roleOps.callLogs,
+      roleOps.demos,
+      workspace.leads,
+    ],
+  );
 
-  const todayDemoCount = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const d of roleOps.demos) {
-      if (toIstDateIso(d.assignedDate || d.scheduledDate) === todayIst) {
-        ids.add(d.leadId);
-      }
-    }
-    for (const l of workspace.leads) {
-      const stageLower = l.stageName.trim().toLowerCase();
-      if (
-        (stageLower === "demo booked" ||
-          stageLower === "demo scheduled" ||
-          stageLower === "demo completed" ||
-          stageLower === "to demo") &&
-        toIstDateIso(l.updatedAt) === todayIst
-      ) {
-        ids.add(l.id);
-      }
-    }
-    return ids.size;
-  }, [roleOps.demos, workspace.leads, todayIst]);
-
-  const todayAdmissionCount = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const a of roleOps.admissions) {
-      if (toIstDateIso(a.confirmedAt || a.paymentDate) === todayIst) {
-        ids.add(a.leadId);
-      }
-    }
-    for (const l of workspace.leads) {
-      const stageLower = l.stageName.trim().toLowerCase();
-      const statusLower = l.status.trim().toLowerCase();
-      if (
-        (statusLower === "converted" || statusLower === "won" || stageLower === "admission") &&
-        toIstDateIso(l.updatedAt) === todayIst
-      ) {
-        ids.add(l.id);
-      }
-    }
-    return ids.size;
-  }, [roleOps.admissions, workspace.leads, todayIst]);
+  const staffSelectOptions = React.useMemo(() => {
+    const active = roleOps.staffDirectory
+      .filter((s) => s.accountStatus === "active" && s.role !== "ceo")
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return [
+      { value: "all", label: "All Staff" },
+      ...active.map((s) => ({ value: s.userId, label: s.fullName })),
+    ];
+  }, [roleOps.staffDirectory]);
 
   const pendingDeleteCount = React.useMemo(
     () => roleOps.leadDeleteRequests.filter((r) => r.status === "Pending").length,
@@ -244,10 +237,22 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
   ];
 
   const kpis = [
-    { label: "Today Total Call", value: todayCallCount, icon: PhoneCall },
-    { label: "Follow-up Converted", value: todayFollowupCount, icon: Layers },
-    { label: "Demo Converted", value: todayDemoCount, icon: ClipboardList },
-    { label: "Admission Converted", value: todayAdmissionCount, icon: CheckCircle2 },
+    {
+      label:
+        overviewPeriod === "today" ? "Total Assigned Leads Today" : "Total Assigned Leads",
+      value: overviewMetrics.totalAssignedLeads,
+      icon: UserCheck,
+    },
+    {
+      label:
+        overviewPeriod === "today" ? "Total Unassigned Leads Today" : "Total Unassigned Leads",
+      value: overviewMetrics.totalUnassignedLeads,
+      icon: UserX,
+    },
+    { label: "Demo Converted", value: overviewMetrics.demoConverted, icon: ClipboardList },
+    { label: "Processing Stage Data", value: overviewMetrics.processingStageCount, icon: Layers },
+    { label: "Dead Stage Data", value: overviewMetrics.deadStageCount, icon: XCircle },
+    { label: "Admission Converted", value: overviewMetrics.admissionConverted, icon: CheckCircle2 },
   ];
 
   const meta = SECTION_META[section];
@@ -300,31 +305,71 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
       {!isLoading && !error && section === "overview" ? (
         <>
           <section
-            aria-label="CEO Summary KPIs"
-            className="grid grid-cols-2 gap-2.5 lg:grid-cols-4"
+            aria-label="CEO Overview Filters and KPIs"
+            className="space-y-2.5"
           >
-            {kpis.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Card key={item.label} className="shadow-2xs">
-                  <CardContent className="px-3.5 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-[11px] font-medium text-muted-foreground">
-                          {item.label}
-                        </p>
-                        <p className="text-xl font-bold leading-tight text-foreground tabular-nums">
-                          {item.value}
-                        </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-3 py-2">
+              <div
+                role="group"
+                aria-label="CEO KPI period"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {(
+                  [
+                    { key: "today", label: "Today" },
+                    { key: "week", label: "Week" },
+                    { key: "month", label: "Month" },
+                    { key: "year", label: "Year" },
+                  ] as const
+                ).map((tab) => (
+                  <Button
+                    key={tab.key}
+                    type="button"
+                    size="sm"
+                    variant={overviewPeriod === tab.key ? "default" : "outline"}
+                    onClick={() => setOverviewPeriod(tab.key)}
+                    className="h-8 px-3 text-xs"
+                  >
+                    {tab.label}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium text-muted-foreground">Select Staff:</span>
+                <div className="w-52">
+                  <SelectField
+                    value={overviewStaffId}
+                    onChange={setOverviewStaffId}
+                    options={staffSelectOptions}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+              {kpis.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Card key={item.label} className="shadow-2xs">
+                    <CardContent className="px-3.5 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[11px] font-medium text-muted-foreground">
+                            {item.label}
+                          </p>
+                          <p className="text-xl font-bold leading-tight text-foreground tabular-nums">
+                            {item.value}
+                          </p>
+                        </div>
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary">
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </span>
                       </div>
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
           </section>
 
           <section
@@ -361,6 +406,14 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
               </Link>
             </Button>
           </section>
+
+          <CeoStaffComparisonCard
+            staffDirectory={roleOps.staffDirectory}
+            leads={workspace.leads}
+            callLogs={roleOps.callLogs}
+            demos={roleOps.demos}
+            admissions={roleOps.admissions}
+          />
 
           <CrmActivityGraphCard
             title="CEO Activity Graph — Calls Connected, Demos, Admissions & Follow-ups"

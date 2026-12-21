@@ -1,6 +1,12 @@
-import { getCurrentIstMonthKey, toIstDateIso } from "./date";
+import {
+  getCurrentIstMonthKey,
+  getIstDateOffsetIso,
+  getIstMonthStartIso,
+  toIstDateIso,
+} from "./date";
 import {
   resolveLeadCanonicalStage,
+  WAYTONE_DEAD_END_STAGES,
   WAYTONE_PROCESSING_STAGES,
   WAYTONE_STUCK_STAGES,
 } from "./data";
@@ -895,4 +901,255 @@ export function buildCounsellorReportSeries(params: {
     metrics,
     buckets,
   };
+}
+
+export type CeoPeriodPreset = "today" | "week" | "month" | "year";
+
+export interface CeoOverviewMetrics {
+  readonly totalAssignedLeads: number;
+  readonly totalUnassignedLeads: number;
+  readonly demoConverted: number;
+  readonly processingStageCount: number;
+  readonly deadStageCount: number;
+  readonly admissionConverted: number;
+}
+
+export interface CeoStaffComparisonRow {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly callConnected: number;
+  readonly demoConverted: number;
+  readonly processingStageCount: number;
+  readonly deadStageCount: number;
+  readonly admissions: number;
+}
+
+export function resolveCeoPeriodBounds(
+  preset: CeoPeriodPreset,
+  todayIso: string,
+): { startIso: string; endIso: string } {
+  if (preset === "today") {
+    return { startIso: todayIso, endIso: todayIso };
+  }
+  if (preset === "week") {
+    return { startIso: getIstDateOffsetIso(-6), endIso: todayIso };
+  }
+  if (preset === "month") {
+    return { startIso: getIstMonthStartIso(), endIso: todayIso };
+  }
+  return { startIso: `${todayIso.slice(0, 4)}-01-01`, endIso: todayIso };
+}
+
+export function computeCeoOverviewMetrics(params: {
+  startIso: string;
+  endIso: string;
+  staffId?: string;
+  leads: readonly CrmLeadRecord[];
+  assignments?: ReadonlyArray<{ leadId: string; assignedTo: string; assignedAt: string }>;
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CeoOverviewMetrics {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+  const inRange = (day: string) => Boolean(day) && day >= start && day <= end;
+  const staffId = params.staffId && params.staffId !== "all" ? params.staffId : null;
+
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
+
+  const scopedLeads = staffId
+    ? params.leads.filter((l) => l.assignedTo === staffId)
+    : params.leads;
+
+  const assignedLeadIds = new Set<string>();
+  for (const a of params.assignments ?? []) {
+    if ((staffId === null || a.assignedTo === staffId) && inRange(toIsoDay(a.assignedAt))) {
+      assignedLeadIds.add(a.leadId);
+    }
+  }
+  for (const l of scopedLeads) {
+    if (l.assignedTo && inRange(toIsoDay(l.createdAt))) {
+      assignedLeadIds.add(l.id);
+    }
+  }
+
+  const unassignedLeadIds = new Set<string>();
+  if (staffId === null) {
+    for (const l of params.leads) {
+      if (!l.assignedTo && inRange(toIsoDay(l.updatedAt || l.createdAt || l.enquiryDate))) {
+        unassignedLeadIds.add(l.id);
+      }
+    }
+  }
+
+  const calledLeadIdsInPeriod = new Set<string>();
+  for (const c of params.callLogs) {
+    if ((staffId === null || c.employeeId === staffId) && inRange(toIsoDay(c.interactionDate))) {
+      calledLeadIdsInPeriod.add(c.leadId);
+    }
+  }
+
+  const demoIds = new Set<string>();
+  for (const d of params.demos) {
+    if (
+      (staffId === null || d.counsellorId === staffId || d.mentorId === staffId) &&
+      inRange(toIsoDay(d.assignedDate || d.scheduledDate))
+    ) {
+      demoIds.add(d.leadId);
+    }
+  }
+  for (const l of scopedLeads) {
+    const c = resolveLeadCanonicalStage(l);
+    if (
+      (c === "Demo Booked" || c === "Demo Completed") &&
+      inRange(toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt))
+    ) {
+      demoIds.add(l.id);
+    }
+  }
+
+  const processingIds = new Set<string>();
+  const deadIds = new Set<string>();
+  for (const l of scopedLeads) {
+    const c = resolveLeadCanonicalStage(l);
+    const touched =
+      inRange(toIsoDay(l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt)) ||
+      calledLeadIdsInPeriod.has(l.id);
+    if (!touched) continue;
+    if (processingSet.has(c)) {
+      processingIds.add(l.id);
+    } else if (deadSet.has(c)) {
+      deadIds.add(l.id);
+    }
+  }
+
+  const admissionIds = new Set<string>();
+  for (const a of params.admissions) {
+    if (
+      (staffId === null || a.counsellorId === staffId) &&
+      inRange(toIsoDay(a.confirmedAt || a.paymentDate))
+    ) {
+      admissionIds.add(a.leadId);
+    }
+  }
+  for (const l of scopedLeads) {
+    if (
+      resolveLeadCanonicalStage(l) === "Admission" &&
+      inRange(toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt))
+    ) {
+      admissionIds.add(l.id);
+    }
+  }
+
+  return {
+    totalAssignedLeads: assignedLeadIds.size,
+    totalUnassignedLeads: unassignedLeadIds.size,
+    demoConverted: demoIds.size,
+    processingStageCount: processingIds.size,
+    deadStageCount: deadIds.size,
+    admissionConverted: admissionIds.size,
+  };
+}
+
+export function computeCeoStaffComparisonRows(params: {
+  startIso: string;
+  endIso: string;
+  staffList: ReadonlyArray<{ userId: string; fullName: string }>;
+  leads: readonly CrmLeadRecord[];
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CeoStaffComparisonRow[] {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+  const inRange = (day: string) => Boolean(day) && day >= start && day <= end;
+
+  const leadMap = new Map(params.leads.map((l) => [l.id, l]));
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
+
+  return params.staffList.map((staff) => {
+    const uid = staff.userId;
+    const ownedLeads = params.leads.filter((l) => l.assignedTo === uid);
+
+    const calledByStaffLeadIds = new Set<string>();
+    const connectedLeadIds = new Set<string>();
+    for (const c of params.callLogs) {
+      if (c.employeeId !== uid || !inRange(toIsoDay(c.interactionDate))) continue;
+      calledByStaffLeadIds.add(c.leadId);
+      const lead = leadMap.get(c.leadId);
+      const canonical = lead ? resolveLeadCanonicalStage(lead) : "Follow-up";
+      if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+        connectedLeadIds.add(c.leadId);
+      }
+    }
+    for (const l of ownedLeads) {
+      if (!l.lastContactedAt || !inRange(toIsoDay(l.lastContactedAt))) continue;
+      const canonical = resolveLeadCanonicalStage(l);
+      if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+        connectedLeadIds.add(l.id);
+      }
+    }
+
+    const demoIds = new Set<string>();
+    for (const d of params.demos) {
+      if (
+        (d.counsellorId === uid || d.mentorId === uid) &&
+        inRange(toIsoDay(d.assignedDate || d.scheduledDate))
+      ) {
+        demoIds.add(d.leadId);
+      }
+    }
+    for (const l of ownedLeads) {
+      const c = resolveLeadCanonicalStage(l);
+      if (
+        (c === "Demo Booked" || c === "Demo Completed") &&
+        inRange(toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt))
+      ) {
+        demoIds.add(l.id);
+      }
+    }
+
+    const processingIds = new Set<string>();
+    const deadIds = new Set<string>();
+    for (const l of ownedLeads) {
+      const c = resolveLeadCanonicalStage(l);
+      const touched =
+        inRange(toIsoDay(l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt)) ||
+        calledByStaffLeadIds.has(l.id);
+      if (!touched) continue;
+      if (processingSet.has(c)) {
+        processingIds.add(l.id);
+      } else if (deadSet.has(c)) {
+        deadIds.add(l.id);
+      }
+    }
+
+    const admissionIds = new Set<string>();
+    for (const a of params.admissions) {
+      if (a.counsellorId === uid && inRange(toIsoDay(a.confirmedAt || a.paymentDate))) {
+        admissionIds.add(a.leadId);
+      }
+    }
+    for (const l of ownedLeads) {
+      if (
+        resolveLeadCanonicalStage(l) === "Admission" &&
+        inRange(toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt))
+      ) {
+        admissionIds.add(l.id);
+      }
+    }
+
+    return {
+      userId: uid,
+      fullName: staff.fullName,
+      callConnected: connectedLeadIds.size,
+      demoConverted: demoIds.size,
+      processingStageCount: processingIds.size,
+      deadStageCount: deadIds.size,
+      admissions: admissionIds.size,
+    };
+  });
 }

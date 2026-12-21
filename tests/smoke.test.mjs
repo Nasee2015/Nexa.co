@@ -58,8 +58,11 @@ try {
     buildWhatsAppFollowupUrl,
     buildCounsellorTodayReportText,
     buildCounsellorReportSeries,
+    computeCeoOverviewMetrics,
+    computeCeoStaffComparisonRows,
     computeCounsellorDailyStats,
     computeCounsellorPeriodReport,
+    resolveCeoPeriodBounds,
     resolveCompactCardAppearance,
     resolveLeadStageGroup,
     resolveDefaultDirectContactSourceValue,
@@ -1261,6 +1264,55 @@ try {
     })
     assert.equal(monthSummaryCheck.assignedLeads, 5)
     assert.equal(monthSummaryCheck.admissions, 1)
+
+    // CEO Overview filters (Today/Week/Month/Year + Staff) and Multi-Staff Comparison Graph
+    assert.deepEqual(resolveCeoPeriodBounds("year", "2026-12-21"), {
+      startIso: "2026-01-01",
+      endIso: "2026-12-21",
+    })
+    const ceoLeadsSample = [
+      { id: "c1", assignedTo: "u1", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-21T09:00:00Z", createdAt: "2026-12-21T08:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
+      { id: "c2", assignedTo: null, stageName: "New Enquiry", status: "Open", lastContactedAt: null, createdAt: "2026-12-21T08:30:00Z", updatedAt: "2026-12-21T08:30:00Z" },
+      { id: "c3", assignedTo: "u1", stageName: "Not Interested", status: "Lost", lastContactedAt: "2026-12-21T10:00:00Z", createdAt: "2026-12-21T08:00:00Z", updatedAt: "2026-12-21T10:00:00Z" },
+      { id: "c4", assignedTo: "u2", stageName: "Demo Booked", status: "Open", lastContactedAt: "2026-12-21T11:00:00Z", createdAt: "2026-12-21T09:00:00Z", updatedAt: "2026-12-21T11:00:00Z" },
+      { id: "c5", assignedTo: "u2", stageName: "Admission", status: "Converted", lastContactedAt: "2026-12-21T12:00:00Z", createdAt: "2026-12-21T09:30:00Z", updatedAt: "2026-12-21T12:00:00Z" },
+    ]
+    const ceoAllToday = computeCeoOverviewMetrics({
+      startIso: "2026-12-21",
+      endIso: "2026-12-21",
+      staffId: "all",
+      leads: ceoLeadsSample,
+      assignments: [{ leadId: "c1", assignedTo: "u1", assignedAt: "2026-12-21T08:00:00Z" }],
+      callLogs: [],
+      demos: [{ leadId: "c4", counsellorId: "u2", mentorId: "m1", assignedDate: "2026-12-21", scheduledDate: "2026-12-22" }],
+      admissions: [{ leadId: "c5", counsellorId: "u2", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(ceoAllToday.totalAssignedLeads, 4)
+    assert.equal(ceoAllToday.totalUnassignedLeads, 1)
+    assert.equal(ceoAllToday.demoConverted, 1)
+    assert.equal(ceoAllToday.processingStageCount, 2) // c1 Follow-up + c4 Demo Booked
+    assert.equal(ceoAllToday.deadStageCount, 1) // c3 Not Interested
+    assert.equal(ceoAllToday.admissionConverted, 1) // c5 Admission
+
+    const staffCmp = computeCeoStaffComparisonRows({
+      startIso: "2026-12-21",
+      endIso: "2026-12-21",
+      staffList: [
+        { userId: "u1", fullName: "Staff One" },
+        { userId: "u2", fullName: "Staff Two" },
+      ],
+      leads: ceoLeadsSample,
+      callLogs: [
+        { leadId: "c1", employeeId: "u1", interactionDate: "2026-12-21T09:00:00Z" },
+        { leadId: "c3", employeeId: "u1", interactionDate: "2026-12-21T10:00:00Z" },
+      ],
+      demos: [{ leadId: "c4", counsellorId: "u2", mentorId: "m1", assignedDate: "2026-12-21", scheduledDate: "2026-12-22" }],
+      admissions: [{ leadId: "c5", counsellorId: "u2", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(staffCmp[0].callConnected, 2)
+    assert.equal(staffCmp[0].deadStageCount, 1)
+    assert.equal(staffCmp[1].demoConverted, 1)
+    assert.equal(staffCmp[1].admissions, 1)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
