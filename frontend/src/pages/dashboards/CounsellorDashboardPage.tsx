@@ -86,6 +86,7 @@ import {
   isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
+  resolveLeadCanonicalStage,
   toIstDateIso,
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
@@ -247,7 +248,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     const stageParam = searchParams.get("stage");
     if (section === "my-leads" && stageParam) {
       setStatusFilters([stageParam]);
-      if (stageParam === "Lost") {
+      if (stageParam === "Lost" || stageParam === "Not Interested" || stageParam === "Wrong Lead") {
         setHideLostLeads(false);
       }
     }
@@ -429,13 +430,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       key: "status",
       header: "Status",
       cell: (row) => {
-        const displayStage =
-          WAYTONE_CRM_STAGE_NAMES.find((canonical) => matchesLeadStatusFilter(row, [canonical])) ??
-          (row.status === "Converted"
-            ? "Admission"
-            : row.status === "Lost"
-              ? "Lost"
-              : row.stageName || "New Enquiry");
+        const displayStage = resolveLeadCanonicalStage(row);
         const rowOptions = LEAD_STATUS_CHOICES.filter(
           (s) => s !== "Lost" || isLeadEligibleForLostStage(row),
         ).map((s) => ({ value: s, label: s }));
@@ -930,8 +925,13 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 aria-label="My Lead Pipeline"
                 className="rounded-lg border border-border bg-card px-3 py-2.5"
               >
-                <div className="mb-1.5 flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-foreground">My Lead Pipeline</h3>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-xs font-semibold text-foreground">My Lead Pipeline</h3>
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      ({data.overview.myTotalLeads} total · {data.overview.myTotalLeads - data.overview.lostLeads} active · {data.overview.lostLeads} dead end)
+                    </span>
+                  </div>
                   <Link to="/counsellor/my-leads" className="text-[11px] font-medium text-primary hover:underline">
                     Open My Leads →
                   </Link>
@@ -940,9 +940,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   {data.stageSummary.map((st) => (
                     <Link
                       key={st.stageName}
-                      to={`/counsellor/my-leads?stage=${encodeURIComponent(
-                        st.stageName === "Admission" ? "Admission Won" : st.stageName,
-                      )}`}
+                      to={`/counsellor/my-leads?stage=${encodeURIComponent(st.stageName)}`}
                       className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-2 py-1 text-[11px] transition-colors hover:border-primary/40 hover:bg-secondary"
                     >
                       <span className="text-muted-foreground">{st.stageName}</span>

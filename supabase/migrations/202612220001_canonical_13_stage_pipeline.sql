@@ -428,12 +428,28 @@ BEGIN
     FROM public.pipeline_stages
     WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'interest'
     LIMIT 1;
+  ELSIF lower(trim(p_call_result)) IN ('switch off', 'switched off') THEN
+    SELECT id INTO v_next_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'switch off' LIMIT 1;
+  ELSIF lower(trim(p_call_result)) = 'busy' THEN
+    SELECT id INTO v_next_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'busy' LIMIT 1;
+  ELSIF lower(trim(p_call_result)) = 'call not responding' THEN
+    SELECT id INTO v_next_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'call not responding' LIMIT 1;
+  ELSIF lower(trim(p_call_result)) IN ('call not attending', 'call not connected', 'not connected') THEN
+    SELECT id INTO v_next_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'call not attending' LIMIT 1;
+  ELSIF lower(trim(p_call_result)) IN ('wrong lead', 'wrong data') THEN
+    SELECT id INTO v_next_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'wrong lead' LIMIT 1;
+  ELSIF lower(trim(p_call_result)) = 'not interested' THEN
+    SELECT id INTO v_next_stage_id FROM public.pipeline_stages WHERE company_id = p_company_id AND pipeline_id = v_lead.pipeline_id AND lower(name) = 'not interested' LIMIT 1;
   END IF;
 
   IF v_next_stage_id IS NOT NULL AND v_next_stage_id IS DISTINCT FROM v_lead.stage_id THEN
     PERFORM set_config('app.stage_reason', 'Stage updated after call report', true);
     UPDATE public.leads
-    SET stage_id = v_next_stage_id
+    SET stage_id = v_next_stage_id,
+        status = CASE
+          WHEN lower(trim(p_call_result)) IN ('wrong lead', 'wrong data', 'not interested') THEN 'Lost'
+          ELSE status
+        END
     WHERE id = p_lead_id AND company_id = p_company_id;
     PERFORM set_config('app.stage_reason', '', true);
   END IF;

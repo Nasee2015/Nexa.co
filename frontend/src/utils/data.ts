@@ -103,6 +103,94 @@ export interface CompactCardAppearance {
   readonly isDarkBg: boolean;
 }
 
+export function resolveLeadCanonicalStage(lead: {
+  stageName?: string | null;
+  status?: string | null;
+  latestCallOutcome?: string | null;
+}): string {
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+
+  if (
+    statusLower === "converted" ||
+    statusLower === "won" ||
+    stageLower === "admission" ||
+    stageLower === "admission won"
+  ) {
+    return "Admission";
+  }
+
+  if (
+    stageLower === "wrong lead" ||
+    stageLower === "wrong data" ||
+    outcomeLower === "wrong lead" ||
+    outcomeLower === "wrong data"
+  ) {
+    return "Wrong Lead";
+  }
+  if (stageLower === "not interested" || outcomeLower === "not interested") {
+    return "Not Interested";
+  }
+  if (statusLower === "lost" || stageLower === "lost") {
+    return "Lost";
+  }
+
+  if (stageLower === "switch off" || stageLower === "switched off") {
+    return "Switch Off";
+  }
+  if (stageLower === "busy") {
+    return "Busy";
+  }
+  if (stageLower === "call not responding") {
+    return "Call Not Responding";
+  }
+  if (
+    stageLower === "call not attending" ||
+    stageLower === "call not connected" ||
+    stageLower === "not connected"
+  ) {
+    return "Call Not Attending";
+  }
+
+  if (stageLower === "demo completed") {
+    return "Demo Completed";
+  }
+  if (
+    stageLower === "demo booked" ||
+    stageLower === "demo scheduled" ||
+    stageLower === "to demo"
+  ) {
+    return "Demo Booked";
+  }
+  if (stageLower === "interest" || stageLower === "interested") {
+    return "Interest";
+  }
+
+  if (outcomeLower === "switch off" || outcomeLower === "switched off") {
+    return "Switch Off";
+  }
+  if (outcomeLower === "busy") {
+    return "Busy";
+  }
+  if (outcomeLower === "call not responding") {
+    return "Call Not Responding";
+  }
+  if (
+    outcomeLower === "call not attending" ||
+    outcomeLower === "not connected" ||
+    outcomeLower === "call not connected"
+  ) {
+    return "Call Not Attending";
+  }
+
+  if (stageLower === "follow-up" || stageLower === "follow up" || stageLower === "followup") {
+    return "Follow-up";
+  }
+
+  return "New Enquiry";
+}
+
 export function resolveCompactCardAppearance(lead: {
   stageName?: string | null;
   status?: string | null;
@@ -530,77 +618,38 @@ export function matchesLeadStatusFilter(
 ): boolean {
   if (selectedStatuses.length === 0) return true;
 
-  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
-  const statusLower = (lead.status ?? "").trim().toLowerCase();
-  const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+  const canonicalLower = resolveLeadCanonicalStage(lead).toLowerCase();
 
   return selectedStatuses.some((target) => {
     const t = target.trim().toLowerCase();
     if (!t || t === "all") return true;
 
     if (t === "admission won" || t === "admission") {
-      return statusLower === "converted" || statusLower === "won" || stageLower === "admission";
+      return canonicalLower === "admission";
     }
-    if (t === "demo scheduled" || t === "demo booked") {
-      return stageLower === "demo booked" || stageLower === "demo scheduled";
-    }
-    if (t === "to demo") {
-      return stageLower === "to demo" || stageLower === "demo booked";
+    if (t === "demo scheduled" || t === "demo booked" || t === "to demo") {
+      return canonicalLower === "demo booked";
     }
     if (t === "interest" || t === "interested") {
-      return stageLower === "interest" || stageLower === "interested";
+      return canonicalLower === "interest";
     }
     if (t === "follow-up" || t === "follow up" || t === "followup") {
-      return stageLower === "follow-up" || stageLower === "follow up" || stageLower === "followup";
+      return canonicalLower === "follow-up";
     }
     if (
       t === "call not attending" ||
       t === "call not connected" ||
       t === "not connected"
     ) {
-      return (
-        stageLower === "call not attending" ||
-        stageLower === "call not connected" ||
-        stageLower === "not connected" ||
-        outcomeLower === "call not attending" ||
-        outcomeLower === "not connected" ||
-        outcomeLower === "call not connected"
-      );
-    }
-    if (t === "call not responding") {
-      return stageLower === "call not responding" || outcomeLower === "call not responding";
-    }
-    if (t === "busy") {
-      return stageLower === "busy" || outcomeLower === "busy";
+      return canonicalLower === "call not attending";
     }
     if (t === "switch off" || t === "switched off") {
-      return (
-        stageLower === "switch off" ||
-        stageLower === "switched off" ||
-        outcomeLower === "switch off" ||
-        outcomeLower === "switched off"
-      );
+      return canonicalLower === "switch off";
     }
     if (t === "wrong lead" || t === "wrong data") {
-      return (
-        stageLower === "wrong lead" ||
-        stageLower === "wrong data" ||
-        outcomeLower === "wrong lead" ||
-        outcomeLower === "wrong data"
-      );
+      return canonicalLower === "wrong lead";
     }
-    if (t === "not interested") {
-      return stageLower === "not interested" || outcomeLower === "not interested";
-    }
-    if (t === "lost") {
-      return (
-        stageLower === "lost" ||
-        (statusLower === "lost" &&
-          stageLower !== "wrong lead" &&
-          stageLower !== "not interested")
-      );
-    }
-    return stageLower === t;
+    return canonicalLower === t;
   });
 }
 

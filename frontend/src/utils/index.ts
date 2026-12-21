@@ -60,6 +60,7 @@ export {
   paginateItems,
   resolveCompactCardAppearance,
   resolveDefaultDirectContactSourceValue,
+  resolveLeadCanonicalStage,
   summarizeDemoStudentOutcomes,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_DEAD_END_STAGES,

@@ -64,6 +64,7 @@ try {
     isLeadEligibleForLostStage,
     isLeadLostOrNotInterested,
     matchesLeadStatusFilter,
+    resolveLeadCanonicalStage,
     summarizeDemoStudentOutcomes,
     WAYTONE_CALL_OUTCOME_STATUSES,
     WAYTONE_LOST_REASON_PRESETS,
@@ -1093,6 +1094,32 @@ try {
     assert.equal(isLeadEligibleForLostStage({ stageName: "Demo Booked" }), true)
     assert.equal(
       isLeadEligibleForLostStage(leadBusy, [{ toStageName: "Follow-up" }]),
+      true,
+    )
+
+    // Resolve canonical stage cleanly even when DB stageName is still New Enquiry / Follow-up + Stuck/Dead End outcome
+    assert.equal(
+      resolveLeadCanonicalStage({ stageName: "New Enquiry", status: "Open", latestCallOutcome: "Call Not Responding" }),
+      "Call Not Responding",
+    )
+    assert.equal(
+      resolveLeadCanonicalStage({ stageName: "Follow-up", status: "Open", latestCallOutcome: "Call Not Attending" }),
+      "Call Not Attending",
+    )
+    assert.equal(
+      resolveLeadCanonicalStage({ stageName: "Follow-up", status: "Open", latestCallOutcome: "Switch Off" }),
+      "Switch Off",
+    )
+    assert.equal(
+      resolveLeadCanonicalStage({ stageName: "New Enquiry", status: "Open", latestCallOutcome: "Not Interested" }),
+      "Not Interested",
+    )
+    assert.equal(
+      matchesLeadStatusFilter({ stageName: "New Enquiry", status: "Open", latestCallOutcome: "Not Interested" }, ["New Enquiry"]),
+      false,
+    )
+    assert.equal(
+      matchesLeadStatusFilter({ stageName: "New Enquiry", status: "Open", latestCallOutcome: "Call Not Responding" }, ["Call Not Responding"]),
       true,
     )
 

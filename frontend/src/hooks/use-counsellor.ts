@@ -33,6 +33,7 @@ import {
   isLeadLostOrNotInterested,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
+  resolveLeadCanonicalStage,
   toIstDateIso,
 } from "@/utils";
 import { useAuth } from "./use-auth";
@@ -408,7 +409,7 @@ export function useCounsellorData() {
   );
 
   const overview = useMemo(() => {
-    const newLeads = myLeads.filter((l) => l.stageName === "New Enquiry").length;
+    const newLeads = myLeads.filter((l) => resolveLeadCanonicalStage(l) === "New Enquiry").length;
     const todaysCalls = myCallLogs.filter((c) => toIstDateIso(c.interactionDate) === todayIso).length;
     const connectedCalls = myCallLogs.filter(
       (c) => c.outcome.trim().toLowerCase() === "connected",
@@ -421,16 +422,19 @@ export function useCounsellorData() {
     const demosBookedCount = new Set([
       ...myDemos.map((d) => d.leadId),
       ...myLeads
-        .filter((l) => l.stageName === "Demo Booked" || l.stageName === "Demo Scheduled")
+        .filter((l) => {
+          const c = resolveLeadCanonicalStage(l);
+          return c === "Demo Booked" || c === "Demo Completed";
+        })
         .map((l) => l.id),
     ]).size;
     const demoCompleted = myDemos.filter(
       (d) => d.status === "Completed" || d.status === "Attended",
     ).length;
     const admissionWon = myLeads.filter(
-      (l) => l.status === "Converted" || l.stageName === "Admission",
+      (l) => resolveLeadCanonicalStage(l) === "Admission",
     ).length;
-    const lostLeads = myLeads.filter((l) => l.status === "Lost" || l.stageName === "Lost").length;
+    const lostLeads = myLeads.filter((l) => isLeadLostOrNotInterested(l)).length;
 
     return {
       myTotalLeads: myLeads.length,
@@ -460,22 +464,7 @@ export function useCounsellorData() {
   const stageSummary = useMemo(() => {
     const counts = new Map<string, number>();
     for (const l of myLeads) {
-      let matchedLabel: string | undefined;
-      for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
-        if (matchesLeadStatusFilter(l, [canonical])) {
-          matchedLabel = canonical;
-          break;
-        }
-      }
-      const label =
-        matchedLabel ??
-        (l.status === "Converted"
-          ? "Admission"
-          : isLeadLostOrNotInterested(l)
-            ? "Lost"
-            : l.stageName === "Demo Scheduled"
-              ? "Demo Booked"
-              : "New Enquiry");
+      const label = resolveLeadCanonicalStage(l);
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
     return WAYTONE_CRM_STAGE_NAMES.map((stageName) => ({
