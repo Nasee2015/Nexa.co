@@ -51,7 +51,6 @@ const CRITERIA_OPTIONS: Array<{
   columnHeader: string;
   unitLabel: string;
 }> = [
-  { key: "overall", label: "Overall Scoreboard", columnHeader: "Overall Score", unitLabel: "pts" },
   { key: "call_connected", label: "Call Connect", columnHeader: "Call Connected", unitLabel: "calls" },
   { key: "processing", label: "Getting Processing Stage", columnHeader: "Processing Stage", unitLabel: "leads" },
   { key: "demo", label: "Getting Demo", columnHeader: "Demo Converted", unitLabel: "demos" },
@@ -72,7 +71,7 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
   const [period, setPeriod] = React.useState<CeoPeriodPreset>("today");
   const [selectedMonth, setSelectedMonth] = React.useState<string>(() => getCurrentIstMonthKey());
   const [selectedYear, setSelectedYear] = React.useState<string>(() => getTodayIstIso().slice(0, 4));
-  const [criterion, setCriterion] = React.useState<CounsellorRankingCriterion>("overall");
+  const [criterion, setCriterion] = React.useState<CounsellorRankingCriterion>("call_connected");
 
   const monthOptions = React.useMemo(() => {
     const discovered = collectActivityMonths({
@@ -224,10 +223,7 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
                 <tr className="border-b border-border bg-secondary/50 text-muted-foreground">
                   <th className="py-2 pl-3 pr-2 font-medium w-20">Position</th>
                   <th className="py-2 px-2 font-medium">Counsellor</th>
-                  <th className="py-2 px-2 text-right font-medium">{activeMeta.columnHeader}</th>
-                  {criterion !== "overall" ? (
-                    <th className="py-2 pl-2 pr-3 text-right font-medium">Overall Score</th>
-                  ) : null}
+                  <th className="py-2 pl-2 pr-3 text-right font-medium">{activeMeta.columnHeader}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70 bg-white">
@@ -249,16 +245,11 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
                       </span>
                     </td>
                     <td className="py-2.5 px-2 font-semibold text-foreground">{row.fullName}</td>
-                    <td className="py-2.5 px-2 text-right">
+                    <td className="py-2.5 pl-2 pr-3 text-right">
                       <Badge variant="info" className="font-bold tabular-nums">
                         {row.criterionValue} {activeMeta.unitLabel}
                       </Badge>
                     </td>
-                    {criterion !== "overall" ? (
-                      <td className="py-2.5 pl-2 pr-3 text-right font-semibold text-muted-foreground tabular-nums">
-                        {row.score} pts
-                      </td>
-                    ) : null}
                   </tr>
                 ))}
               </tbody>
