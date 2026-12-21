@@ -1,4 +1,8 @@
 export {
+  CeoPeriodFilterControl,
+  type CeoPeriodFilterControlProps,
+} from "./CeoPeriodFilterControl";
+export {
   CompactLeadCard,
   type CompactLeadCardProps,
 } from "./CompactLeadCard";

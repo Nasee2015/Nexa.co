@@ -9,6 +9,7 @@ export {
 } from "./auth-roles";
 export { cn } from "./cn";
 export {
+  buildCeoPeriodOptions,
   buildCounsellorReportSeries,
   buildCrmActivitySeries,
   buildMarketingPeriodSeries,
@@ -17,6 +18,7 @@ export {
   computeCeoStaffComparisonRows,
   computeCounsellorOverallScoreboard,
   computeCounsellorPeriodReport,
+  formatCeoPeriodSummary,
   formatIsoMonthLabel,
   resolveCeoPeriodBounds,
   type BuildCrmActivitySeriesParams,

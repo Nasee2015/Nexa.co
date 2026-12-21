@@ -18,13 +18,17 @@ import type {
   StaffAccountRecord,
 } from "@/types";
 import {
+  buildCeoPeriodOptions,
   cn,
   computeCeoStaffComparisonRows,
+  formatCeoPeriodSummary,
   formatDate,
+  getCurrentIstMonthKey,
   getTodayIstIso,
   resolveCeoPeriodBounds,
   type CeoPeriodPreset,
 } from "@/utils";
+import { CeoPeriodFilterControl } from "./CeoPeriodFilterControl";
 
 export interface CeoStaffComparisonCardProps {
   readonly staffDirectory: readonly StaffAccountRecord[];
@@ -41,13 +45,6 @@ type StageMetricKey =
   | "processingStageCount"
   | "deadStageCount"
   | "admissions";
-
-const PERIOD_TABS: Array<{ key: CeoPeriodPreset; label: string }> = [
-  { key: "today", label: "Today" },
-  { key: "week", label: "Week" },
-  { key: "month", label: "Month" },
-  { key: "year", label: "Year" },
-];
 
 const STAGE_SERIES = [
   {
@@ -90,7 +87,10 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
   admissions,
 }) => {
   const [todayIst] = React.useState(() => getTodayIstIso());
+  const [currentMonthKey] = React.useState(() => getCurrentIstMonthKey());
   const [period, setPeriod] = React.useState<CeoPeriodPreset>("today");
+  const [selectedMonth, setSelectedMonth] = React.useState<string>(() => getCurrentIstMonthKey());
+  const [selectedYear, setSelectedYear] = React.useState<string>(() => getTodayIstIso().slice(0, 4));
   const [stageMetric, setStageMetric] = React.useState<StageMetricKey>("all");
 
   const activeStaff = React.useMemo(
@@ -122,9 +122,22 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
     }
   };
 
+  const periodOptions = React.useMemo(
+    () =>
+      buildCeoPeriodOptions({
+        todayIso: todayIst,
+        currentMonthKey,
+        leads,
+        callLogs,
+        demos,
+        admissions,
+      }),
+    [admissions, callLogs, currentMonthKey, demos, leads, todayIst],
+  );
+
   const bounds = React.useMemo(
-    () => resolveCeoPeriodBounds(period, todayIst),
-    [period, todayIst],
+    () => resolveCeoPeriodBounds(period, todayIst, selectedMonth, selectedYear),
+    [period, selectedMonth, selectedYear, todayIst],
   );
 
   const selectedStaffObjects = React.useMemo(
@@ -174,28 +187,21 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
               Staff Performance &amp; Comparison Graph
             </CardTitle>
             <CardDescription className="text-xs">
-              View any single staff report or compare 2+ staff across Call Connected, Demo Converted, Processing Stage, Dead Stage &amp; Admissions ({formatDate(bounds.startIso)} – {formatDate(bounds.endIso)}).
+              View any single staff report or compare 2+ staff across Call Connected, Demo Converted, Processing Stage, Dead Stage &amp; Admissions ({formatCeoPeriodSummary(period, bounds, formatDate)}).
             </CardDescription>
           </div>
 
-          <div
-            role="group"
-            aria-label="Staff comparison period"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {PERIOD_TABS.map((t) => (
-              <Button
-                key={t.key}
-                type="button"
-                size="sm"
-                variant={period === t.key ? "default" : "outline"}
-                onClick={() => setPeriod(t.key)}
-                className="h-8 px-3 text-xs"
-              >
-                {t.label}
-              </Button>
-            ))}
-          </div>
+          <CeoPeriodFilterControl
+            period={period}
+            onPeriodChange={setPeriod}
+            selectedMonth={selectedMonth}
+            onMonthChange={setSelectedMonth}
+            monthOptions={periodOptions.monthOptions}
+            selectedYear={selectedYear}
+            onYearChange={setSelectedYear}
+            yearOptions={periodOptions.yearOptions}
+            ariaLabel="Staff comparison period"
+          />
         </div>
 
         {/* Multi-select 1+ staff chips */}

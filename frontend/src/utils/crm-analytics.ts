@@ -902,7 +902,7 @@ export function buildCounsellorReportSeries(params: {
   };
 }
 
-export type CeoPeriodPreset = "today" | "week" | "month" | "year";
+export type CeoPeriodPreset = "today" | "week" | "month" | "year" | "total";
 
 export interface CeoOverviewMetrics {
   readonly totalAssignedLeads: number;
@@ -939,6 +939,33 @@ export interface CounsellorOverallScoreboardRow extends CeoStaffComparisonRow {
   readonly criterionValue: number;
 }
 
+export function buildCeoPeriodOptions(params: {
+  todayIso: string;
+  currentMonthKey: string;
+  leads: readonly CrmLeadRecord[];
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): { monthOptions: string[]; yearOptions: string[] } {
+  const discovered = collectActivityMonths({
+    leads: params.leads,
+    followups: [],
+    callLogs: params.callLogs,
+    demos: params.demos,
+    admissions: params.admissions,
+  });
+  const monthSet = new Set([params.currentMonthKey, ...discovered]);
+  const monthOptions = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+
+  const yearSet = new Set([params.todayIso.slice(0, 4)]);
+  for (const m of monthOptions) {
+    yearSet.add(m.slice(0, 4));
+  }
+  const yearOptions = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+
+  return { monthOptions, yearOptions };
+}
+
 export function resolveCeoPeriodBounds(
   preset: CeoPeriodPreset,
   todayIso: string,
@@ -962,8 +989,20 @@ export function resolveCeoPeriodBounds(
       endIso: `${m}-${String(lastDay).padStart(2, "0")}`,
     };
   }
-  const yr = selectedYear && /^\d{4}$/.test(selectedYear) ? selectedYear : todayIso.slice(0, 4);
-  return { startIso: `${yr}-01-01`, endIso: `${yr}-12-31` };
+  if (preset === "year") {
+    const yr = selectedYear && /^\d{4}$/.test(selectedYear) ? selectedYear : todayIso.slice(0, 4);
+    return { startIso: `${yr}-01-01`, endIso: `${yr}-12-31` };
+  }
+  return { startIso: "1970-01-01", endIso: "2099-12-31" };
+}
+
+export function formatCeoPeriodSummary(
+  preset: CeoPeriodPreset,
+  bounds: { startIso: string; endIso: string },
+  formatDateFn: (iso: string) => string,
+): string {
+  if (preset === "total") return "All Time";
+  return `${formatDateFn(bounds.startIso)} – ${formatDateFn(bounds.endIso)}`;
 }
 
 export function computeCeoOverviewMetrics(params: {

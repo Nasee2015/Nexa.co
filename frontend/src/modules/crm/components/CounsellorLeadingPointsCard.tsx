@@ -2,7 +2,6 @@ import * as React from "react";
 import { Award, Trophy } from "lucide-react";
 import {
   Badge,
-  Button,
   Card,
   CardContent,
   CardDescription,
@@ -18,17 +17,18 @@ import type {
   StaffAccountRecord,
 } from "@/types";
 import {
+  buildCeoPeriodOptions,
   cn,
-  collectActivityMonths,
   computeCounsellorOverallScoreboard,
+  formatCeoPeriodSummary,
   formatDate,
-  formatIsoMonthLabel,
   getCurrentIstMonthKey,
   getTodayIstIso,
   resolveCeoPeriodBounds,
   type CeoPeriodPreset,
   type CounsellorRankingCriterion,
 } from "@/utils";
+import { CeoPeriodFilterControl } from "./CeoPeriodFilterControl";
 
 export interface CounsellorLeadingPointsCardProps {
   readonly staffDirectory: readonly StaffAccountRecord[];
@@ -37,13 +37,6 @@ export interface CounsellorLeadingPointsCardProps {
   readonly demos: readonly CrmDemoBookingRecord[];
   readonly admissions: readonly CrmAdmissionRecord[];
 }
-
-const PERIOD_TABS: Array<{ key: CeoPeriodPreset; label: string }> = [
-  { key: "today", label: "Today" },
-  { key: "week", label: "Week" },
-  { key: "month", label: "Month" },
-  { key: "year", label: "Year" },
-];
 
 const CRITERIA_OPTIONS: Array<{
   key: CounsellorRankingCriterion;
@@ -73,25 +66,18 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
   const [selectedYear, setSelectedYear] = React.useState<string>(() => getTodayIstIso().slice(0, 4));
   const [criterion, setCriterion] = React.useState<CounsellorRankingCriterion>("call_connected");
 
-  const monthOptions = React.useMemo(() => {
-    const discovered = collectActivityMonths({
-      leads,
-      followups: [],
-      callLogs,
-      demos,
-      admissions,
-    });
-    const set = new Set([currentMonthKey, ...discovered]);
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [admissions, callLogs, currentMonthKey, demos, leads]);
-
-  const yearOptions = React.useMemo(() => {
-    const set = new Set([todayIst.slice(0, 4)]);
-    for (const m of monthOptions) {
-      set.add(m.slice(0, 4));
-    }
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [monthOptions, todayIst]);
+  const periodOptions = React.useMemo(
+    () =>
+      buildCeoPeriodOptions({
+        todayIso: todayIst,
+        currentMonthKey,
+        leads,
+        callLogs,
+        demos,
+        admissions,
+      }),
+    [admissions, callLogs, currentMonthKey, demos, leads, todayIst],
+  );
 
   const bounds = React.useMemo(
     () => resolveCeoPeriodBounds(period, todayIst, selectedMonth, selectedYear),
@@ -126,60 +112,22 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
               Academic Counsellor Leading Points
             </CardTitle>
             <CardDescription className="text-xs">
-              Ranked by <strong className="text-foreground">{activeMeta.label}</strong> ({formatDate(bounds.startIso)} – {formatDate(bounds.endIso)}).
+              Ranked by <strong className="text-foreground">{activeMeta.label}</strong> ({formatCeoPeriodSummary(period, bounds, formatDate)}).
             </CardDescription>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div
-              role="group"
-              aria-label="Leading points period"
-              className="flex flex-wrap items-center gap-1"
-            >
-              {PERIOD_TABS.map((t) => (
-                <Button
-                  key={t.key}
-                  type="button"
-                  size="sm"
-                  variant={period === t.key ? "default" : "outline"}
-                  onClick={() => setPeriod(t.key)}
-                  className="h-7 px-2.5 text-xs"
-                >
-                  {t.label}
-                </Button>
-              ))}
-            </div>
-
-            {period === "month" ? (
-              <select
-                aria-label="Select month for scoreboard"
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className="h-7 rounded-md border border-border bg-white px-2 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
-              >
-                {monthOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {formatIsoMonthLabel(m)}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-
-            {period === "year" ? (
-              <select
-                aria-label="Select year for scoreboard"
-                value={selectedYear}
-                onChange={(e) => setSelectedYear(e.target.value)}
-                className="h-7 rounded-md border border-border bg-white px-2 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
-              >
-                {yearOptions.map((yr) => (
-                  <option key={yr} value={yr}>
-                    {yr}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-          </div>
+          <CeoPeriodFilterControl
+            period={period}
+            onPeriodChange={setPeriod}
+            selectedMonth={selectedMonth}
+            onMonthChange={setSelectedMonth}
+            monthOptions={periodOptions.monthOptions}
+            selectedYear={selectedYear}
+            onYearChange={setSelectedYear}
+            yearOptions={periodOptions.yearOptions}
+            ariaLabel="Leading points period"
+            compact
+          />
         </div>
 
         {/* Criteria selector */}

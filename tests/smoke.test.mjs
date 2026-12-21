@@ -1362,6 +1362,12 @@ try {
       startIso: "2026-11-01",
       endIso: "2026-11-30",
     })
+    assert.deepEqual(resolveCeoPeriodBounds("year", "2026-12-21", undefined, "2025"), {
+      startIso: "2025-01-01",
+      endIso: "2025-12-31",
+    })
+    const totalBounds = resolveCeoPeriodBounds("total", "2026-12-21")
+    assert.ok(totalBounds.startIso <= "2020-01-01" && totalBounds.endIso >= "2026-12-21")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

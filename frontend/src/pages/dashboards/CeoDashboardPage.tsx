@@ -32,6 +32,7 @@ import {
 } from "@/components";
 import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
+  CeoPeriodFilterControl,
   CeoStaffComparisonCard,
   CounsellorLeadingPointsCard,
   LeadDeleteApprovalCard,
@@ -41,8 +42,10 @@ import {
 import { fetchCrmLeadAssignments } from "@/services";
 import type { CrmLeadRecord, CrmPointTransactionRecord } from "@/types";
 import {
+  buildCeoPeriodOptions,
   computeCeoOverviewMetrics,
   formatDateTime,
+  getCurrentIstMonthKey,
   getTodayIstIso,
   matchesLeadStatusFilter,
   resolveCeoPeriodBounds,
@@ -95,13 +98,15 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [selectedStatusTone, setSelectedStatusTone] = React.useState<string>("all");
+  const [todayIst] = React.useState(() => getTodayIstIso());
+  const [currentMonthKey] = React.useState(() => getCurrentIstMonthKey());
   const [overviewPeriod, setOverviewPeriod] = React.useState<CeoPeriodPreset>("today");
+  const [overviewMonth, setOverviewMonth] = React.useState<string>(() => getCurrentIstMonthKey());
+  const [overviewYear, setOverviewYear] = React.useState<string>(() => getTodayIstIso().slice(0, 4));
   const [overviewStaffId, setOverviewStaffId] = React.useState<string>("all");
   const [leadAssignments, setLeadAssignments] = React.useState<
     Array<{ leadId: string; assignedTo: string; assignedAt: string }>
   >([]);
-
-  const [todayIst] = React.useState(() => getTodayIstIso());
 
   React.useEffect(() => {
     if (!workspace.companyId) return;
@@ -116,9 +121,22 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
     };
   }, [workspace.companyId, workspace.leads.length]);
 
+  const overviewPeriodOptions = React.useMemo(
+    () =>
+      buildCeoPeriodOptions({
+        todayIso: todayIst,
+        currentMonthKey,
+        leads: workspace.leads,
+        callLogs: roleOps.callLogs,
+        demos: roleOps.demos,
+        admissions: roleOps.admissions,
+      }),
+    [currentMonthKey, roleOps.admissions, roleOps.callLogs, roleOps.demos, todayIst, workspace.leads],
+  );
+
   const overviewBounds = React.useMemo(
-    () => resolveCeoPeriodBounds(overviewPeriod, todayIst),
-    [overviewPeriod, todayIst],
+    () => resolveCeoPeriodBounds(overviewPeriod, todayIst, overviewMonth, overviewYear),
+    [overviewMonth, overviewPeriod, overviewYear, todayIst],
   );
 
   const overviewMetrics = React.useMemo(
@@ -298,31 +316,17 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
             className="space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-3 py-2">
-              <div
-                role="group"
-                aria-label="CEO KPI period"
-                className="flex flex-wrap items-center gap-1.5"
-              >
-                {(
-                  [
-                    { key: "today", label: "Today" },
-                    { key: "week", label: "Week" },
-                    { key: "month", label: "Month" },
-                    { key: "year", label: "Year" },
-                  ] as const
-                ).map((tab) => (
-                  <Button
-                    key={tab.key}
-                    type="button"
-                    size="sm"
-                    variant={overviewPeriod === tab.key ? "default" : "outline"}
-                    onClick={() => setOverviewPeriod(tab.key)}
-                    className="h-8 px-3 text-xs"
-                  >
-                    {tab.label}
-                  </Button>
-                ))}
-              </div>
+              <CeoPeriodFilterControl
+                period={overviewPeriod}
+                onPeriodChange={setOverviewPeriod}
+                selectedMonth={overviewMonth}
+                onMonthChange={setOverviewMonth}
+                monthOptions={overviewPeriodOptions.monthOptions}
+                selectedYear={overviewYear}
+                onYearChange={setOverviewYear}
+                yearOptions={overviewPeriodOptions.yearOptions}
+                ariaLabel="CEO KPI period"
+              />
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-muted-foreground">Select Staff:</span>
                 <div className="w-52">
