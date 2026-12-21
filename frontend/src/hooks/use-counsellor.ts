@@ -662,6 +662,8 @@ export function useCounsellorData() {
       const rows = [
         ["Total Assigned Leads", String(m.assignedLeads), rangeLabel],
         ["Total Connected Leads", String(m.connectedLeads), rangeLabel],
+        ["Processing Stage Data", String(m.processingLeads), rangeLabel],
+        ["Stuck Stage Data", String(m.stuckLeads), rangeLabel],
         ["Demo Booked Count", String(m.demosBooked), rangeLabel],
         ["Total Admissions", String(m.admissions), rangeLabel],
         ["Processing Stage Leads Base", String(m.processingStageBase), rangeLabel],

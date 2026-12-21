@@ -535,6 +535,8 @@ export function buildMarketingPeriodSeries(params: {
 export interface CounsellorPeriodReportMetrics {
   readonly assignedLeads: number;
   readonly connectedLeads: number;
+  readonly processingLeads: number;
+  readonly stuckLeads: number;
   readonly demosBooked: number;
   readonly admissions: number;
   readonly processingStageBase: number;
@@ -546,6 +548,8 @@ export interface CounsellorReportGraphBucket {
   readonly label: string;
   readonly assignedLeads: number;
   readonly connectedLeads: number;
+  readonly processingLeads: number;
+  readonly stuckLeads: number;
   readonly demosBooked: number;
   readonly admissions: number;
 }
@@ -615,6 +619,27 @@ export function computeCounsellorPeriodReport(params: {
     }
   }
 
+  // 2b. Processing Stage & Stuck Stage leads active/touched in period
+  const calledInRangeLeadIds = new Set<string>();
+  for (const c of params.callLogs) {
+    if (inRange(toIsoDay(c.interactionDate))) {
+      calledInRangeLeadIds.add(c.leadId);
+    }
+  }
+  const processingLeadsPeriodIds = new Set<string>();
+  const stuckLeadsPeriodIds = new Set<string>();
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    const activityDay = toIsoDay(l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt);
+    const touchedInPeriod = inRange(activityDay) || calledInRangeLeadIds.has(l.id);
+    if (!touchedInPeriod) continue;
+    if (processingSet.has(canonical)) {
+      processingLeadsPeriodIds.add(l.id);
+    } else if (stuckSet.has(canonical)) {
+      stuckLeadsPeriodIds.add(l.id);
+    }
+  }
+
   // 3. Demo Booked Count in period (1 per unique lead)
   const demoLeadIds = new Set<string>();
   for (const d of params.demos) {
@@ -665,6 +690,8 @@ export function computeCounsellorPeriodReport(params: {
   return {
     assignedLeads: assignedLeadIds.size,
     connectedLeads: connectedLeadIds.size,
+    processingLeads: processingLeadsPeriodIds.size,
+    stuckLeads: stuckLeadsPeriodIds.size,
     demosBooked: demoLeadIds.size,
     admissions: admissionLeadIds.size,
     processingStageBase,
@@ -705,6 +732,8 @@ export function buildCounsellorReportSeries(params: {
           label: formatIsoDayLabel(start),
           assignedLeads: metrics.assignedLeads,
           connectedLeads: metrics.connectedLeads,
+          processingLeads: metrics.processingLeads,
+          stuckLeads: metrics.stuckLeads,
           demosBooked: metrics.demosBooked,
           admissions: metrics.admissions,
         },
@@ -722,6 +751,8 @@ export function buildCounsellorReportSeries(params: {
       label: string;
       assignedSet: Set<string>;
       connectedSet: Set<string>;
+      processingSet: Set<string>;
+      stuckSet: Set<string>;
       demoSet: Set<string>;
       admissionSet: Set<string>;
     }
@@ -734,6 +765,8 @@ export function buildCounsellorReportSeries(params: {
       label,
       assignedSet: new Set<string>(),
       connectedSet: new Set<string>(),
+      processingSet: new Set<string>(),
+      stuckSet: new Set<string>(),
       demoSet: new Set<string>(),
       admissionSet: new Set<string>(),
     };
@@ -762,6 +795,7 @@ export function buildCounsellorReportSeries(params: {
   };
 
   const scopedLeadMap = new Map(params.leads.map((l) => [l.id, l]));
+  const processingStageSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
   const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
 
   for (const a of params.assignments) {
@@ -783,16 +817,34 @@ export function buildCounsellorReportSeries(params: {
     const lead = scopedLeadMap.get(c.leadId);
     if (!lead) continue;
     const canonical = resolveLeadCanonicalStage(lead);
-    if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
     const { key, label } = getKeyAndLabel(day);
-    ensureBucket(key, label).connectedSet.add(lead.id);
+    const bucket = ensureBucket(key, label);
+    if (processingStageSet.has(canonical)) {
+      bucket.processingSet.add(lead.id);
+    } else if (stuckSet.has(canonical)) {
+      bucket.stuckSet.add(lead.id);
+    }
+    if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      bucket.connectedSet.add(lead.id);
+    }
   }
   for (const l of params.leads) {
-    const day = toIsoDay(l.lastContactedAt);
-    if (!day || !inRange(day)) continue;
     const canonical = resolveLeadCanonicalStage(l);
+    const actDay = toIsoDay(l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt);
+    if (actDay && inRange(actDay)) {
+      const { key, label } = getKeyAndLabel(actDay);
+      const bucket = ensureBucket(key, label);
+      if (processingStageSet.has(canonical)) {
+        bucket.processingSet.add(l.id);
+      } else if (stuckSet.has(canonical)) {
+        bucket.stuckSet.add(l.id);
+      }
+    }
+
+    const callDay = toIsoDay(l.lastContactedAt);
+    if (!callDay || !inRange(callDay)) continue;
     if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
-    const { key, label } = getKeyAndLabel(day);
+    const { key, label } = getKeyAndLabel(callDay);
     ensureBucket(key, label).connectedSet.add(l.id);
   }
 
@@ -832,6 +884,8 @@ export function buildCounsellorReportSeries(params: {
       label: bucket.label,
       assignedLeads: bucket.assignedSet.size,
       connectedLeads: bucket.connectedSet.size,
+      processingLeads: bucket.processingSet.size,
+      stuckLeads: bucket.stuckSet.size,
       demosBooked: bucket.demoSet.size,
       admissions: bucket.admissionSet.size,
     }));

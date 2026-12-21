@@ -1230,6 +1230,8 @@ try {
     assert.equal(dayReport.chartType, "bar")
     assert.equal(dayReport.metrics.assignedLeads, 1)
     assert.equal(dayReport.metrics.connectedLeads, 3) // r3, r4, r5 (excludes r1 New Enquiry & r2 Switch Off)
+    assert.equal(dayReport.metrics.processingLeads, 2) // r3 Follow-up + r4 Demo Booked
+    assert.equal(dayReport.metrics.stuckLeads, 1) // r2 Switch Off
     assert.equal(dayReport.metrics.demosBooked, 1)
     assert.equal(dayReport.metrics.admissions, 1)
     assert.equal(dayReport.metrics.processingStageBase, 3) // r3 Follow-up + r4 Demo Booked + r5 Admission (excludes r1 & r2)

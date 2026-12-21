@@ -1,6 +1,7 @@
 import * as React from "react";
 import { BarChart3, TrendingUp } from "lucide-react";
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
@@ -28,7 +29,14 @@ export interface CounsellorReportGraphCardProps {
   readonly monthSummary: CounsellorPeriodReportMetrics;
 }
 
-type SeriesKey = "all" | "assignedLeads" | "connectedLeads" | "demosBooked" | "admissions";
+type SeriesKey =
+  | "all"
+  | "assignedLeads"
+  | "connectedLeads"
+  | "processingLeads"
+  | "stuckLeads"
+  | "demosBooked"
+  | "admissions";
 
 const SERIES_DEFS = [
   {
@@ -37,7 +45,6 @@ const SERIES_DEFS = [
     shortLabel: "Assigned",
     color: "#64748B",
     dotClass: "bg-slate-500",
-    barBgClass: "bg-slate-600",
   },
   {
     key: "connectedLeads" as const,
@@ -45,7 +52,20 @@ const SERIES_DEFS = [
     shortLabel: "Connected",
     color: "#2563EB",
     dotClass: "bg-[#2563EB]",
-    barBgClass: "bg-[#2563EB]",
+  },
+  {
+    key: "processingLeads" as const,
+    label: "Processing Stage Data",
+    shortLabel: "Processing",
+    color: "#0EA5E9",
+    dotClass: "bg-[#0EA5E9]",
+  },
+  {
+    key: "stuckLeads" as const,
+    label: "Stuck Stage Data",
+    shortLabel: "Stuck",
+    color: "#0F172A",
+    dotClass: "bg-slate-900",
   },
   {
     key: "demosBooked" as const,
@@ -53,7 +73,6 @@ const SERIES_DEFS = [
     shortLabel: "Demos Booked",
     color: "#D97706",
     dotClass: "bg-[#D97706]",
-    barBgClass: "bg-[#D97706]",
   },
   {
     key: "admissions" as const,
@@ -61,7 +80,6 @@ const SERIES_DEFS = [
     shortLabel: "Admissions",
     color: "#16A34A",
     dotClass: "bg-[#16A34A]",
-    barBgClass: "bg-[#16A34A]",
   },
 ] as const;
 
@@ -90,6 +108,8 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
   const hasAnyMetricValue =
     metrics.assignedLeads > 0 ||
     metrics.connectedLeads > 0 ||
+    metrics.processingLeads > 0 ||
+    metrics.stuckLeads > 0 ||
     metrics.demosBooked > 0 ||
     metrics.admissions > 0;
 
@@ -111,14 +131,19 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
     return peak;
   }, [metrics, visibleSeries]);
 
+  const activeSeriesName =
+    selectedMetric === "all"
+      ? "All Metrics"
+      : SERIES_DEFS.find((s) => s.key === selectedMetric)?.label ?? "Selected Metric";
+
   const chartSubtitle =
     preset === "day"
-      ? `Today Bar Chart (${formatDate(startIso)}) — Assigned, Connected, Demo Booked & Admissions.`
+      ? `Today Bar Chart (${formatDate(startIso)}) — ${activeSeriesName}.`
       : preset === "week"
-        ? `Weekdays Line Chart (${formatDate(startIso)} – ${formatDate(endIso)}) — Comparing weekday performance.`
+        ? `Weekdays Line Chart (${formatDate(startIso)} – ${formatDate(endIso)}) — ${activeSeriesName}.`
         : preset === "month"
-          ? `Monthly Line Chart (${formatDate(startIso)} – ${formatDate(endIso)}) — Day-by-day trend.`
-          : `Trend Line Chart (${preset === "total" ? "All Time" : `${formatDate(startIso)} – ${formatDate(endIso)}`}).`;
+          ? `Monthly Line Chart (${formatDate(startIso)} – ${formatDate(endIso)}) — ${activeSeriesName}.`
+          : `Trend Line Chart (${preset === "total" ? "All Time" : `${formatDate(startIso)} – ${formatDate(endIso)}`}) — ${activeSeriesName}.`;
 
   return (
     <div className="space-y-3">
@@ -155,8 +180,8 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
             </div>
           </div>
 
-          {/* 4 Requested Metric Filter Cards */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {/* 6 Metric Summary Cards (clickable to isolate a graph) */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             {SERIES_DEFS.map((item) => {
               const active = selectedMetric === item.key;
               return (
@@ -174,8 +199,8 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                   )}
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className={cn("h-2.5 w-2.5 rounded-full", item.dotClass)} />
-                    <span className="truncate text-xs font-medium text-muted-foreground">
+                    <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", item.dotClass)} />
+                    <span className="truncate text-[11px] font-medium text-muted-foreground">
                       {item.label}
                     </span>
                   </div>
@@ -186,13 +211,54 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
               );
             })}
           </div>
+
+          {/* Explicit Separate Graph Selector for Week / Month / Day */}
+          <div
+            role="group"
+            aria-label="Select graph to view separately"
+            className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-secondary/30 px-2.5 py-2"
+          >
+            <span className="mr-1 text-[11px] font-semibold text-muted-foreground">
+              Select Graph:
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant={selectedMetric === "all" ? "default" : "outline"}
+              onClick={() => setSelectedMetric("all")}
+              className="h-7 px-2.5 text-[11px]"
+            >
+              All Metrics
+            </Button>
+            {SERIES_DEFS.map((item) => {
+              const active = selectedMetric === item.key;
+              return (
+                <Button
+                  key={item.key}
+                  type="button"
+                  size="sm"
+                  variant={active ? "default" : "outline"}
+                  onClick={() => setSelectedMetric(item.key)}
+                  className="h-7 gap-1.5 px-2.5 text-[11px]"
+                >
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      active ? "bg-white" : item.dotClass,
+                    )}
+                  />
+                  {item.shortLabel}
+                </Button>
+              );
+            })}
+          </div>
         </CardHeader>
 
         <CardContent>
           {!hasAnyMetricValue ? (
             <EmptyState
               title="No Report Activity in Selected Period"
-              description="Assigned leads, connected leads, demos booked, and admissions will display on the graph."
+              description="Assigned leads, connected leads, processing, stuck, demos booked, and admissions will display on the graph."
               className="py-6"
             />
           ) : chartType === "bar" ? (
@@ -200,7 +266,7 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
             <div className="rounded-lg border border-border bg-secondary/20 p-4">
               <div className="overflow-x-auto pb-1">
                 {(() => {
-                  const svgWidth = 560;
+                  const svgWidth = 640;
                   const svgHeight = 230;
                   const padLeft = 36;
                   const padRight = 24;
@@ -209,7 +275,7 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                   const plotWidth = svgWidth - padLeft - padRight;
                   const plotHeight = svgHeight - padTop - padBottom;
                   const barSlot = plotWidth / Math.max(1, visibleSeries.length);
-                  const barWidth = Math.min(72, barSlot * 0.52);
+                  const barWidth = Math.min(72, barSlot * 0.56);
                   const ticks = [maxBarValue, Math.ceil(maxBarValue / 2), 0];
 
                   const getY = (val: number) =>
@@ -220,7 +286,7 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                       role="img"
                       aria-label="Day Report Bar Chart"
                       viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                      className="h-56 w-full min-w-[420px] select-none"
+                      className="h-56 w-full min-w-[460px] select-none"
                     >
                       {ticks.map((tick, tIdx) => {
                         const yPos = getY(tick);
@@ -408,7 +474,7 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                                     stroke="#FFFFFF"
                                     strokeWidth={1.5}
                                   />
-                                  {c.val > 0 && (coords.length <= 12 || isHovered) ? (
+                                  {c.val > 0 && (coords.length <= 12 || isHovered || visibleSeries.length === 1) ? (
                                     <text
                                       x={c.x}
                                       y={Math.max(12, c.y - 8)}
@@ -499,6 +565,18 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                   <td className="py-2 px-3 text-right font-bold text-primary tabular-nums">{todaySummary.connectedLeads}</td>
                   <td className="py-2 px-3 text-right font-bold text-primary tabular-nums">{weekSummary.connectedLeads}</td>
                   <td className="py-2 pl-3 text-right font-bold text-primary tabular-nums">{monthSummary.connectedLeads}</td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-3 font-medium text-sky-700">Processing Stage Data</td>
+                  <td className="py-2 px-3 text-right font-bold text-sky-700 tabular-nums">{todaySummary.processingLeads}</td>
+                  <td className="py-2 px-3 text-right font-bold text-sky-700 tabular-nums">{weekSummary.processingLeads}</td>
+                  <td className="py-2 pl-3 text-right font-bold text-sky-700 tabular-nums">{monthSummary.processingLeads}</td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-3 font-medium text-slate-900">Stuck Stage Data</td>
+                  <td className="py-2 px-3 text-right font-bold text-slate-900 tabular-nums">{todaySummary.stuckLeads}</td>
+                  <td className="py-2 px-3 text-right font-bold text-slate-900 tabular-nums">{weekSummary.stuckLeads}</td>
+                  <td className="py-2 pl-3 text-right font-bold text-slate-900 tabular-nums">{monthSummary.stuckLeads}</td>
                 </tr>
                 <tr>
                   <td className="py-2 pr-3 font-medium text-amber-700">Demo Booked Count</td>
