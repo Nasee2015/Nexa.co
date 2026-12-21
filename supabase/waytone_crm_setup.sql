@@ -2024,8 +2024,8 @@ BEGIN
   ),
   demo_events AS (
     SELECT DISTINCT COALESCE(l.assigned_to, lsh.changed_by) AS staff_uid, lsh.lead_id
-    FROM public.lead_stage_history lsh JOIN public.pipeline_stages ps ON ps.id = lsh.to_stage_id AND ps.company_id = lsh.company_id JOIN public.leads l ON l.id = lsh.lead_id AND l.company_id = lsh.company_id
-    WHERE lsh.company_id = p_company_id AND lower(trim(ps.name)) IN ('demo booked', 'demo scheduled') AND timezone('Asia/Kolkata', lsh.changed_at)::date BETWEEN v_start_date AND v_end_date
+    FROM public.lead_stage_history lsh JOIN public.pipeline_stages ps ON ps.id = lsh.to_stage_id AND ps.company_id = lsh.company_id JOIN public.leads l ON l.id = lsh.lead_id AND l.company_id = lsh.company_id LEFT JOIN public.pipeline_stages cur_ps ON cur_ps.id = l.stage_id AND cur_ps.company_id = l.company_id
+    WHERE lsh.company_id = p_company_id AND lower(trim(ps.name)) IN ('demo booked', 'demo scheduled') AND lower(trim(COALESCE(cur_ps.name, ''))) NOT IN ('new enquiry', 'wrong lead', 'wrong data') AND timezone('Asia/Kolkata', lsh.changed_at)::date BETWEEN v_start_date AND v_end_date
     UNION
     SELECT DISTINCT COALESCE(d.mentor_id, d.counsellor_id) AS staff_uid, d.lead_id
     FROM public.crm_demos d WHERE d.company_id = p_company_id AND d.status <> 'Cancelled' AND timezone('Asia/Kolkata', d.created_at)::date BETWEEN v_start_date AND v_end_date
@@ -2033,12 +2033,12 @@ BEGIN
   demo_counts AS (SELECT staff_uid, COUNT(DISTINCT lead_id) AS demos_count FROM demo_events WHERE staff_uid IS NOT NULL GROUP BY staff_uid),
   admission_events AS (
     SELECT DISTINCT COALESCE(l.assigned_to, lsh.changed_by) AS staff_uid, lsh.lead_id
-    FROM public.lead_stage_history lsh JOIN public.pipeline_stages ps ON ps.id = lsh.to_stage_id AND ps.company_id = lsh.company_id JOIN public.leads l ON l.id = lsh.lead_id AND l.company_id = lsh.company_id
-    WHERE lsh.company_id = p_company_id AND ps.is_won_stage = true AND timezone('Asia/Kolkata', lsh.changed_at)::date BETWEEN v_start_date AND v_end_date
+    FROM public.lead_stage_history lsh JOIN public.pipeline_stages ps ON ps.id = lsh.to_stage_id AND ps.company_id = lsh.company_id JOIN public.leads l ON l.id = lsh.lead_id AND l.company_id = lsh.company_id JOIN public.pipeline_stages cur_ps ON cur_ps.id = l.stage_id AND cur_ps.company_id = l.company_id
+    WHERE lsh.company_id = p_company_id AND ps.is_won_stage = true AND (cur_ps.is_won_stage = true OR l.status = 'Converted') AND timezone('Asia/Kolkata', lsh.changed_at)::date BETWEEN v_start_date AND v_end_date
     UNION
-    SELECT DISTINCT car.counsellor_id AS staff_uid, car.lead_id FROM public.crm_admission_records car WHERE car.company_id = p_company_id AND car.counsellor_id IS NOT NULL AND timezone('Asia/Kolkata', car.created_at)::date BETWEEN v_start_date AND v_end_date
+    SELECT DISTINCT car.counsellor_id AS staff_uid, car.lead_id FROM public.crm_admission_records car JOIN public.leads l ON l.id = car.lead_id AND l.company_id = car.company_id JOIN public.pipeline_stages cur_ps ON cur_ps.id = l.stage_id AND cur_ps.company_id = l.company_id WHERE car.company_id = p_company_id AND car.counsellor_id IS NOT NULL AND (cur_ps.is_won_stage = true OR l.status = 'Converted') AND timezone('Asia/Kolkata', car.created_at)::date BETWEEN v_start_date AND v_end_date
     UNION
-    SELECT DISTINCT pt.mentor_id AS staff_uid, pt.lead_id FROM public.point_transactions pt WHERE pt.company_id = p_company_id AND pt.point_category = 'DemoMentor' AND pt.status = 'Approved' AND pt.mentor_id IS NOT NULL AND pt.lead_id IS NOT NULL AND timezone('Asia/Kolkata', pt.created_at)::date BETWEEN v_start_date AND v_end_date
+    SELECT DISTINCT pt.mentor_id AS staff_uid, pt.lead_id FROM public.point_transactions pt JOIN public.leads l ON l.id = pt.lead_id AND l.company_id = pt.company_id JOIN public.pipeline_stages cur_ps ON cur_ps.id = l.stage_id AND cur_ps.company_id = l.company_id WHERE pt.company_id = p_company_id AND pt.point_category = 'DemoMentor' AND pt.status = 'Approved' AND pt.mentor_id IS NOT NULL AND pt.lead_id IS NOT NULL AND (cur_ps.is_won_stage = true OR l.status = 'Converted') AND timezone('Asia/Kolkata', pt.created_at)::date BETWEEN v_start_date AND v_end_date
   ),
   admission_counts AS (SELECT staff_uid, COUNT(DISTINCT lead_id) AS admissions_count FROM admission_events WHERE staff_uid IS NOT NULL GROUP BY staff_uid),
   pts AS (
