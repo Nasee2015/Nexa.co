@@ -88,7 +88,9 @@ export function useCrmRoleOperations(
           fetchCrmPointTransactions(companyId!, employees),
           fetchRoleScopedDemos(companyId!, session, employees),
           fetchCrmFaqs(companyId!),
-          session!.role === "ceo"
+          session!.role === "ceo" ||
+          session!.role === "marketing_manager" ||
+          session!.role === "academic_counsellor"
             ? fetchCrmStaffDirectory(companyId!)
             : Promise.resolve([]),
           fetchLeadDeleteRequests(companyId!, employees),

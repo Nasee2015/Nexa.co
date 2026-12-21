@@ -312,6 +312,13 @@ export const DEMO_MENTOR_NAV_ITEMS: NavItemConfig[] = [
     description: "Assigned demo students, parent contact info, and session actions.",
   },
   {
+    key: "dm-grab-demos",
+    label: "Grab Demo Students",
+    path: "/mentor/grab-demos",
+    icon: Sparkles,
+    description: "Grab unassigned Demo Booked students directly into your demo schedule.",
+  },
+  {
     key: "dm-student-status",
     label: "Demo Students Status",
     path: "/mentor/student-status",

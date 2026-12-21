@@ -2,6 +2,7 @@ import type {
   AuthenticatedStaffSession,
   CrmAdmissionPaymentMode,
   CrmAdmissionRecord,
+  CrmAvailableDemoBookedStudent,
   CrmAvailableUnassignedLead,
   CrmCallLogRecord,
   CrmDemoBookingRecord,
@@ -982,6 +983,75 @@ export async function selfAssignAvailableLead(
     p_lead_id: leadId,
   });
   if (error) throw new Error(error.message);
+}
+
+export async function fetchAvailableDemoBookedStudents(
+  companyId: string,
+  limit = 50,
+): Promise<CrmAvailableDemoBookedStudent[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_available_demo_booked_students", {
+    p_company_id: companyId,
+    p_limit: limit,
+  });
+
+  if (error || !Array.isArray(data)) return [];
+
+  return data.map((row) => ({
+    leadId: String(row.lead_id),
+    studentId: (row.student_id as string | null | undefined) ?? null,
+    counsellorId: (row.counsellor_id as string | null | undefined) ?? null,
+    counsellorName: String(row.counsellor_name ?? "Counsellor"),
+    studentName: String(row.student_name ?? ""),
+    parentName: String(row.parent_name ?? ""),
+    primaryPhone: String(row.primary_phone ?? ""),
+    courseInterested: String(row.course_interested ?? ""),
+    priority: String(row.priority ?? "NORMAL"),
+    enquiryDate: String(row.enquiry_date ?? ""),
+    createdAt: String(row.created_at ?? ""),
+    notes: String(row.notes ?? ""),
+  }));
+}
+
+export async function grabDemoBookedStudents(
+  companyId: string,
+  limit = 5,
+): Promise<Array<{ demoId: string; leadId: string; studentName: string }>> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("grab_demo_students", {
+    p_company_id: companyId,
+    p_limit: limit,
+  });
+
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data)) return [];
+
+  return data.map((row) => ({
+    demoId: String(row.demo_id),
+    leadId: String(row.lead_id),
+    studentName: String(row.student_name ?? "Student"),
+  }));
+}
+
+export async function selfAssignDemoBookedStudent(
+  companyId: string,
+  leadId: string,
+  scheduledDate?: string | null,
+  scheduledTime = "10:30 AM",
+): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data, error } = await supabase.rpc("self_assign_demo_student", {
+    p_company_id: companyId,
+    p_lead_id: leadId,
+    p_scheduled_date: scheduledDate || null,
+    p_scheduled_time: scheduledTime,
+  });
+
+  if (error) throw new Error(error.message);
+  return String(data ?? "");
 }
 
 export async function submitCounsellorCallReport(input: {

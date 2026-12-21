@@ -16,12 +16,13 @@ import {
   type DataTableColumn,
   type DataTableRowAction,
 } from "@/components";
-import { toast, useAuth, useCrmWorkspace } from "@/hooks";
+import { toast, useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
   CrmHeaderBar,
   LeadDeleteRequestModal,
   LeadFormModal,
   LeadKanbanBoard,
+  ScheduleDemoModal,
   ScheduleFollowupModal,
 } from "@/modules/crm";
 import { changeWaytoneLeadStage, exportCrmLeadsToCsv } from "@/services";
@@ -79,6 +80,7 @@ const VIEW_HEADERS: Record<
 export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }) => {
   const { session } = useAuth();
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
+  const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
   const navigate = useNavigate();
 
   const [viewMode, setViewMode] = React.useState<"list" | "kanban">("list");
@@ -90,7 +92,16 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [editLead, setEditLead] = React.useState<CrmLeadRecord | null>(null);
   const [followupTarget, setFollowupTarget] = React.useState<CrmLeadRecord | null>(null);
+  const [demoAssignTarget, setDemoAssignTarget] = React.useState<CrmLeadRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<CrmLeadRecord | null>(null);
+
+  const availableMentors = React.useMemo(
+    () =>
+      roleOps.staffDirectory.filter(
+        (s) => s.role === "demo_mentor" && s.accountStatus === "active",
+      ),
+    [roleOps.staffDirectory],
+  );
 
   const meta = VIEW_HEADERS[presetView];
   const canExport = hasCrmPermission(workspace.roleKey, "export_leads");
@@ -208,6 +219,19 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
 
   const handleMoveStage = async (leadId: string, toStageId: string) => {
     if (!workspace.companyId) return;
+    const targetStage = workspace.stages.find((s) => s.id === toStageId);
+    const targetLower = (targetStage?.name ?? "").trim().toLowerCase();
+    if (
+      targetLower === "demo booked" ||
+      targetLower === "demo scheduled" ||
+      targetLower === "to demo"
+    ) {
+      const targetLead = workspace.leads.find((l) => l.id === leadId) ?? null;
+      if (targetLead) {
+        setDemoAssignTarget(targetLead);
+        return;
+      }
+    }
     try {
       await changeWaytoneLeadStage(workspace.companyId, leadId, toStageId, "Updated in CRM pipeline");
       toast.success("Stage updated cleanly");
@@ -283,6 +307,7 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
     (): DataTableRowAction<CrmLeadRecord>[] => [
       { label: "View Lead Details", onClick: (item) => navigate(`/crm/leads/${item.id}`) },
       { label: "Edit Lead", onClick: (item) => setEditLead(item) },
+      { label: "Assign Demo Mentor", onClick: (item) => setDemoAssignTarget(item) },
       { label: "Schedule Follow-up", onClick: (item) => setFollowupTarget(item) },
       {
         label: session?.role === "ceo" ? "Delete Permanently" : "Request Delete",
@@ -434,6 +459,17 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
         userRole={session?.role}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
         onCompleted={() => refresh()}
+      />
+
+      <ScheduleDemoModal
+        lead={demoAssignTarget}
+        companyId={workspace.companyId}
+        mentors={availableMentors}
+        onOpenChange={(open) => !open && setDemoAssignTarget(null)}
+        onScheduled={() => {
+          refresh();
+          roleOps.refresh();
+        }}
       />
     </div>
   );

@@ -11,6 +11,7 @@ import {
   PlayCircle,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
   UserCheck,
   Users,
@@ -37,6 +38,7 @@ import {
   ModalHeader,
   ModalTitle,
   PageHeader,
+  PriorityBadge,
   ProgressIndicator,
   SelectField,
   StatusBadge,
@@ -48,8 +50,13 @@ import {
 } from "@/components";
 import { toast, useDemoMentorData } from "@/hooks";
 import { DemoReportModal } from "@/modules/crm";
-import { updateDemoBookingStatus } from "@/services";
+import {
+  grabDemoBookedStudents,
+  selfAssignDemoBookedStudent,
+  updateDemoBookingStatus,
+} from "@/services";
 import type {
+  CrmAvailableDemoBookedStudent,
   CrmDemoBookingRecord,
   CrmDemoReportRecord,
   CrmPointTransactionRecord,
@@ -67,6 +74,7 @@ import {
 
 export type DemoMentorSection =
   | "overview"
+  | "grab-demos"
   | "student-status"
   | "students"
   | "schedule"
@@ -100,6 +108,10 @@ const SECTION_HEADER: Record<DemoMentorSection, { title: string; subtitle: strin
   overview: {
     title: "Demo Mentor Dashboard",
     subtitle: "Compact overview of your assigned demos, today's sessions, and student status.",
+  },
+  "grab-demos": {
+    title: "Grab Demo Students",
+    subtitle: "Demo Booked students awaiting a Demo Mentor. Grab students directly into your schedule.",
   },
   "student-status": {
     title: "Demo Students Status",
@@ -140,6 +152,8 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
   );
   const [detailDemo, setDetailDemo] = React.useState<CrmDemoBookingRecord | null>(null);
   const [updatingDemoId, setUpdatingDemoId] = React.useState<string | null>(null);
+  const [grabbingLeadId, setGrabbingLeadId] = React.useState<string | null>(null);
+  const [isGrabbingBatch, setIsGrabbingBatch] = React.useState(false);
   const [outcomeFilter, setOutcomeFilter] = React.useState<
     "all" | "confirmed" | "pending" | "not_taken"
   >("all");
@@ -157,6 +171,38 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
       toast.error(normalizeErrorMessage(err));
     } finally {
       setUpdatingDemoId(null);
+    }
+  };
+
+  const handleGrabSingleDemo = async (student: CrmAvailableDemoBookedStudent) => {
+    if (!data.workspace.companyId || grabbingLeadId) return;
+    setGrabbingLeadId(student.leadId);
+    try {
+      await selfAssignDemoBookedStudent(data.workspace.companyId, student.leadId);
+      toast.success(`Grabbed ${student.studentName || student.parentName} into your demo schedule!`);
+      data.refreshAll();
+    } catch (err) {
+      toast.error(normalizeErrorMessage(err));
+    } finally {
+      setGrabbingLeadId(null);
+    }
+  };
+
+  const handleGrabNextBatchDemos = async () => {
+    if (!data.workspace.companyId || isGrabbingBatch) return;
+    setIsGrabbingBatch(true);
+    try {
+      const grabbed = await grabDemoBookedStudents(data.workspace.companyId, 5);
+      if (grabbed.length === 0) {
+        toast.info("No unassigned Demo Booked students are available right now.");
+      } else {
+        toast.success(`Grabbed ${grabbed.length} Demo Booked student(s) into your schedule!`);
+      }
+      data.refreshAll();
+    } catch (err) {
+      toast.error(normalizeErrorMessage(err));
+    } finally {
+      setIsGrabbingBatch(false);
     }
   };
 
@@ -459,6 +505,58 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
     { key: "createdAt", header: "Recorded At", cell: (r) => formatDateTime(r.createdAt) },
   ];
 
+  const availableDemoColumns: DataTableColumn<CrmAvailableDemoBookedStudent>[] = [
+    {
+      key: "studentName",
+      header: "Student Name",
+      cell: (row) => (
+        <div>
+          <p className="font-semibold text-foreground">{row.studentName}</p>
+          {row.courseInterested ? (
+            <p className="text-[11px] text-primary">{row.courseInterested}</p>
+          ) : null}
+        </div>
+      ),
+    },
+    { key: "parentName", header: "Parent", cell: (r) => r.parentName || "—" },
+    {
+      key: "primaryPhone",
+      header: "Phone",
+      cell: (r) => formatPhoneNumber(r.primaryPhone),
+    },
+    {
+      key: "counsellorName",
+      header: "Counsellor",
+      cell: (r) => r.counsellorName || "—",
+    },
+    {
+      key: "priority",
+      header: "Priority",
+      cell: (r) => <PriorityBadge priority={r.priority} />,
+    },
+    {
+      key: "notes",
+      header: "Notes",
+      cell: (r) => <p className="max-w-xs truncate text-xs text-muted-foreground">{r.notes || "—"}</p>,
+    },
+    {
+      key: "grab",
+      header: "Action",
+      cell: (row) => (
+        <Button
+          type="button"
+          size="sm"
+          disabled={grabbingLeadId === row.leadId}
+          onClick={() => void handleGrabSingleDemo(row)}
+          className="h-8 gap-1 text-xs"
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          {grabbingLeadId === row.leadId ? "Grabbing..." : "Grab Student"}
+        </Button>
+      ),
+    },
+  ];
+
   const completedTotal = data.scheduleBuckets.completed.length;
   const demoWinRate =
     completedTotal > 0
@@ -503,12 +601,20 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 </Link>
               </Button>
             ) : (
-              <Button asChild size="sm" className="gap-1.5">
-                <Link to="/mentor/student-status">
-                  <UserCheck className="h-4 w-4" aria-hidden="true" />
-                  Demo Students Status ({studentOutcomes.counts.total})
-                </Link>
-              </Button>
+              <>
+                <Button asChild size="sm" className="gap-1.5">
+                  <Link to="/mentor/grab-demos">
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Grab Demo Students ({data.availableDemoStudents.length})
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/mentor/student-status">
+                    <UserCheck className="h-4 w-4" aria-hidden="true" />
+                    Demo Students Status ({studentOutcomes.counts.total})
+                  </Link>
+                </Button>
+              </>
             )}
             <Button type="button" variant="outline" size="sm" onClick={data.refreshAll} className="gap-1.5">
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -607,8 +713,17 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-white px-3 py-2.5"
               >
                 <Button asChild size="sm" className="gap-1.5">
+                  <Link to="/mentor/grab-demos">
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Grab Demo Students
+                    <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
+                      {data.availableDemoStudents.length}
+                    </Badge>
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
                   <Link to="/mentor/student-status">
-                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <UserCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                     Demo Students Status
                     <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
                       {studentOutcomes.counts.pendingAdmission} pending
@@ -660,6 +775,46 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                 </CardContent>
               </Card>
             </>
+          ) : null}
+
+          {section === "grab-demos" ? (
+            <Card className="border-border bg-white shadow-2xs">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Available Demo Booked Students ({data.availableDemoStudents.length})
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Demo Booked students without an assigned mentor. Grab one student or grab the next 5 students directly.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isGrabbingBatch || data.availableDemoStudents.length === 0}
+                  onClick={() => void handleGrabNextBatchDemos()}
+                  className="gap-1.5"
+                >
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isGrabbingBatch ? "Grabbing..." : "Grab Next 5 Demo Students"}
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <DataTable
+                  data={data.availableDemoStudents}
+                  columns={availableDemoColumns}
+                  getRowKey={(r) => r.leadId}
+                  searchable
+                  searchPlaceholder="Search student, parent, phone, course..."
+                  getSearchableText={(r) =>
+                    `${r.studentName} ${r.parentName} ${r.primaryPhone} ${r.courseInterested} ${r.counsellorName}`
+                  }
+                  emptyTitle="No Unassigned Demo Booked Students"
+                  emptyDescription="All Demo Booked students are already assigned to Demo Mentors."
+                />
+              </CardContent>
+            </Card>
           ) : null}
 
           {section === "student-status" ? (

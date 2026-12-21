@@ -36,7 +36,12 @@ import {
   TextInputField,
 } from "@/components";
 import { toast, useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
-import { LeadDeleteRequestModal, LeadFormModal, ScheduleFollowupModal } from "@/modules/crm";
+import {
+  LeadDeleteRequestModal,
+  LeadFormModal,
+  ScheduleDemoModal,
+  ScheduleFollowupModal,
+} from "@/modules/crm";
 import {
   addWaytoneLeadNote,
   changeWaytoneLeadStage,
@@ -110,6 +115,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const [noteText, setNoteText] = React.useState("");
   const [isReassignOpen, setIsReassignOpen] = React.useState(false);
   const [assigneeId, setAssigneeId] = React.useState("");
+  const [isDemoOpen, setIsDemoOpen] = React.useState(false);
   const [isLostOpen, setIsLostOpen] = React.useState(false);
   const [lossReasonId, setLossReasonId] = React.useState("");
   const [lossPresetText, setLossPresetText] = React.useState("");
@@ -247,6 +253,22 @@ export const CrmLeadDetailsPage: React.FC = () => {
     return match ? `call_outcome:${match}` : lead.stageId;
   }, [lead]);
 
+  const availableMentors = React.useMemo(
+    () =>
+      roleOps.staffDirectory.filter(
+        (s) => s.role === "demo_mentor" && s.accountStatus === "active",
+      ),
+    [roleOps.staffDirectory],
+  );
+
+  const activeLeadDemo = React.useMemo(
+    () =>
+      lead
+        ? roleOps.demos.find((d) => d.leadId === lead.id && d.status !== "Cancelled") ?? null
+        : null,
+    [lead, roleOps.demos],
+  );
+
   if (isLoading) {
     return <LoadingState label="Loading lead record..." rows={5} />;
   }
@@ -296,6 +318,17 @@ export const CrmLeadDetailsPage: React.FC = () => {
       } catch (err) {
         toast.error(normalizeErrorMessage(err));
       }
+      return;
+    }
+
+    const targetStageObj = workspace.stages.find((s) => s.id === selectedValue);
+    const targetNameLower = (targetStageObj?.name ?? "").trim().toLowerCase();
+    if (
+      targetNameLower === "demo booked" ||
+      targetNameLower === "demo scheduled" ||
+      targetNameLower === "to demo"
+    ) {
+      setIsDemoOpen(true);
       return;
     }
 
@@ -477,6 +510,21 @@ export const CrmLeadDetailsPage: React.FC = () => {
             ) : null}
             <p><strong>Lead Source:</strong> {lead.sourceName || "—"}</p>
             <p><strong>Assigned Employee:</strong> {lead.assignedToName}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p>
+                <strong>Demo Mentor:</strong>{" "}
+                {activeLeadDemo?.mentorName || "Not Assigned"}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsDemoOpen(true)}
+                className="h-7 px-2 text-xs"
+              >
+                {activeLeadDemo ? "Reassign Demo Mentor" : "Assign Demo Mentor"}
+              </Button>
+            </div>
             <p>
               <strong>Next Follow-up:</strong>{" "}
               {lead.nextFollowupDate
@@ -714,6 +762,18 @@ export const CrmLeadDetailsPage: React.FC = () => {
         employees={workspace.employees}
         onSaved={() => {
           refresh();
+          void loadHistory();
+        }}
+      />
+
+      <ScheduleDemoModal
+        lead={isDemoOpen ? lead : null}
+        companyId={workspace.companyId}
+        mentors={availableMentors}
+        onOpenChange={setIsDemoOpen}
+        onScheduled={() => {
+          refresh();
+          roleOps.refresh();
           void loadHistory();
         }}
       />

@@ -491,6 +491,7 @@ try {
     assert.deepEqual(mentorNavLabels, [
       "Dashboard",
       "My Demo Students",
+      "Grab Demo Students",
       "Demo Students Status",
       "Demo Schedule",
       "Demo Reports",
@@ -1022,6 +1023,7 @@ try {
     assert.equal(mhCustomMonths.totals.admissions, 1)
 
     // Demo Students Status summary (Confirmed vs Pending vs Not Taken Admission)
+    assert.equal(resolveRouteMeta("/mentor/grab-demos").title, "Grab Demo Students")
     assert.equal(resolveRouteMeta("/mentor/student-status").title, "Demo Students Status")
     const demoOutcomeSample = [
       { demoId: "d1", status: "Completed", admissionStatus: "Confirmed", notes: "", hasReport: true },

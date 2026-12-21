@@ -277,7 +277,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const handleStageChange = async (lead: CrmLeadRecord, targetLabel: string) => {
     if (!data.workspace.companyId) return;
 
-    if (targetLabel === "To Demo") {
+    if (
+      targetLabel === "To Demo" ||
+      targetLabel === "Demo Scheduled" ||
+      targetLabel === "Demo Booked"
+    ) {
       setDemoLeadTarget(lead);
       return;
     }

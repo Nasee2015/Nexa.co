@@ -348,3 +348,18 @@ export interface CrmLeadDeleteRequestRecord {
   readonly reviewedAt: string | null;
   readonly createdAt: string;
 }
+
+export interface CrmAvailableDemoBookedStudent {
+  readonly leadId: string;
+  readonly studentId: string | null;
+  readonly counsellorId: string | null;
+  readonly counsellorName: string;
+  readonly studentName: string;
+  readonly parentName: string;
+  readonly primaryPhone: string;
+  readonly courseInterested: string;
+  readonly priority: string;
+  readonly enquiryDate: string;
+  readonly createdAt: string;
+  readonly notes: string;
+}

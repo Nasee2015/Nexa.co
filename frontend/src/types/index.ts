@@ -3,6 +3,7 @@ export type {
   CounsellorReportPeriod,
   CrmAdmissionPaymentMode,
   CrmAdmissionRecord,
+  CrmAvailableDemoBookedStudent,
   CrmAvailableUnassignedLead,
   CrmCallLogRecord,
   CrmDemoBookingRecord,

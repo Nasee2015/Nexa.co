@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  fetchAvailableDemoBookedStudents,
   fetchDemoMentorLeaderboard,
   fetchDemoReports,
   fetchDemoStatusHistory,
 } from "@/services";
 import type {
+  CrmAvailableDemoBookedStudent,
   CrmDemoBookingRecord,
   CrmDemoMentorLeaderboardEntry,
   CrmDemoReportRecord,
@@ -39,6 +41,9 @@ export function useDemoMentorData() {
   const [reports, setReports] = useState<CrmDemoReportRecord[]>([]);
   const [statusHistory, setStatusHistory] = useState<CrmDemoStatusHistoryRecord[]>([]);
   const [mentorLeaderboard, setMentorLeaderboard] = useState<CrmDemoMentorLeaderboardEntry[]>([]);
+  const [availableDemoStudents, setAvailableDemoStudents] = useState<
+    CrmAvailableDemoBookedStudent[]
+  >([]);
   const [extError, setExtError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -60,12 +65,14 @@ export function useDemoMentorData() {
       fetchDemoReports(companyId),
       fetchDemoStatusHistory(companyId),
       fetchDemoMentorLeaderboard(companyId, leaderboardPeriod),
+      fetchAvailableDemoBookedStudents(companyId, 50),
     ])
-      .then(([reps, hist, lb]) => {
+      .then(([reps, hist, lb, availDemos]) => {
         if (cancelled) return;
         setReports(reps);
         setStatusHistory(hist);
         setMentorLeaderboard(lb);
+        setAvailableDemoStudents(availDemos);
         setExtError(null);
       })
       .catch((err) => {
@@ -211,6 +218,7 @@ export function useDemoMentorData() {
     setCustomEndDate,
     dateBounds,
     myDemos,
+    availableDemoStudents,
     filteredDemos,
     scheduleBuckets,
     overview,
