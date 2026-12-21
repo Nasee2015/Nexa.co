@@ -369,8 +369,8 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                       </div>
 
                       <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
-                        <p className="text-[10px] font-medium text-muted-foreground">
-                          Pending to AIM
+                        <p className="truncate text-[10px] font-medium text-muted-foreground">
+                          Pending to AIM ({c.aimType || "Admissions"})
                         </p>
                         <p className="truncate text-base font-bold text-amber-700 tabular-nums">
                           {pendingDisplay}

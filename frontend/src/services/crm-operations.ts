@@ -1839,7 +1839,7 @@ export async function fetchMarketingCampaigns(
   const { data, error } = await supabase
     .from("crm_marketing_campaigns")
     .select(
-      "id, company_id, campaign_name, campaign_type, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
+      "id, company_id, campaign_name, campaign_type, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, aim_type, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
     )
     .eq("company_id", companyId)
     .order("starting_date", { ascending: false })
@@ -1871,6 +1871,7 @@ export async function fetchMarketingCampaigns(
     targetRoi: Number(row.target_roi ?? 0),
     objective: row.objective ?? "",
     aim: row.aim ?? "",
+    aimType: row.aim_type || "Admissions",
     responsibleUserId: row.responsible_user_id ?? null,
     responsibleName: row.responsible_name ?? "",
     amountSpent: Number(row.amount_spent ?? 0),
@@ -1935,6 +1936,7 @@ export interface CreateMarketingCampaignInput {
   targetRoi: number;
   objective: string;
   aim: string;
+  aimType: string;
   responsibleUserId?: string | null;
   responsibleName: string;
 }
@@ -1973,6 +1975,7 @@ export async function createMarketingCampaign(
       target_roi: Number(input.targetRoi) || 0,
       objective: input.objective.trim(),
       aim: input.aim.trim(),
+      aim_type: input.aimType.trim() || "Admissions",
       responsible_user_id: input.responsibleUserId || null,
       responsible_name: input.responsibleName.trim(),
       created_by: uid,

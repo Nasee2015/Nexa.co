@@ -47,10 +47,17 @@ export interface AddMarketingCampaignModalProps {
 }
 
 const CAMPAIGN_TYPE_OPTIONS = [
-  { key: "Lead / Admission", label: "Lead / Admission", defaultObjective: "Lead Generation" },
-  { key: "Followers Increase", label: "Followers Increase Campaign", defaultObjective: "Followers Increase" },
-  { key: "Branding", label: "Branding Campaign", defaultObjective: "Brand Awareness" },
-  { key: "__custom__", label: "Other / Custom", defaultObjective: "Branding & Outreach" },
+  { key: "Lead / Admission", label: "Lead / Admission", defaultObjective: "Lead Generation", defaultAimType: "Admissions" },
+  { key: "Followers Increase", label: "Followers Increase Campaign", defaultObjective: "Followers Increase", defaultAimType: "Count" },
+  { key: "Branding", label: "Branding Campaign", defaultObjective: "Brand Awareness", defaultAimType: "Count" },
+  { key: "__custom__", label: "Other / Custom", defaultObjective: "Branding & Outreach", defaultAimType: "Count" },
+] as const;
+
+const AIM_TYPE_OPTIONS = [
+  { key: "Admissions", label: "Admissions" },
+  { key: "Lead", label: "Lead" },
+  { key: "Count", label: "Count" },
+  { key: "__custom__", label: "Other" },
 ] as const;
 
 const OBJECTIVE_SUGGESTIONS = [
@@ -91,6 +98,8 @@ const AddCampaignFormBody: React.FC<{
   const [numericalGoal, setNumericalGoal] = React.useState("");
   const [targetRoi, setTargetRoi] = React.useState("");
   const [objective, setObjective] = React.useState("Lead Generation");
+  const [aimTypeOption, setAimTypeOption] = React.useState<string>("Admissions");
+  const [customAimType, setCustomAimType] = React.useState("");
   const [aim, setAim] = React.useState("");
   const [responsibleUserId, setResponsibleUserId] = React.useState(
     defaultResponsibleUserId ?? "",
@@ -104,6 +113,11 @@ const AddCampaignFormBody: React.FC<{
     campaignTypeOption === "__custom__"
       ? customCampaignType.trim() || "Custom Campaign"
       : campaignTypeOption;
+
+  const resolvedAimType =
+    aimTypeOption === "__custom__"
+      ? customAimType.trim() || "Custom"
+      : aimTypeOption;
 
   const isFollowersType = resolvedCampaignType.toLowerCase().includes("follower");
   const isBrandingType = resolvedCampaignType.toLowerCase().includes("brand");
@@ -168,6 +182,7 @@ const AddCampaignFormBody: React.FC<{
         targetRoi: Number(targetRoi) || 0,
         objective: objective.trim(),
         aim: aim.trim(),
+        aimType: resolvedAimType,
         responsibleUserId: responsibleUserId || null,
         responsibleName: responsibleName.trim() || "Marketing Head",
       });
@@ -194,6 +209,7 @@ const AddCampaignFormBody: React.FC<{
                 onClick={() => {
                   setCampaignTypeOption(opt.key);
                   setObjective(opt.defaultObjective);
+                  setAimTypeOption(opt.defaultAimType);
                 }}
                 className={cn(
                   "rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors",
@@ -324,18 +340,57 @@ const AddCampaignFormBody: React.FC<{
           </datalist>
         </div>
 
-        <TextInputField
-          label="AIM"
-          placeholder={
-            isFollowersType
-              ? "e.g. 1000 followers"
-              : isBrandingType
-                ? "e.g. 25000 brand reach"
-                : "e.g. 15 admissions"
-          }
-          value={aim}
-          onChange={setAim}
-        />
+        <div className="space-y-2">
+          <div className="space-y-1.5">
+            <Label>AIM Type</Label>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {AIM_TYPE_OPTIONS.map((opt) => {
+                const active = aimTypeOption === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setAimTypeOption(opt.key)}
+                    className={cn(
+                      "rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors",
+                      active
+                        ? "border-primary bg-primary text-white"
+                        : "border-border bg-white text-foreground hover:bg-secondary",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            {aimTypeOption === "__custom__" ? (
+              <TextInputField
+                label="Custom AIM Type"
+                required
+                placeholder="e.g. Demo Bookings / Reach / Shares"
+                value={customAimType}
+                onChange={setCustomAimType}
+              />
+            ) : null}
+          </div>
+
+          <TextInputField
+            label="AIM Target / Goal"
+            placeholder={
+              aimTypeOption === "Lead"
+                ? "e.g. 200 leads"
+                : aimTypeOption === "Count"
+                  ? isFollowersType
+                    ? "e.g. 1000 followers"
+                    : "e.g. 25000 reach"
+                  : aimTypeOption === "__custom__"
+                    ? `e.g. 50 ${customAimType.trim() || "target"}`
+                    : "e.g. 15 admissions"
+            }
+            value={aim}
+            onChange={setAim}
+          />
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

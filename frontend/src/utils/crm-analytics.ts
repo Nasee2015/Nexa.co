@@ -1427,13 +1427,24 @@ export function computeMarketingCampaignTracking(params: {
     const aimNumberMatch = campaign.aim.match(/\d+/);
     const aimTarget = aimNumberMatch ? Number(aimNumberMatch[0]) : null;
     const aimLower = campaign.aim.toLowerCase();
-    const isAdmissionFocusedCampaign =
-      (campaign.campaignType || "Lead / Admission").toLowerCase().includes("admission") &&
-      !aimLower.includes("lead") &&
-      !aimLower.includes("data") &&
-      !aimLower.includes("enquir");
-    const aimUsesAdmission =
-      aimLower.includes("adm") || (isAdmissionFocusedCampaign && !aimLower.includes("follower"));
+    const aimTypeLower = (campaign.aimType || "").trim().toLowerCase();
+    let aimUsesAdmission: boolean;
+    if (aimTypeLower === "lead" || aimTypeLower === "count") {
+      aimUsesAdmission = false;
+    } else if (aimTypeLower === "admissions") {
+      aimUsesAdmission =
+        !aimLower.includes("lead") && !aimLower.includes("follower");
+    } else if (aimTypeLower) {
+      aimUsesAdmission = aimTypeLower.includes("adm");
+    } else {
+      const isAdmissionFocusedCampaign =
+        (campaign.campaignType || "Lead / Admission").toLowerCase().includes("admission") &&
+        !aimLower.includes("lead") &&
+        !aimLower.includes("data") &&
+        !aimLower.includes("enquir");
+      aimUsesAdmission =
+        aimLower.includes("adm") || (isAdmissionFocusedCampaign && !aimLower.includes("follower"));
+    }
     const pendingToAim =
       aimTarget !== null
         ? Math.max(0, aimTarget - (aimUsesAdmission ? matchedAdmissions : totalDataCollected))

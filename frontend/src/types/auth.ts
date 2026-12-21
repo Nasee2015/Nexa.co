@@ -388,6 +388,7 @@ export interface CrmMarketingCampaignRecord {
   readonly targetRoi: number;
   readonly objective: string;
   readonly aim: string;
+  readonly aimType: string;
   readonly responsibleUserId: string | null;
   readonly responsibleName: string;
   readonly amountSpent: number;

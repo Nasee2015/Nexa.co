@@ -2276,6 +2276,7 @@ CREATE TABLE IF NOT EXISTS public.crm_marketing_campaigns (
   target_roi numeric(10, 2) NOT NULL DEFAULT 0,
   objective text NOT NULL DEFAULT '',
   aim text NOT NULL DEFAULT '',
+  aim_type text NOT NULL DEFAULT 'Admissions',
   responsible_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   responsible_name text NOT NULL DEFAULT '',
   amount_spent numeric(12, 2) NOT NULL DEFAULT 0 CHECK (amount_spent >= 0),
