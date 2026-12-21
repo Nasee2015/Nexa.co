@@ -171,10 +171,10 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
-              Staff Performance Comparison Graph
+              Staff Performance &amp; Comparison Graph
             </CardTitle>
             <CardDescription className="text-xs">
-              Compare 2 or more selected staff across Call Connected, Demo Converted, Processing Stage, Dead Stage &amp; Admissions ({formatDate(bounds.startIso)} – {formatDate(bounds.endIso)}).
+              View any single staff report or compare 2+ staff across Call Connected, Demo Converted, Processing Stage, Dead Stage &amp; Admissions ({formatDate(bounds.startIso)} – {formatDate(bounds.endIso)}).
             </CardDescription>
           </div>
 
@@ -198,14 +198,14 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
           </div>
         </div>
 
-        {/* Multi-select 2+ staff chips */}
+        {/* Multi-select 1+ staff chips */}
         <div className="space-y-1.5 rounded-lg border border-border bg-secondary/30 p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
               <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              Select Staff to Compare ({selectedStaffIds.length} selected)
+              Select Staff ({selectedStaffIds.length} selected)
             </span>
-            {activeStaff.length >= 2 ? (
+            {activeStaff.length >= 1 ? (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -214,13 +214,25 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
                 >
                   Select All
                 </button>
+                {activeStaff.length >= 2 ? (
+                  <>
+                    <span className="text-muted-foreground">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setManualSelectedIds(activeStaff.slice(0, 2).map((s) => s.userId))}
+                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
+                    >
+                      Top 2
+                    </button>
+                  </>
+                ) : null}
                 <span className="text-muted-foreground">·</span>
                 <button
                   type="button"
-                  onClick={() => setManualSelectedIds(activeStaff.slice(0, 2).map((s) => s.userId))}
+                  onClick={() => setManualSelectedIds([])}
                   className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline"
                 >
-                  Top 2
+                  Clear
                 </button>
               </div>
             ) : null}
@@ -247,11 +259,6 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
               );
             })}
           </div>
-          {selectedStaffIds.length < 2 ? (
-            <p className="text-[11px] font-medium text-amber-700">
-              Select at least 2 staff members to compare side by side.
-            </p>
-          ) : null}
         </div>
 
         {/* Stage Filter Switcher */}
@@ -287,119 +294,216 @@ export const CeoStaffComparisonCard: React.FC<CeoStaffComparisonCardProps> = ({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {comparisonRows.length < 2 ? (
+        {comparisonRows.length === 0 ? (
           <EmptyState
-            title="Select 2 or More Staff"
-            description="Check at least two staff members above to compare their call connected, demo, processing, dead stage, and admission reports."
+            title="Select 1 or More Staff"
+            description="Check any staff member above to view their individual report, or select multiple staff to compare side by side."
             className="py-6"
           />
         ) : (
           <>
             <div className="overflow-x-auto rounded-lg border border-border bg-secondary/20 p-3">
-              {(() => {
-                const groupCount = comparisonRows.length;
-                const seriesCount = visibleSeries.length;
-                const groupWidth = Math.max(90, seriesCount * 22 + 34);
-                const padLeft = 36;
-                const padRight = 20;
-                const padTop = 26;
-                const padBottom = 40;
-                const svgWidth = Math.max(520, padLeft + padRight + groupCount * groupWidth);
-                const svgHeight = 230;
-                const plotHeight = svgHeight - padTop - padBottom;
-                const barWidth = Math.min(28, (groupWidth - 24) / Math.max(1, seriesCount) - 3);
-                const ticks = [maxYValue, Math.ceil(maxYValue / 2), 0];
-                const getY = (val: number) =>
-                  padTop + plotHeight - (val / maxYValue) * plotHeight;
+              {comparisonRows.length === 1
+                ? (() => {
+                    const row = comparisonRows[0];
+                    const seriesCount = visibleSeries.length;
+                    const svgWidth = 600;
+                    const svgHeight = 230;
+                    const padLeft = 36;
+                    const padRight = 24;
+                    const padTop = 28;
+                    const padBottom = 42;
+                    const plotWidth = svgWidth - padLeft - padRight;
+                    const plotHeight = svgHeight - padTop - padBottom;
+                    const slotW = plotWidth / Math.max(1, seriesCount);
+                    const barW = Math.min(68, slotW * 0.54);
+                    const ticks = [maxYValue, Math.ceil(maxYValue / 2), 0];
+                    const getY = (val: number) =>
+                      padTop + plotHeight - (val / maxYValue) * plotHeight;
 
-                return (
-                  <svg
-                    role="img"
-                    aria-label="CEO Staff Comparison Grouped Bar Graph"
-                    viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-                    className="h-56 w-full min-w-[460px] select-none"
-                  >
-                    {ticks.map((tick, tIdx) => {
-                      const yPos = getY(tick);
-                      return (
-                        <g key={`${tIdx}-${tick}`}>
-                          <line
-                            x1={padLeft}
-                            x2={svgWidth - padRight}
-                            y1={yPos}
-                            y2={yPos}
-                            stroke="#E2E8F0"
-                            strokeDasharray="4 4"
-                            strokeWidth={1}
-                          />
-                          <text
-                            x={padLeft - 8}
-                            y={yPos + 3.5}
-                            textAnchor="end"
-                            fill="#64748B"
-                            fontSize="10"
-                          >
-                            {tick}
-                          </text>
-                        </g>
-                      );
-                    })}
-
-                    {comparisonRows.map((row, gIdx) => {
-                      const groupStart = padLeft + gIdx * groupWidth;
-                      const groupCenter = groupStart + groupWidth / 2;
-                      const barsTotalWidth = seriesCount * barWidth + (seriesCount - 1) * 3;
-                      const firstBarX = groupCenter - barsTotalWidth / 2;
-                      return (
-                        <g key={row.userId}>
-                          {visibleSeries.map((s, sIdx) => {
-                            const val = row[s.key];
-                            const xPos = firstBarX + sIdx * (barWidth + 3);
-                            const yPos = getY(val);
-                            const barHeight = Math.max(2, padTop + plotHeight - yPos);
+                    return (
+                      <div className="space-y-1.5">
+                        <p className="px-1 text-xs font-semibold text-foreground">
+                          Single Staff Report — {row.fullName}
+                        </p>
+                        <svg
+                          role="img"
+                          aria-label={`Staff Report Graph for ${row.fullName}`}
+                          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                          className="h-56 w-full min-w-[440px] select-none"
+                        >
+                          {ticks.map((tick, tIdx) => {
+                            const yPos = getY(tick);
                             return (
-                              <g key={`${row.userId}-${s.key}`}>
-                                <rect
-                                  x={xPos}
-                                  y={yPos}
-                                  width={barWidth}
-                                  height={barHeight}
-                                  rx={4}
-                                  fill={s.color}
+                              <g key={`${tIdx}-${tick}`}>
+                                <line
+                                  x1={padLeft}
+                                  x2={svgWidth - padRight}
+                                  y1={yPos}
+                                  y2={yPos}
+                                  stroke="#E2E8F0"
+                                  strokeDasharray="4 4"
+                                  strokeWidth={1}
                                 />
-                                {val > 0 || visibleSeries.length === 1 ? (
-                                  <text
-                                    x={xPos + barWidth / 2}
-                                    y={Math.max(12, yPos - 5)}
-                                    textAnchor="middle"
-                                    fill="#1E293B"
-                                    fontSize="10"
-                                    fontWeight="700"
-                                  >
-                                    {val}
-                                  </text>
-                                ) : null}
+                                <text
+                                  x={padLeft - 8}
+                                  y={yPos + 3.5}
+                                  textAnchor="end"
+                                  fill="#64748B"
+                                  fontSize="10"
+                                >
+                                  {tick}
+                                </text>
                               </g>
                             );
                           })}
-                          <text
-                            x={groupCenter}
-                            y={svgHeight - 14}
-                            textAnchor="middle"
-                            fill="#334155"
-                            fontSize="11"
-                            fontWeight="600"
-                          >
-                            {row.fullName.length > 14
-                              ? `${row.fullName.slice(0, 13)}…`
-                              : row.fullName}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
-                );
-              })()}
+                          {visibleSeries.map((s, idx) => {
+                            const val = row[s.key];
+                            const centerX = padLeft + idx * slotW + slotW / 2;
+                            const xPos = centerX - barW / 2;
+                            const yPos = getY(val);
+                            const barHeight = Math.max(2, padTop + plotHeight - yPos);
+                            return (
+                              <g key={s.key}>
+                                <rect
+                                  x={xPos}
+                                  y={yPos}
+                                  width={barW}
+                                  height={barHeight}
+                                  rx={6}
+                                  fill={s.color}
+                                />
+                                <text
+                                  x={centerX}
+                                  y={Math.max(14, yPos - 6)}
+                                  textAnchor="middle"
+                                  fill="#1E293B"
+                                  fontSize="12"
+                                  fontWeight="700"
+                                >
+                                  {val}
+                                </text>
+                                <text
+                                  x={centerX}
+                                  y={svgHeight - 16}
+                                  textAnchor="middle"
+                                  fill="#334155"
+                                  fontSize="11"
+                                  fontWeight="600"
+                                >
+                                  {s.label}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      </div>
+                    );
+                  })()
+                : (() => {
+                    const groupCount = comparisonRows.length;
+                    const seriesCount = visibleSeries.length;
+                    const groupWidth = Math.max(90, seriesCount * 22 + 34);
+                    const padLeft = 36;
+                    const padRight = 20;
+                    const padTop = 26;
+                    const padBottom = 40;
+                    const svgWidth = Math.max(520, padLeft + padRight + groupCount * groupWidth);
+                    const svgHeight = 230;
+                    const plotHeight = svgHeight - padTop - padBottom;
+                    const barWidth = Math.min(28, (groupWidth - 24) / Math.max(1, seriesCount) - 3);
+                    const ticks = [maxYValue, Math.ceil(maxYValue / 2), 0];
+                    const getY = (val: number) =>
+                      padTop + plotHeight - (val / maxYValue) * plotHeight;
+
+                    return (
+                      <svg
+                        role="img"
+                        aria-label="CEO Staff Comparison Grouped Bar Graph"
+                        viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+                        className="h-56 w-full min-w-[460px] select-none"
+                      >
+                        {ticks.map((tick, tIdx) => {
+                          const yPos = getY(tick);
+                          return (
+                            <g key={`${tIdx}-${tick}`}>
+                              <line
+                                x1={padLeft}
+                                x2={svgWidth - padRight}
+                                y1={yPos}
+                                y2={yPos}
+                                stroke="#E2E8F0"
+                                strokeDasharray="4 4"
+                                strokeWidth={1}
+                              />
+                              <text
+                                x={padLeft - 8}
+                                y={yPos + 3.5}
+                                textAnchor="end"
+                                fill="#64748B"
+                                fontSize="10"
+                              >
+                                {tick}
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        {comparisonRows.map((row, gIdx) => {
+                          const groupStart = padLeft + gIdx * groupWidth;
+                          const groupCenter = groupStart + groupWidth / 2;
+                          const barsTotalWidth = seriesCount * barWidth + (seriesCount - 1) * 3;
+                          const firstBarX = groupCenter - barsTotalWidth / 2;
+                          return (
+                            <g key={row.userId}>
+                              {visibleSeries.map((s, sIdx) => {
+                                const val = row[s.key];
+                                const xPos = firstBarX + sIdx * (barWidth + 3);
+                                const yPos = getY(val);
+                                const barHeight = Math.max(2, padTop + plotHeight - yPos);
+                                return (
+                                  <g key={`${row.userId}-${s.key}`}>
+                                    <rect
+                                      x={xPos}
+                                      y={yPos}
+                                      width={barWidth}
+                                      height={barHeight}
+                                      rx={4}
+                                      fill={s.color}
+                                    />
+                                    {val > 0 || visibleSeries.length === 1 ? (
+                                      <text
+                                        x={xPos + barWidth / 2}
+                                        y={Math.max(12, yPos - 5)}
+                                        textAnchor="middle"
+                                        fill="#1E293B"
+                                        fontSize="10"
+                                        fontWeight="700"
+                                      >
+                                        {val}
+                                      </text>
+                                    ) : null}
+                                  </g>
+                                );
+                              })}
+                              <text
+                                x={groupCenter}
+                                y={svgHeight - 14}
+                                textAnchor="middle"
+                                fill="#334155"
+                                fontSize="11"
+                                fontWeight="600"
+                              >
+                                {row.fullName.length > 14
+                                  ? `${row.fullName.slice(0, 13)}…`
+                                  : row.fullName}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    );
+                  })()}
             </div>
 
             <div className="overflow-x-auto">
