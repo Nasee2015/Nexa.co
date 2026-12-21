@@ -60,6 +60,7 @@ try {
     buildCounsellorReportSeries,
     computeCeoOverviewMetrics,
     computeCeoStaffComparisonRows,
+    computeCounsellorOverallScoreboard,
     computeCounsellorDailyStats,
     computeCounsellorPeriodReport,
     resolveCeoPeriodBounds,
@@ -1316,6 +1317,29 @@ try {
     assert.equal(staffCmp[0].deadStageCount, 1)
     assert.equal(staffCmp[1].demoConverted, 1)
     assert.equal(staffCmp[1].admissions, 1)
+
+    // Academic Counsellor Overall Scoreboard (+1 Call Connect, +2 Processing, +5 Demo, +10 Admission, -1 Stuck, -1 Dead)
+    const overallScoreboard = computeCounsellorOverallScoreboard({
+      startIso: "2026-12-21",
+      endIso: "2026-12-21",
+      staffDirectory: [
+        { userId: "u1", fullName: "Counsellor One", role: "academic_counsellor", accountStatus: "active" },
+        { userId: "u2", fullName: "Counsellor Two", role: "academic_counsellor", accountStatus: "active" },
+        { userId: "m1", fullName: "Mentor", role: "demo_mentor", accountStatus: "active" },
+      ],
+      leads: ceoLeadsSample,
+      callLogs: [
+        { leadId: "c1", employeeId: "u1", interactionDate: "2026-12-21T09:00:00Z" },
+        { leadId: "c3", employeeId: "u1", interactionDate: "2026-12-21T10:00:00Z" },
+      ],
+      demos: [{ leadId: "c4", counsellorId: "u2", mentorId: "m1", assignedDate: "2026-12-21", scheduledDate: "2026-12-22" }],
+      admissions: [{ leadId: "c5", counsellorId: "u2", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(overallScoreboard.length, 2) // Excludes Mentor
+    assert.equal(overallScoreboard[0].userId, "u2") // u2 has Connected(2)+Proc(1)+Demo(1)+Adm(1) = 2+2+5+10 = 19 pts
+    assert.equal(overallScoreboard[0].score, 19)
+    assert.equal(overallScoreboard[1].userId, "u1") // u1 has Connected(2)+Proc(1)-Dead(1) = 2+2-1 = 3 pts
+    assert.equal(overallScoreboard[1].score, 3)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

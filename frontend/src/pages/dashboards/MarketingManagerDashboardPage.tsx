@@ -46,6 +46,7 @@ import {
 } from "@/hooks";
 import {
   CounsellorDetailModal,
+  CounsellorLeadingPointsCard,
   CrmActivityGraphCard,
   LeaderboardCard,
   LeadDeleteRequestModal,
@@ -788,6 +789,14 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
 
                 {renderUnassignedQueueCard(6)}
               </div>
+
+              <CounsellorLeadingPointsCard
+                staffDirectory={data.roleOps.staffDirectory}
+                leads={data.teamLeads}
+                callLogs={data.roleOps.callLogs}
+                demos={data.roleOps.demos}
+                admissions={data.roleOps.admissions}
+              />
             </>
           ) : null}
 
@@ -975,12 +984,21 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
           ) : null}
 
           {showLeaderboardSection ? (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <LeaderboardCard
-                entries={data.roleOps.leaderboard}
-                currentUserId={data.session?.userId ?? null}
-                title="Team Points & Leaderboard"
+            <div className="space-y-4">
+              <CounsellorLeadingPointsCard
+                staffDirectory={data.roleOps.staffDirectory}
+                leads={data.teamLeads}
+                callLogs={data.roleOps.callLogs}
+                demos={data.roleOps.demos}
+                admissions={data.roleOps.admissions}
               />
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <LeaderboardCard
+                  entries={data.roleOps.leaderboard}
+                  currentUserId={data.session?.userId ?? null}
+                  title="Team Points & Leaderboard"
+                />
 
               <Card className="border-border bg-white shadow-2xs">
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -1020,6 +1038,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                   )}
                 </CardContent>
               </Card>
+              </div>
             </div>
           ) : null}
 

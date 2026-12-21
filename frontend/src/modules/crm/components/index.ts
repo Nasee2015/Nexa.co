@@ -3,6 +3,10 @@ export {
   type CompactLeadCardProps,
 } from "./CompactLeadCard";
 export {
+  CounsellorLeadingPointsCard,
+  type CounsellorLeadingPointsCardProps,
+} from "./CounsellorLeadingPointsCard";
+export {
   CeoStaffComparisonCard,
   type CeoStaffComparisonCardProps,
 } from "./CeoStaffComparisonCard";

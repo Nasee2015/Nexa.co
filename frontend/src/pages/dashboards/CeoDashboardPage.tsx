@@ -33,6 +33,7 @@ import {
 import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
   CeoStaffComparisonCard,
+  CounsellorLeadingPointsCard,
   LeadDeleteApprovalCard,
   LeadFormModal,
   SourcePieChartCard,
@@ -41,7 +42,6 @@ import { fetchCrmLeadAssignments } from "@/services";
 import type { CrmLeadRecord, CrmPointTransactionRecord } from "@/types";
 import {
   computeCeoOverviewMetrics,
-  computeCounsellorAdmissionLeaderboard,
   formatDateTime,
   getTodayIstIso,
   matchesLeadStatusFilter,
@@ -158,16 +158,6 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
   const pendingDeleteCount = React.useMemo(
     () => roleOps.leadDeleteRequests.filter((r) => r.status === "Pending").length,
     [roleOps.leadDeleteRequests],
-  );
-
-  const counsellorLeaderboard = React.useMemo(
-    () =>
-      computeCounsellorAdmissionLeaderboard(
-        roleOps.staffDirectory,
-        workspace.leads,
-        roleOps.admissions,
-      ),
-    [roleOps.staffDirectory, workspace.leads, roleOps.admissions],
   );
 
   const leadStatusBreakdown = React.useMemo(() => {
@@ -417,50 +407,13 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
           <div className="grid gap-4 lg:grid-cols-2">
             <SourcePieChartCard leads={workspace.leads} sources={workspace.sources} />
 
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Award className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Academic Counsellor Leading Points
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Admission-based ranking for Academic Counsellors only (1 Admission = 10 Points).
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {counsellorLeaderboard.length === 0 ? (
-                  <EmptyState
-                    title="No Academic Counsellors Found"
-                    description="Active Academic Counsellor staff accounts will be ranked here."
-                    className="py-6"
-                  />
-                ) : (
-                  <div className="divide-y divide-border rounded-lg border border-border bg-secondary/40">
-                    {counsellorLeaderboard.map((row) => (
-                      <div
-                        key={row.userId}
-                        className="flex items-center justify-between px-3.5 py-2.5 text-sm"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-foreground border border-border">
-                            {row.rank}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-foreground">{row.fullName}</p>
-                            <p className="text-[11px] text-muted-foreground">
-                              {row.admissionsCount} Admission{row.admissionsCount === 1 ? "" : "s"}
-                            </p>
-                          </div>
-                        </div>
-                        <Badge variant="info" className="shrink-0 tabular-nums">
-                          {row.points} pts
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+            <CounsellorLeadingPointsCard
+              staffDirectory={roleOps.staffDirectory}
+              leads={workspace.leads}
+              callLogs={roleOps.callLogs}
+              demos={roleOps.demos}
+              admissions={roleOps.admissions}
+            />
           </div>
         </>
       ) : null}

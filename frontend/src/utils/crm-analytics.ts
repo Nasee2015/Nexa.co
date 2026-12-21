@@ -920,8 +920,14 @@ export interface CeoStaffComparisonRow {
   readonly callConnected: number;
   readonly demoConverted: number;
   readonly processingStageCount: number;
+  readonly stuckStageCount: number;
   readonly deadStageCount: number;
   readonly admissions: number;
+}
+
+export interface CounsellorOverallScoreboardRow extends CeoStaffComparisonRow {
+  readonly rank: number;
+  readonly score: number;
 }
 
 export function resolveCeoPeriodBounds(
@@ -1113,6 +1119,7 @@ export function computeCeoStaffComparisonRows(params: {
     }
 
     const processingIds = new Set<string>();
+    const stuckIds = new Set<string>();
     const deadIds = new Set<string>();
     for (const l of ownedLeads) {
       const c = resolveLeadCanonicalStage(l);
@@ -1122,6 +1129,8 @@ export function computeCeoStaffComparisonRows(params: {
       if (!touched) continue;
       if (processingSet.has(c)) {
         processingIds.add(l.id);
+      } else if (stuckSet.has(c)) {
+        stuckIds.add(l.id);
       } else if (deadSet.has(c)) {
         deadIds.add(l.id);
       }
@@ -1148,8 +1157,71 @@ export function computeCeoStaffComparisonRows(params: {
       callConnected: connectedLeadIds.size,
       demoConverted: demoIds.size,
       processingStageCount: processingIds.size,
+      stuckStageCount: stuckIds.size,
       deadStageCount: deadIds.size,
       admissions: admissionIds.size,
     };
   });
+}
+
+export function computeCounsellorOverallScoreboard(params: {
+  startIso: string;
+  endIso: string;
+  staffDirectory: ReadonlyArray<{
+    userId: string;
+    fullName: string;
+    role: string;
+    accountStatus: string;
+  }>;
+  leads: readonly CrmLeadRecord[];
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CounsellorOverallScoreboardRow[] {
+  const counsellors = params.staffDirectory.filter(
+    (s) => s.accountStatus === "active" && s.role === "academic_counsellor",
+  );
+
+  const baseRows = computeCeoStaffComparisonRows({
+    startIso: params.startIso,
+    endIso: params.endIso,
+    staffList: counsellors,
+    leads: params.leads,
+    callLogs: params.callLogs,
+    demos: params.demos,
+    admissions: params.admissions,
+  });
+
+  const scored = baseRows
+    .map((r) => {
+      const rawScore =
+        r.callConnected * 1 +
+        r.processingStageCount * 2 +
+        r.demoConverted * 5 +
+        r.admissions * 10 -
+        r.stuckStageCount * 1 -
+        r.deadStageCount * 1;
+      return {
+        ...r,
+        score: Math.max(0, rawScore),
+      };
+    })
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.admissions !== a.admissions) return b.admissions - a.admissions;
+      if (b.demoConverted !== a.demoConverted) return b.demoConverted - a.demoConverted;
+      if (b.processingStageCount !== a.processingStageCount) {
+        return b.processingStageCount - a.processingStageCount;
+      }
+      if (b.callConnected !== a.callConnected) return b.callConnected - a.callConnected;
+      const aNeg = a.stuckStageCount + a.deadStageCount;
+      const bNeg = b.stuckStageCount + b.deadStageCount;
+      if (aNeg !== bNeg) return aNeg - bNeg;
+      return a.fullName.localeCompare(b.fullName);
+    });
+
+  return scored.map((row, idx) => ({
+    ...row,
+    rank: idx + 1,
+  }));
 }
