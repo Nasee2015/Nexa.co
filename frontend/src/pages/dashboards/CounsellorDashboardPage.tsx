@@ -925,15 +925,34 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 className="grid grid-cols-2 gap-2 sm:grid-cols-5"
               >
                 {[
-                  { label: "My Leads", value: data.overview.myTotalLeads, tone: "text-foreground" },
-                  { label: "Follow-ups Today", value: data.overview.followupsToday, tone: "text-primary" },
                   {
-                    label: "Overdue",
-                    value: data.overview.overdueCount,
-                    tone: data.overview.overdueCount > 0 ? "text-destructive" : "text-foreground",
+                    label: "Connected Leads Today",
+                    value: data.overview.connectedLeadsToday,
+                    tone: "text-primary",
                   },
-                  { label: "Demos Booked", value: data.overview.demoBookings, tone: "text-foreground" },
-                  { label: "Admissions", value: data.overview.admissionWon, tone: "text-emerald-700" },
+                  {
+                    label: "Pending Calls (Assigned)",
+                    value: data.overview.pendingCallsTodayAssigned,
+                    tone:
+                      data.overview.pendingCallsTodayAssigned > 0
+                        ? "text-amber-700"
+                        : "text-foreground",
+                  },
+                  {
+                    label: "Processing Stage",
+                    value: data.overview.processingStageCount,
+                    tone: "text-foreground",
+                  },
+                  {
+                    label: "Demo Converted Today",
+                    value: data.overview.demoConvertedToday,
+                    tone: "text-amber-700",
+                  },
+                  {
+                    label: "Admissions Today",
+                    value: data.overview.admissionsToday,
+                    tone: "text-emerald-700",
+                  },
                 ].map((stat) => (
                   <div
                     key={stat.label}

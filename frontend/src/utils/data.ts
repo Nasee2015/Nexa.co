@@ -1,3 +1,5 @@
+import { toIstDateIso } from "./date";
+
 export interface PaginationSlice<T> {
   items: T[];
   totalItems: number;
@@ -792,4 +794,105 @@ export function buildCounsellorTodayReportText(
     `Pending Followup except stuck stage :- ${summary.pendingFollowupExceptStuck}`,
     `Pending Calls in assigned data :- ${summary.pendingCallsInAssignedData}`,
   ].join("\n");
+}
+
+export interface CounsellorDailyStats {
+  readonly connectedLeadsToday: number;
+  readonly pendingCallsTodayAssigned: number;
+  readonly processingStageCount: number;
+  readonly demoConvertedToday: number;
+  readonly admissionsToday: number;
+}
+
+export function computeCounsellorDailyStats(params: {
+  todayIso: string;
+  leads: ReadonlyArray<{
+    id: string;
+    status?: string | null;
+    stageName?: string | null;
+    latestCallOutcome?: string | null;
+    lastContactedAt?: string | null;
+    updatedAt?: string | null;
+  }>;
+  callLogs: ReadonlyArray<{
+    leadId: string;
+    interactionDate: string;
+  }>;
+  demos: ReadonlyArray<{
+    leadId: string;
+    assignedDate: string;
+  }>;
+  admissions: ReadonlyArray<{
+    leadId: string;
+    paymentDate?: string | null;
+    confirmedAt?: string | null;
+  }>;
+}): CounsellorDailyStats {
+  const { todayIso, leads, callLogs, demos, admissions } = params;
+
+  const connectedTodayLeadIds = new Set<string>();
+  for (const c of callLogs) {
+    if (toIstDateIso(c.interactionDate) === todayIso) {
+      connectedTodayLeadIds.add(c.leadId);
+    }
+  }
+  for (const l of leads) {
+    if (l.lastContactedAt && toIstDateIso(l.lastContactedAt) === todayIso) {
+      connectedTodayLeadIds.add(l.id);
+    }
+  }
+
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  let processingStageCount = 0;
+  let pendingCallsTodayAssigned = 0;
+
+  const demoTodayLeadIds = new Set<string>();
+  for (const d of demos) {
+    if (toIstDateIso(d.assignedDate) === todayIso) {
+      demoTodayLeadIds.add(d.leadId);
+    }
+  }
+
+  const admissionTodayLeadIds = new Set<string>();
+  for (const a of admissions) {
+    if (toIstDateIso(a.paymentDate || a.confirmedAt) === todayIso) {
+      admissionTodayLeadIds.add(a.leadId);
+    }
+  }
+
+  for (const l of leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    if (processingSet.has(canonical)) {
+      processingStageCount += 1;
+    }
+    if (
+      (canonical === "Demo Booked" || canonical === "Demo Completed") &&
+      toIstDateIso(l.updatedAt) === todayIso
+    ) {
+      demoTodayLeadIds.add(l.id);
+    }
+    if (canonical === "Admission" && toIstDateIso(l.updatedAt) === todayIso) {
+      admissionTodayLeadIds.add(l.id);
+    }
+
+    // Pending calls in assigned data: open non-Follow-up/non-Demo leads not yet connected today
+    const isExcludedFromPendingCalls =
+      isLeadClosedForCalling(l) ||
+      canonical === "Follow-up" ||
+      canonical === "Interest" ||
+      canonical === "Demo Booked" ||
+      canonical === "Demo Completed" ||
+      canonical === "Admission";
+    if (!isExcludedFromPendingCalls && !connectedTodayLeadIds.has(l.id)) {
+      pendingCallsTodayAssigned += 1;
+    }
+  }
+
+  return {
+    connectedLeadsToday: connectedTodayLeadIds.size,
+    pendingCallsTodayAssigned,
+    processingStageCount,
+    demoConvertedToday: demoTodayLeadIds.size,
+    admissionsToday: admissionTodayLeadIds.size,
+  };
 }

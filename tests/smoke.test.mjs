@@ -57,6 +57,7 @@ try {
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
     buildCounsellorTodayReportText,
+    computeCounsellorDailyStats,
     resolveCompactCardAppearance,
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
@@ -1149,6 +1150,30 @@ try {
     assert.ok(todayReportTxt.includes("Converted to Demo :- 2"))
     assert.ok(todayReportTxt.includes("Pending Followup except stuck stage :- 4"))
     assert.ok(todayReportTxt.includes("Pending Calls in assigned data :- 10"))
+
+    // Telecaller 5 Quick Stats cards calculations (no Follow-up in Pending Calls)
+    const dailyStats = computeCounsellorDailyStats({
+      todayIso: "2026-12-21",
+      leads: [
+        { id: "l1", stageName: "New Enquiry", status: "Open", lastContactedAt: null, updatedAt: "2026-12-21T08:00:00Z" },
+        { id: "l2", stageName: "Switch Off", status: "Open", lastContactedAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-20T10:00:00Z" },
+        { id: "l3", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-21T09:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
+        { id: "l4", stageName: "Demo Booked", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" },
+        { id: "l5", stageName: "Admission", status: "Converted", lastContactedAt: "2026-12-21T11:00:00Z", updatedAt: "2026-12-21T11:00:00Z" },
+        { id: "l6", stageName: "Not Interested", status: "Lost", lastContactedAt: "2026-12-21T12:00:00Z", updatedAt: "2026-12-21T12:00:00Z" },
+      ],
+      callLogs: [
+        { leadId: "l3", interactionDate: "2026-12-21T09:00:00Z" },
+        { leadId: "l4", interactionDate: "2026-12-21T10:00:00Z" },
+      ],
+      demos: [{ leadId: "l4", assignedDate: "2026-12-21" }],
+      admissions: [{ leadId: "l5", paymentDate: "2026-12-21", confirmedAt: "2026-12-21T11:00:00Z" }],
+    })
+    assert.equal(dailyStats.connectedLeadsToday, 4)
+    assert.equal(dailyStats.pendingCallsTodayAssigned, 2) // l1 (New Enquiry) + l2 (Stuck not called today); excludes Follow-up (l3), Demo (l4), Admission (l5), Lost (l6)
+    assert.equal(dailyStats.processingStageCount, 2) // Follow-up (l3) + Demo Booked (l4)
+    assert.equal(dailyStats.demoConvertedToday, 1)
+    assert.equal(dailyStats.admissionsToday, 1)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

@@ -26,6 +26,7 @@ import {
 import {
   buildCsvDocument,
   buildXlsxWorkbook,
+  computeCounsellorDailyStats,
   formatDate,
   getIstDateOffsetIso,
   getIstMonthStartIso,
@@ -438,21 +439,18 @@ export function useCounsellorData() {
     ).length;
     const lostLeads = myLeads.filter((l) => isLeadLostOrNotInterested(l)).length;
 
-    const demoTodayLeadIds = new Set<string>();
-    for (const d of myDemos) {
-      if (toIstDateIso(d.assignedDate) === todayIso) {
-        demoTodayLeadIds.add(d.leadId);
-      }
-    }
-    for (const l of myLeads) {
-      const canonical = resolveLeadCanonicalStage(l);
-      if (
-        (canonical === "Demo Booked" || canonical === "Demo Completed") &&
-        toIstDateIso(l.updatedAt) === todayIso
-      ) {
-        demoTodayLeadIds.add(l.id);
-      }
-    }
+    const scopedTodayAdmissions =
+      currentUserId && currentRole === "academic_counsellor"
+        ? admissions.filter((a) => a.counsellorId === currentUserId)
+        : admissions;
+
+    const dailyStats = computeCounsellorDailyStats({
+      todayIso,
+      leads: myLeads,
+      callLogs: myCallLogs,
+      demos: myDemos,
+      admissions: scopedTodayAdmissions,
+    });
 
     const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
     const scheduledFollowupLeadIds = new Set(
@@ -471,7 +469,6 @@ export function useCounsellorData() {
         Boolean(l.nextFollowupDate)
       );
     }).length;
-    const pendingCallsInAssignedData = myLeads.filter((l) => !isLeadClosedForCalling(l)).length;
 
     return {
       myTotalLeads: myLeads.length,
@@ -486,16 +483,24 @@ export function useCounsellorData() {
       admissionWon,
       lostLeads,
       myTotalPoints: pointSummary.totalPoints,
+      connectedLeadsToday: dailyStats.connectedLeadsToday,
+      pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
+      processingStageCount: dailyStats.processingStageCount,
+      demoConvertedToday: dailyStats.demoConvertedToday,
+      admissionsToday: dailyStats.admissionsToday,
       todayReportSummary: {
         dateLabel: formatDate(todayIso),
         counsellorName: session?.fullName ?? "Academic Counsellor",
         totalCallsDone: todaysCalls,
-        convertedToDemoToday: demoTodayLeadIds.size,
+        convertedToDemoToday: dailyStats.demoConvertedToday,
         pendingFollowupExceptStuck,
-        pendingCallsInAssignedData,
+        pendingCallsInAssignedData: dailyStats.pendingCallsTodayAssigned,
       },
     };
   }, [
+    admissions,
+    currentRole,
+    currentUserId,
     dueTodayLeadIdSet.size,
     myCallLogs,
     myDemos,

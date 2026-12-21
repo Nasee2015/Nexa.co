@@ -50,6 +50,7 @@ export { formatCurrencyINR } from "./currency";
 export {
   buildCounsellorTodayReportText,
   computeCounsellorAdmissionLeaderboard,
+  computeCounsellorDailyStats,
   computeSourcePieBreakdown,
   filterCollection,
   formatFileSize,
@@ -74,6 +75,7 @@ export {
   type CompactCardAppearance,
   type CompactCardStatusTone,
   type CounsellorAdmissionLeaderRow,
+  type CounsellorDailyStats,
   type CounsellorTodayReportSummary,
   type DemoStudentOutcomeBucket,
   type DemoStudentOutcomesSummary,
