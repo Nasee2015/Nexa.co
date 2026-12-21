@@ -36,6 +36,7 @@ import {
 } from "@/utils";
 import {
   AddMarketingCampaignModal,
+  CampaignDetailedReportModal,
   UpdateCampaignReportModal,
 } from "./MarketingCampaignModals";
 
@@ -106,6 +107,7 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [editingCampaign, setEditingCampaign] =
     React.useState<CrmMarketingCampaignRecord | null>(null);
+  const [detailCampaignId, setDetailCampaignId] = React.useState<string | null>(null);
   const [updateTargetId, setUpdateTargetId] = React.useState<string | null>(null);
   const [isUpdateOpen, setIsUpdateOpen] = React.useState(false);
   const [togglingId, setTogglingId] = React.useState<string | null>(null);
@@ -272,18 +274,17 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
             <div className="grid gap-2.5 md:grid-cols-2">
               {filteredRows.map((row) => {
                 const c = row.campaign;
+                const aimMeta = row.aimDisplay;
                 const isActive = c.status === "Active";
                 const isBusy = togglingId === c.id;
                 const typeLower = (c.campaignType || "Lead / Admission").toLowerCase();
                 const isFollowers = typeLower.includes("follower");
                 const isBranding = typeLower.includes("brand");
-                const isLeadAdmission = !isFollowers && !isBranding && typeLower.includes("admission");
 
-                const primaryMetricLabel = isFollowers
-                  ? "Followers Gained"
-                  : isBranding
-                    ? "Reach / Result"
-                    : "Lead Collected";
+                const primaryMetricLabel = aimMeta.cardMetricLabel;
+                const primaryMetricValue = aimMeta.isAdmissionMetric
+                  ? row.matchedAdmissions
+                  : row.totalDataCollected;
                 const balanceDisplay =
                   row.goalBalance !== null
                     ? String(row.goalBalance)
@@ -296,6 +297,27 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                   row.pendingToAim !== null
                     ? String(row.pendingToAim)
                     : c.aim.trim() || "—";
+
+                const fourthCard =
+                  aimMeta.baseType === "Admissions"
+                    ? {
+                        label: "Lead Collected",
+                        value: String(row.matchedLeadsCount || row.totalDataCollected),
+                      }
+                    : aimMeta.baseType === "Lead"
+                      ? {
+                          label: "Admission Completed",
+                          value: String(row.matchedAdmissions),
+                        }
+                      : isFollowers || aimMeta.baseType === "Count"
+                        ? {
+                            label: `Cost / ${aimMeta.subLabel || "Count"}`,
+                            value: row.leadCost !== null ? formatCurrencyINR(row.leadCost) : "₹0",
+                          }
+                        : {
+                            label: "Budget Left",
+                            value: formatCurrencyINR(row.budgetBalance),
+                          };
 
                 return (
                   <div
@@ -362,14 +384,14 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                       </div>
                     </div>
 
-                    {/* 4 Compact Metrics Tailored to Campaign Type */}
+                    {/* 4 Compact Metrics Tailored to AIM Type */}
                     <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
-                        <p className="text-[10px] font-medium text-muted-foreground">
+                        <p className="truncate text-[10px] font-medium text-muted-foreground">
                           {primaryMetricLabel}
                         </p>
                         <p className="text-base font-bold text-primary tabular-nums">
-                          {row.totalDataCollected}
+                          {primaryMetricValue}
                         </p>
                       </div>
 
@@ -387,7 +409,7 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
 
                       <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
                         <p className="truncate text-[10px] font-medium text-muted-foreground">
-                          Pending to AIM ({c.aimType || "Admissions"})
+                          Pending to AIM ({aimMeta.pendingBadgeLabel})
                         </p>
                         <p className="truncate text-base font-bold text-amber-700 tabular-nums">
                           {pendingDisplay}
@@ -399,51 +421,46 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                         ) : null}
                       </div>
 
-                      {isLeadAdmission ? (
-                        <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
-                          <p className="text-[10px] font-medium text-muted-foreground">
-                            Admission Count
-                          </p>
-                          <p className="text-base font-bold text-emerald-700 tabular-nums">
-                            {row.matchedAdmissions}
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
-                          <p className="text-[10px] font-medium text-muted-foreground">
-                            {isFollowers ? "Cost / Follower" : "Budget Balance"}
-                          </p>
-                          <p className="text-base font-bold text-emerald-700 tabular-nums">
-                            {isFollowers
-                              ? row.leadCost !== null
-                                ? formatCurrencyINR(row.leadCost)
-                                : "₹0"
-                              : formatCurrencyINR(row.budgetBalance)}
-                          </p>
-                        </div>
-                      )}
+                      <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                        <p className="truncate text-[10px] font-medium text-muted-foreground">
+                          {fourthCard.label}
+                        </p>
+                        <p className="text-base font-bold text-emerald-700 tabular-nums">
+                          {fourthCard.value}
+                        </p>
+                      </div>
                     </div>
 
-                    {/* Single Compact Footer Line */}
+                    {/* Single Compact Footer Line + View Detailed Report */}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                      <span>
-                        {isFollowers ? "Cost / Follower: " : isBranding ? "Cost / Result: " : "Lead Cost: "}
-                        <strong className="text-foreground">
-                          {row.leadCost !== null ? formatCurrencyINR(row.leadCost) : "Not Recorded"}
-                        </strong>
-                      </span>
-                      <span>
-                        ROAS:{" "}
-                        <strong className="text-emerald-700">
-                          {row.roas !== null ? `${row.roas.toFixed(2)}x` : "N/A"}
-                        </strong>
-                      </span>
-                      <span>
-                        Spend:{" "}
-                        <strong className="text-foreground">
-                          {formatCurrencyINR(row.totalSpent)} / {formatCurrencyINR(c.budget)}
-                        </strong>
-                      </span>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span>
+                          {isFollowers ? "Cost / Follower: " : isBranding ? "Cost / Result: " : "Lead Cost: "}
+                          <strong className="text-foreground">
+                            {row.leadCost !== null ? formatCurrencyINR(row.leadCost) : "Not Recorded"}
+                          </strong>
+                        </span>
+                        <span>
+                          ROAS:{" "}
+                          <strong className="text-emerald-700">
+                            {row.roas !== null ? `${row.roas.toFixed(2)}x` : "N/A"}
+                          </strong>
+                        </span>
+                        <span>
+                          Spend:{" "}
+                          <strong className="text-foreground">
+                            {formatCurrencyINR(row.totalSpent)} / {formatCurrencyINR(c.budget)}
+                          </strong>
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setDetailCampaignId(c.id)}
+                        className="font-semibold text-primary hover:underline"
+                      >
+                        View Detailed Report →
+                      </button>
                     </div>
                   </div>
                 );
@@ -572,6 +589,20 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
         campaigns={campaigns}
         initialCampaignId={updateTargetId}
         onSuccess={onRefresh}
+      />
+
+      <CampaignDetailedReportModal
+        open={Boolean(detailCampaignId)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setDetailCampaignId(null);
+        }}
+        row={trackedRows.find((r) => r.campaign.id === detailCampaignId) ?? null}
+        leads={leads}
+        admissions={admissions}
+        onRequestDayUpdate={(cid) => {
+          setUpdateTargetId(cid);
+          setIsUpdateOpen(true);
+        }}
       />
     </>
   );

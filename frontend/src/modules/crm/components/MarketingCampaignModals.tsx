@@ -1,5 +1,7 @@
 import * as React from "react";
+import { BarChart3, TrendingUp } from "lucide-react";
 import {
+  Badge,
   Button,
   DatePickerField,
   ErrorMessage,
@@ -21,16 +23,22 @@ import {
   updateMarketingCampaign,
 } from "@/services";
 import type {
+  CrmAdmissionRecord,
+  CrmLeadRecord,
   CrmLeadSource,
   CrmMarketingCampaignRecord,
   MarketingCampaignStatus,
   StaffAccountRecord,
 } from "@/types";
 import {
+  buildMarketingCampaignGraphPoints,
   cn,
   formatCurrencyINR,
+  formatDate,
   getTodayIstIso,
   normalizeErrorMessage,
+  resolveAimTypeDisplay,
+  type ComputedMarketingCampaignRow,
 } from "@/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -58,6 +66,7 @@ const CAMPAIGN_TYPE_OPTIONS = [
 const AIM_TYPE_OPTIONS = [
   { key: "Admissions", label: "Admissions" },
   { key: "Lead", label: "Lead" },
+  { key: "Data", label: "Data" },
   { key: "Count", label: "Count" },
   { key: "__custom__", label: "Other" },
 ] as const;
@@ -98,9 +107,14 @@ const AddCampaignFormBody: React.FC<{
   const initialCustomType =
     editingCampaign && initialPresetType === "__custom__" ? editingCampaign.campaignType : "";
 
+  const initialAimParsed = resolveAimTypeDisplay(editingCampaign?.aimType);
   const initialPresetAimType = editingCampaign
-    ? AIM_TYPE_OPTIONS.find((o) => o.key !== "__custom__" && o.key === editingCampaign.aimType)?.key ?? "__custom__"
+    ? initialAimParsed.baseType === "Other"
+      ? "__custom__"
+      : initialAimParsed.baseType
     : "Admissions";
+  const initialCountSubLabel =
+    editingCampaign && initialAimParsed.baseType === "Count" ? initialAimParsed.subLabel : "";
   const initialCustomAimType =
     editingCampaign && initialPresetAimType === "__custom__" ? editingCampaign.aimType : "";
 
@@ -134,6 +148,7 @@ const AddCampaignFormBody: React.FC<{
     editingCampaign?.objective ?? "Lead Generation",
   );
   const [aimTypeOption, setAimTypeOption] = React.useState<string>(initialPresetAimType);
+  const [countSubLabel, setCountSubLabel] = React.useState(initialCountSubLabel);
   const [customAimType, setCustomAimType] = React.useState(initialCustomAimType);
   const [aim, setAim] = React.useState(editingCampaign?.aim ?? "");
   const [responsibleUserId, setResponsibleUserId] = React.useState(
@@ -154,7 +169,11 @@ const AddCampaignFormBody: React.FC<{
   const resolvedAimType =
     aimTypeOption === "__custom__"
       ? customAimType.trim() || "Custom"
-      : aimTypeOption;
+      : aimTypeOption === "Count"
+        ? countSubLabel.trim()
+          ? `Count: ${countSubLabel.trim()}`
+          : "Count"
+        : aimTypeOption;
 
   const isFollowersType = resolvedCampaignType.toLowerCase().includes("follower");
   const isBrandingType = resolvedCampaignType.toLowerCase().includes("brand");
@@ -385,7 +404,7 @@ const AddCampaignFormBody: React.FC<{
         <div className="space-y-2">
           <div className="space-y-1.5">
             <Label>AIM Type</Label>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
               {AIM_TYPE_OPTIONS.map((opt) => {
                 const active = aimTypeOption === opt.key;
                 return (
@@ -405,11 +424,19 @@ const AddCampaignFormBody: React.FC<{
                 );
               })}
             </div>
+            {aimTypeOption === "Count" ? (
+              <TextInputField
+                label="Count Sub (What to Count)"
+                placeholder="e.g. Followers, Subscribers, Brand Reach, Views"
+                value={countSubLabel}
+                onChange={setCountSubLabel}
+              />
+            ) : null}
             {aimTypeOption === "__custom__" ? (
               <TextInputField
                 label="Custom AIM Type"
                 required
-                placeholder="e.g. Demo Bookings / Reach / Shares"
+                placeholder="e.g. Demo Bookings / Registrations / Shares"
                 value={customAimType}
                 onChange={setCustomAimType}
               />
@@ -421,13 +448,13 @@ const AddCampaignFormBody: React.FC<{
             placeholder={
               aimTypeOption === "Lead"
                 ? "e.g. 200 leads"
-                : aimTypeOption === "Count"
-                  ? isFollowersType
-                    ? "e.g. 1000 followers"
-                    : "e.g. 25000 reach"
-                  : aimTypeOption === "__custom__"
-                    ? `e.g. 50 ${customAimType.trim() || "target"}`
-                    : "e.g. 15 admissions"
+                : aimTypeOption === "Data"
+                  ? "e.g. 300 data entries"
+                  : aimTypeOption === "Count"
+                    ? `e.g. 1000 ${countSubLabel.trim() || (isFollowersType ? "followers" : "count")}`
+                    : aimTypeOption === "__custom__"
+                      ? `e.g. 50 ${customAimType.trim() || "target"}`
+                      : "e.g. 15 admissions"
             }
             value={aim}
             onChange={setAim}
@@ -646,13 +673,7 @@ const UpdateCampaignReportBody: React.FC<{
 
       <div className="grid gap-3 sm:grid-cols-2">
         <NumberInputField
-          label={
-            selectedCampaign?.campaignType.toLowerCase().includes("follower")
-              ? "Followers Gained (In This Update)"
-              : selectedCampaign?.campaignType.toLowerCase().includes("brand")
-                ? "Reach / Result (In This Update)"
-                : "Leads / Data Collected (In This Update)"
-          }
+          label={resolveAimTypeDisplay(selectedCampaign?.aimType).updateInputLabel}
           min={0}
           step={1}
           required
@@ -738,3 +759,306 @@ export const UpdateCampaignReportModal: React.FC<UpdateCampaignReportModalProps>
     </ModalContent>
   </Modal>
 );
+
+/* -------------------------------------------------------------------------- */
+/* 3. View Detailed Campaign Report Modal (Day-by-Day Graph + History)        */
+/* -------------------------------------------------------------------------- */
+export interface CampaignDetailedReportModalProps {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly row: ComputedMarketingCampaignRow | null;
+  readonly leads: readonly CrmLeadRecord[];
+  readonly admissions: readonly CrmAdmissionRecord[];
+  readonly onRequestDayUpdate: (campaignId: string) => void;
+}
+
+type DetailGraphMetric = "dataCollected" | "amountSpent" | "leadCost" | "roas";
+
+export const CampaignDetailedReportModal: React.FC<CampaignDetailedReportModalProps> = ({
+  open,
+  onOpenChange,
+  row,
+  leads,
+  admissions,
+  onRequestDayUpdate,
+}) => {
+  const [graphMetric, setGraphMetric] = React.useState<DetailGraphMetric>("dataCollected");
+
+  const dailyPoints = React.useMemo(() => {
+    if (!row) return [];
+    return buildMarketingCampaignGraphPoints({
+      rows: [row],
+      selectedCampaignId: row.campaign.id,
+      leads,
+      admissions,
+    });
+  }, [admissions, leads, row]);
+
+  if (!row) return null;
+
+  const c = row.campaign;
+  const aimDisplay = row.aimDisplay;
+  const primaryValue = aimDisplay.isAdmissionMetric
+    ? row.matchedAdmissions
+    : row.totalDataCollected;
+
+  const metricTabs: Array<{
+    key: DetailGraphMetric;
+    label: string;
+    color: string;
+    formatVal: (v: number) => string;
+  }> = [
+    {
+      key: "dataCollected",
+      label: aimDisplay.cardMetricLabel,
+      color: "#2563EB",
+      formatVal: (v) => String(Math.round(v)),
+    },
+    {
+      key: "amountSpent",
+      label: "Amount Spent (₹)",
+      color: "#0EA5E9",
+      formatVal: (v) => formatCurrencyINR(v),
+    },
+    {
+      key: "leadCost",
+      label: "Cost / Unit (₹)",
+      color: "#D97706",
+      formatVal: (v) => (v > 0 ? formatCurrencyINR(v) : "₹0"),
+    },
+    {
+      key: "roas",
+      label: "ROAS (x)",
+      color: "#16A34A",
+      formatVal: (v) => `${v.toFixed(2)}x`,
+    },
+  ];
+
+  const activeMetric = metricTabs.find((m) => m.key === graphMetric) ?? metricTabs[0];
+  let maxVal = 1;
+  for (const pt of dailyPoints) {
+    if (pt[graphMetric] > maxVal) maxVal = pt[graphMetric];
+  }
+
+  return (
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <ModalHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <ModalTitle>{c.campaignName}</ModalTitle>
+            <Badge variant={c.status === "Active" ? "success" : "secondary"}>{c.status}</Badge>
+            <Badge variant="outline">{c.campaignType || "Lead / Admission"}</Badge>
+            <Badge variant="info">{aimDisplay.cardMetricLabel}</Badge>
+          </div>
+          <ModalDescription>
+            Started {formatDate(c.startingDate)}
+            {c.endingDate ? ` · Ends ${formatDate(c.endingDate)}` : " · Ongoing"}
+            {c.responsibleName ? ` · Responsible: ${c.responsibleName}` : ""}
+          </ModalDescription>
+        </ModalHeader>
+
+        <div className="space-y-4">
+          {/* Summary Grid */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-lg border border-border bg-secondary/30 p-2.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                {aimDisplay.cardMetricLabel}
+              </p>
+              <p className="text-lg font-bold text-primary tabular-nums">{primaryValue}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-secondary/30 p-2.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Balance</p>
+              <p className="text-lg font-bold text-foreground tabular-nums">
+                {row.goalBalance !== null ? row.goalBalance : formatCurrencyINR(row.budgetBalance)}
+              </p>
+              <p className="text-[10px] text-muted-foreground">
+                {row.goalBalance !== null && c.numericalGoal !== null
+                  ? `of ${c.numericalGoal} goal`
+                  : "budget left"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-secondary/30 p-2.5">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Pending to AIM ({aimDisplay.pendingBadgeLabel})
+              </p>
+              <p className="text-lg font-bold text-amber-700 tabular-nums">
+                {row.pendingToAim !== null ? row.pendingToAim : c.aim || "—"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-secondary/30 p-2.5">
+              <p className="text-[11px] font-medium text-muted-foreground">Spend / Budget</p>
+              <p className="text-sm font-bold text-foreground tabular-nums">
+                {formatCurrencyINR(row.totalSpent)} / {formatCurrencyINR(c.budget)}
+              </p>
+              <p className="text-[10px] text-muted-foreground">
+                ROAS: {row.roas !== null ? `${row.roas.toFixed(2)}x` : "N/A"}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-2 rounded-lg border border-border bg-white p-3 text-xs sm:grid-cols-2">
+            <div>
+              <span className="text-muted-foreground">Objective:</span>{" "}
+              <strong className="text-foreground">{c.objective || "—"}</strong>
+            </div>
+            <div>
+              <span className="text-muted-foreground">AIM Target:</span>{" "}
+              <strong className="text-foreground">{c.aim || "—"}</strong>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Spending Limit:</span>{" "}
+              <strong className="text-foreground">
+                {c.spendingLimit !== null ? formatCurrencyINR(c.spendingLimit) : "No Limit"}
+              </strong>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Cost / Unit &amp; Target ROI:</span>{" "}
+              <strong className="text-foreground">
+                {row.leadCost !== null ? formatCurrencyINR(row.leadCost) : "Not Recorded"} ·{" "}
+                {c.targetRoi}%
+              </strong>
+            </div>
+          </div>
+
+          {/* Day-by-Day Update Graph */}
+          <div className="space-y-2.5 rounded-xl border border-border bg-secondary/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
+                Day-by-Day Campaign Update Graph
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {metricTabs.map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setGraphMetric(m.key)}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+                      graphMetric === m.key
+                        ? "border-primary bg-primary text-white"
+                        : "border-border bg-white text-foreground hover:bg-secondary",
+                    )}
+                  >
+                    <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {dailyPoints.length === 0 ? (
+              <p className="py-5 text-center text-xs text-muted-foreground">
+                No day-by-day updates logged yet. Click &quot;+ Log Day Update&quot; to add today&apos;s update.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border bg-white p-3">
+                <div
+                  className="flex min-w-[340px] items-end gap-3 pt-6 pb-2"
+                  style={{ height: 184 }}
+                >
+                  {dailyPoints.map((pt) => {
+                    const val = pt[graphMetric];
+                    const heightPct =
+                      maxVal > 0 ? Math.max(4, Math.round((val / maxVal) * 100)) : 4;
+                    return (
+                      <div
+                        key={pt.key}
+                        className="flex flex-1 flex-col items-center justify-end gap-1.5"
+                        style={{ height: "100%" }}
+                      >
+                        <span className="text-[10px] font-bold text-foreground tabular-nums">
+                          {activeMetric.formatVal(val)}
+                        </span>
+                        <div className="flex w-full max-w-[44px] flex-1 items-end justify-center">
+                          <div
+                            className="w-full rounded-t-md transition-all"
+                            style={{
+                              height: `${val > 0 ? heightPct : 3}%`,
+                              backgroundColor: val > 0 ? activeMetric.color : "#E2E8F0",
+                              minHeight: 4,
+                            }}
+                            title={`${pt.label}: ${activeMetric.formatVal(val)}`}
+                          />
+                        </div>
+                        <span className="text-center text-[10px] font-medium text-muted-foreground whitespace-nowrap">
+                          {pt.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Day-by-Day Update Log Table */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold text-foreground">
+              Day-by-Day Update Logs ({row.reports.length})
+            </p>
+            {row.reports.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border bg-secondary/20 py-4 text-center text-xs text-muted-foreground">
+                No dated report updates recorded yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border bg-secondary/50 text-muted-foreground">
+                      <th className="py-2 pl-3 pr-2 font-medium">Date</th>
+                      <th className="py-2 px-2 text-right font-medium">{aimDisplay.cardMetricLabel}</th>
+                      <th className="py-2 px-2 text-right font-medium">Spent</th>
+                      <th className="py-2 px-2 text-right font-medium">Revenue</th>
+                      <th className="py-2 px-2 text-right font-medium">ROI</th>
+                      <th className="py-2 pl-2 pr-3 font-medium">Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/70 bg-white">
+                    {[...row.reports]
+                      .sort((a, b) => b.reportDate.localeCompare(a.reportDate))
+                      .map((rep) => (
+                        <tr key={rep.id}>
+                          <td className="py-2 pl-3 pr-2 font-medium whitespace-nowrap">
+                            {formatDate(rep.reportDate)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-bold text-primary tabular-nums">
+                            {rep.dataCollected}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums">
+                            {formatCurrencyINR(rep.amountSpent)}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums">
+                            {formatCurrencyINR(rep.revenueGenerated)}
+                          </td>
+                          <td className="py-2 px-2 text-right tabular-nums">{rep.roi}%</td>
+                          <td className="py-2 pl-2 pr-3 text-muted-foreground">
+                            {rep.notes || "—"}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <ModalFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              onOpenChange(false);
+              onRequestDayUpdate(c.id);
+            }}
+          >
+            + Log Day Update
+          </Button>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+  );
+};

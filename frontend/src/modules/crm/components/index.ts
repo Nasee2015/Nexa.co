@@ -66,8 +66,10 @@ export {
 } from "./LeadFormModal";
 export {
   AddMarketingCampaignModal,
+  CampaignDetailedReportModal,
   UpdateCampaignReportModal,
   type AddMarketingCampaignModalProps,
+  type CampaignDetailedReportModalProps,
   type UpdateCampaignReportModalProps,
 } from "./MarketingCampaignModals";
 export {

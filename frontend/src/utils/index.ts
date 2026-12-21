@@ -22,6 +22,7 @@ export {
   computeMarketingCampaignTracking,
   formatCeoPeriodSummary,
   formatIsoMonthLabel,
+  resolveAimTypeDisplay,
   resolveCeoPeriodBounds,
   type BuildCrmActivitySeriesParams,
   type CeoOverviewMetrics,
@@ -40,6 +41,7 @@ export {
   type MarketingPerformancePeriod,
   type MarketingPeriodBucket,
   type MarketingPeriodSeriesResult,
+  type ResolvedAimTypeDisplay,
 } from "./crm-analytics";
 export {
   autoSuggestColumnMapping,

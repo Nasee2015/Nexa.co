@@ -1314,8 +1314,76 @@ export function computeCounsellorOverallScoreboard(params: {
   }));
 }
 
+export interface ResolvedAimTypeDisplay {
+  readonly baseType: "Admissions" | "Lead" | "Data" | "Count" | "Other";
+  readonly subLabel: string;
+  readonly cardMetricLabel: string;
+  readonly updateInputLabel: string;
+  readonly pendingBadgeLabel: string;
+  readonly isAdmissionMetric: boolean;
+}
+
+export function resolveAimTypeDisplay(
+  aimType: string | null | undefined,
+): ResolvedAimTypeDisplay {
+  const raw = (aimType ?? "").trim();
+  const lower = raw.toLowerCase();
+
+  if (!raw || lower === "admissions" || lower === "admission") {
+    return {
+      baseType: "Admissions",
+      subLabel: "",
+      cardMetricLabel: "Admission Completed",
+      updateInputLabel: "Admission Completed (In This Update)",
+      pendingBadgeLabel: "Admissions",
+      isAdmissionMetric: true,
+    };
+  }
+  if (lower === "lead" || lower === "leads") {
+    return {
+      baseType: "Lead",
+      subLabel: "",
+      cardMetricLabel: "Lead Collected",
+      updateInputLabel: "Lead Collected (In This Update)",
+      pendingBadgeLabel: "Lead",
+      isAdmissionMetric: false,
+    };
+  }
+  if (lower === "data") {
+    return {
+      baseType: "Data",
+      subLabel: "",
+      cardMetricLabel: "Data Collected",
+      updateInputLabel: "Data Collected (In This Update)",
+      pendingBadgeLabel: "Data",
+      isAdmissionMetric: false,
+    };
+  }
+  if (lower === "count" || lower.startsWith("count:")) {
+    const sub = raw.includes(":") ? raw.split(":").slice(1).join(":").trim() : "";
+    const displaySub = sub || "Count";
+    return {
+      baseType: "Count",
+      subLabel: sub,
+      cardMetricLabel: displaySub,
+      updateInputLabel: `${displaySub} (In This Update)`,
+      pendingBadgeLabel: displaySub,
+      isAdmissionMetric: false,
+    };
+  }
+  return {
+    baseType: "Other",
+    subLabel: raw,
+    cardMetricLabel: raw,
+    updateInputLabel: `${raw} (In This Update)`,
+    pendingBadgeLabel: raw,
+    isAdmissionMetric: lower.includes("adm"),
+  };
+}
+
 export interface ComputedMarketingCampaignRow {
   readonly campaign: CrmMarketingCampaignRecord;
+  readonly aimDisplay: ResolvedAimTypeDisplay;
   readonly matchedLeadsCount: number;
   readonly reportedDataCollected: number;
   readonly totalDataCollected: number;
@@ -1399,19 +1467,25 @@ export function computeMarketingCampaignTracking(params: {
     const totalSpent =
       reportedSpent > 0 ? reportedSpent : Math.max(0, campaign.amountSpent);
 
-    let matchedAdmissions = 0;
+    let matchedAdmissionsFromLeads = 0;
     let matchedRevenue = 0;
     for (const lead of matchedLeads) {
       const adms = admissionsByLeadId.get(lead.id) ?? [];
       if (adms.length > 0) {
-        matchedAdmissions += 1;
+        matchedAdmissionsFromLeads += 1;
         for (const a of adms) {
           matchedRevenue += a.paidAmount > 0 ? a.paidAmount : a.packageAmount;
         }
       } else if (resolveLeadCanonicalStage(lead) === "Admission") {
-        matchedAdmissions += 1;
+        matchedAdmissionsFromLeads += 1;
       }
     }
+
+    const aimDisplay = resolveAimTypeDisplay(campaign.aimType);
+    const reportedCount = reportedData > 0 ? reportedData : campaign.dataCollectedManual;
+    const matchedAdmissions = aimDisplay.isAdmissionMetric
+      ? Math.max(matchedAdmissionsFromLeads, reportedCount)
+      : matchedAdmissionsFromLeads;
 
     const totalRevenue = Math.max(
       matchedRevenue,
@@ -1426,28 +1500,9 @@ export function computeMarketingCampaignTracking(params: {
 
     const aimNumberMatch = campaign.aim.match(/\d+/);
     const aimTarget = aimNumberMatch ? Number(aimNumberMatch[0]) : null;
-    const aimLower = campaign.aim.toLowerCase();
-    const aimTypeLower = (campaign.aimType || "").trim().toLowerCase();
-    let aimUsesAdmission: boolean;
-    if (aimTypeLower === "lead" || aimTypeLower === "count") {
-      aimUsesAdmission = false;
-    } else if (aimTypeLower === "admissions") {
-      aimUsesAdmission =
-        !aimLower.includes("lead") && !aimLower.includes("follower");
-    } else if (aimTypeLower) {
-      aimUsesAdmission = aimTypeLower.includes("adm");
-    } else {
-      const isAdmissionFocusedCampaign =
-        (campaign.campaignType || "Lead / Admission").toLowerCase().includes("admission") &&
-        !aimLower.includes("lead") &&
-        !aimLower.includes("data") &&
-        !aimLower.includes("enquir");
-      aimUsesAdmission =
-        aimLower.includes("adm") || (isAdmissionFocusedCampaign && !aimLower.includes("follower"));
-    }
     const pendingToAim =
       aimTarget !== null
-        ? Math.max(0, aimTarget - (aimUsesAdmission ? matchedAdmissions : totalDataCollected))
+        ? Math.max(0, aimTarget - (aimDisplay.isAdmissionMetric ? matchedAdmissions : totalDataCollected))
         : null;
 
     const leadCost =
@@ -1463,8 +1518,9 @@ export function computeMarketingCampaignTracking(params: {
 
     return {
       campaign,
+      aimDisplay,
       matchedLeadsCount: matchedLeads.length,
-      reportedDataCollected: reportedData > 0 ? reportedData : campaign.dataCollectedManual,
+      reportedDataCollected: reportedCount,
       totalDataCollected,
       goalBalance,
       budgetBalance,

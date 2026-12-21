@@ -60,6 +60,7 @@ try {
     buildCounsellorReportSeries,
     buildMarketingCampaignGraphPoints,
     computeMarketingCampaignTracking,
+    resolveAimTypeDisplay,
     computeCeoOverviewMetrics,
     computeCeoStaffComparisonRows,
     computeCounsellorOverallScoreboard,
@@ -1415,7 +1416,7 @@ try {
         targetRoi: 0,
         objective: "Followers Increase",
         aim: "1000",
-        aimType: "Count",
+        aimType: "Count: Followers",
         responsibleUserId: "u1",
         responsibleName: "Anshida",
         amountSpent: 1500,
@@ -1456,6 +1457,10 @@ try {
     assert.equal(trackedCampaigns[0].roas, 4)
     assert.equal(trackedCampaigns[0].goalProgressPct, 50)
     assert.equal(trackedCampaigns[1].pendingToAim, 600) // 1000 followers - 400 gained
+    assert.equal(resolveAimTypeDisplay("Count: Followers").cardMetricLabel, "Followers")
+    assert.equal(resolveAimTypeDisplay("Lead").cardMetricLabel, "Lead Collected")
+    assert.equal(resolveAimTypeDisplay("Data").cardMetricLabel, "Data Collected")
+    assert.equal(resolveAimTypeDisplay("Admissions").cardMetricLabel, "Admission Completed")
     const campGraphPts = buildMarketingCampaignGraphPoints({
       rows: trackedCampaigns,
       selectedCampaignId: "camp-1",
