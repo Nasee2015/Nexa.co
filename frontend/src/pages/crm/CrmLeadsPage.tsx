@@ -9,9 +9,9 @@ import {
   DateFilter,
   ErrorState,
   LoadingState,
+  MultiStatusFilter,
   PriorityBadge,
   StatusBadge,
-  StatusFilter,
   TableSearch,
   type DataTableColumn,
   type DataTableRowAction,
@@ -81,7 +81,7 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
 
   const [viewMode, setViewMode] = React.useState<"list" | "kanban">("list");
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [stageFilter, setStageFilter] = React.useState("all");
+  const [stageFilters, setStageFilters] = React.useState<string[]>([]);
   const [sourceFilter, setSourceFilter] = React.useState("all");
   const [dateFilter, setDateFilter] = React.useState("");
 
@@ -152,10 +152,12 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
         lead.primaryPhone.includes(q) ||
         lead.courseInterested.toLowerCase().includes(q);
       const matchesStage =
-        stageFilter === "all" ||
-        (stageFilter.startsWith("name:")
-          ? lead.stageName.trim().toLowerCase() === stageFilter.slice(5).trim().toLowerCase()
-          : lead.stageId === stageFilter);
+        stageFilters.length === 0 ||
+        stageFilters.some((sf) =>
+          sf.startsWith("name:")
+            ? lead.stageName.trim().toLowerCase() === sf.slice(5).trim().toLowerCase()
+            : lead.stageId === sf,
+        );
       const matchesSource =
         sourceFilter === "all" ||
         (sourceFilter.startsWith("name:")
@@ -164,17 +166,17 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
       const matchesDate = !dateFilter || lead.enquiryDate === dateFilter;
       return matchesSearch && matchesStage && matchesSource && matchesDate;
     });
-  }, [dateFilter, presetScopedLeads, searchQuery, sourceFilter, stageFilter]);
+  }, [dateFilter, presetScopedLeads, searchQuery, sourceFilter, stageFilters]);
 
   const activeFilterCount =
     (searchQuery.trim() ? 1 : 0) +
-    (stageFilter !== "all" ? 1 : 0) +
+    stageFilters.length +
     (sourceFilter !== "all" ? 1 : 0) +
     (dateFilter ? 1 : 0);
 
   const resetFilters = () => {
     setSearchQuery("");
-    setStageFilter("all");
+    setStageFilters([]);
     setSourceFilter("all");
     setDateFilter("");
   };
@@ -344,13 +346,17 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
                   placeholder="Name, phone, or course..."
                 />
               </div>
-              <StatusFilter
-                label="Stage"
-                allLabel="All Stages"
-                value={stageFilter}
-                onChange={setStageFilter}
-                options={stageFilterOptions}
-              />
+              <div className="min-w-0 space-y-1">
+                <span className="text-xs font-medium text-muted-foreground">Lead Status</span>
+                <MultiStatusFilter
+                  id="crm-leads-status-multi-filter"
+                  label="Lead Status"
+                  placeholder="All Lead Statuses"
+                  value={stageFilters}
+                  onChange={setStageFilters}
+                  options={stageFilterOptions}
+                />
+              </div>
               <CategoryFilter
                 label="Lead Source"
                 allLabel="All Sources"

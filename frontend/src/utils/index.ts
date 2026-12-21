@@ -52,6 +52,7 @@ export {
   computeSourcePieBreakdown,
   filterCollection,
   formatFileSize,
+  matchesLeadStatusFilter,
   normalizeErrorMessage,
   paginateItems,
   resolveCompactCardAppearance,

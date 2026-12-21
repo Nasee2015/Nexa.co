@@ -32,6 +32,7 @@ import {
   ErrorState,
   Input,
   LoadingState,
+  MultiStatusFilter,
   PageHeader,
   PriorityBadge,
   ProgressIndicator,
@@ -79,6 +80,7 @@ import {
   formatDate,
   formatDateTime,
   formatPhoneNumber,
+  matchesLeadStatusFilter,
   normalizeErrorMessage,
   toIstDateIso,
   validateRequired,
@@ -217,6 +219,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
   const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
   const [toCallSearch, setToCallSearch] = React.useState("");
+  const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>([]);
 
   // First-time dismissible onboarding hint per user
   const onboardingStorageKey = `waytone_counsellor_hint_v1_${data.session?.userId ?? "anon"}`;
@@ -240,16 +243,16 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   };
 
   // Apply ?stage= filter when jumping from pipeline summary pills
-  const { setHideLostLeads, setStatusFilter } = data;
+  const { setHideLostLeads, setStatusFilters } = data;
   React.useEffect(() => {
     const stageParam = searchParams.get("stage");
     if (section === "my-leads" && stageParam) {
-      setStatusFilter(stageParam);
+      setStatusFilters([stageParam]);
       if (stageParam === "Lost") {
         setHideLostLeads(false);
       }
     }
-  }, [searchParams, section, setHideLostLeads, setStatusFilter]);
+  }, [searchParams, section, setHideLostLeads, setStatusFilters]);
 
   // FAQ search & Ask a question local states
   const [faqSearch, setFaqSearch] = React.useState("");
@@ -680,13 +683,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
   const filteredToCallQueue = React.useMemo(() => {
     const q = toCallSearch.trim().toLowerCase();
-    if (!q) return data.toCallLeads;
-    return data.toCallLeads.filter((l) =>
-      `${l.leadName} ${l.parentName} ${l.studentName} ${l.primaryPhone} ${l.notes}`
+    return data.toCallLeads.filter((l) => {
+      if (!matchesLeadStatusFilter(l, toCallStatusFilters)) return false;
+      if (!q) return true;
+      return `${l.leadName} ${l.parentName} ${l.studentName} ${l.primaryPhone} ${l.notes}`
         .toLowerCase()
-        .includes(q),
-    );
-  }, [data.toCallLeads, toCallSearch]);
+        .includes(q);
+    });
+  }, [data.toCallLeads, toCallSearch, toCallStatusFilters]);
 
   const sortedMyFollowups = React.useMemo(() => {
     return [...data.myFollowups].sort((a, b) => {
@@ -994,13 +998,12 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     placeholder="Search name, phone, note..."
                     className="h-8 text-xs"
                   />
-                  <SelectField
-                    value={data.statusFilter}
-                    onChange={data.setStatusFilter}
-                    options={[
-                      { value: "all", label: "All Statuses" },
-                      ...LEAD_STATUS_CHOICES.map((s) => ({ value: s, label: s })),
-                    ]}
+                  <MultiStatusFilter
+                    id="my-leads-status-multi-filter"
+                    value={data.statusFilters}
+                    onChange={data.setStatusFilters}
+                    placeholder="All Statuses"
+                    options={LEAD_STATUS_CHOICES.map((s) => ({ value: s, label: s }))}
                   />
                   <SelectField
                     value={data.priorityFilter}
@@ -1026,6 +1029,25 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     className="h-8 text-xs"
                   />
                 </div>
+                {data.statusFilters.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {data.statusFilters.map((st) => (
+                      <Badge key={st} variant="info" className="gap-1 text-[11px]">
+                        {st}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${st} status filter`}
+                          onClick={() =>
+                            data.setStatusFilters(data.statusFilters.filter((s) => s !== st))
+                          }
+                          className="ml-0.5 rounded hover:bg-blue-200"
+                        >
+                          ×
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               {myLeadsView === "cards" ? (
@@ -1151,32 +1173,67 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
           {section === "to-call" ? (
             <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-foreground">
-                    To Call ({filteredToCallQueue.length})
-                  </span>
-                  {data.overview.overdueCount > 0 ? (
-                    <Badge variant="destructive" className="text-[10px]">
-                      {data.overview.overdueCount} Overdue First
-                    </Badge>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Input
-                    value={toCallSearch}
-                    onChange={(e) => setToCallSearch(e.target.value)}
-                    placeholder="Search name, phone..."
-                    className="h-8 w-44 text-xs"
-                  />
-                  <div className="w-36">
-                    <SelectField
-                      value={data.priorityFilter}
-                      onChange={data.setPriorityFilter}
-                      options={[{ value: "all", label: "All Priorities" }, ...PRIORITY_CHOICES]}
+              <div className="space-y-2 rounded-lg border border-border bg-card p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      To Call ({filteredToCallQueue.length})
+                    </span>
+                    {data.overview.overdueCount > 0 ? (
+                      <Badge variant="destructive" className="text-[10px]">
+                        {data.overview.overdueCount} Overdue First
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Input
+                      value={toCallSearch}
+                      onChange={(e) => setToCallSearch(e.target.value)}
+                      placeholder="Search name, phone..."
+                      className="h-8 w-44 text-xs"
                     />
+                    <div className="w-44">
+                      <MultiStatusFilter
+                        id="to-call-status-multi-filter"
+                        value={toCallStatusFilters}
+                        onChange={setToCallStatusFilters}
+                        placeholder="All Lead Statuses"
+                        options={LEAD_STATUS_CHOICES.filter(
+                          (s) => s !== "Admission Won" && s !== "Lost",
+                        ).map((s) => ({ value: s, label: s }))}
+                      />
+                    </div>
+                    <div className="w-36">
+                      <SelectField
+                        value={data.priorityFilter}
+                        onChange={data.setPriorityFilter}
+                        options={[{ value: "all", label: "All Priorities" }, ...PRIORITY_CHOICES]}
+                      />
+                    </div>
                   </div>
                 </div>
+                {toCallStatusFilters.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Status Filter:
+                    </span>
+                    {toCallStatusFilters.map((st) => (
+                      <Badge key={st} variant="info" className="gap-1 text-[11px]">
+                        {st}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${st} filter`}
+                          onClick={() =>
+                            setToCallStatusFilters((prev) => prev.filter((item) => item !== st))
+                          }
+                          className="ml-0.5 rounded hover:bg-blue-200"
+                        >
+                          ×
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               {filteredToCallQueue.length === 0 ? (

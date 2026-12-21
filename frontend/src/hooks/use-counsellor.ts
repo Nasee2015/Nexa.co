@@ -28,6 +28,7 @@ import {
   getIstDateOffsetIso,
   getIstMonthStartIso,
   getTodayIstIso,
+  matchesLeadStatusFilter,
   normalizeErrorMessage,
   toIstDateIso,
 } from "@/utils";
@@ -88,9 +89,9 @@ export function useCounsellorData() {
 
   const [todayIso] = useState(() => getTodayIstIso());
 
-  // My Leads filters
+  // My Leads filters (supports ticking 2+ statuses at a time)
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [leadDateFilter, setLeadDateFilter] = useState("");
@@ -202,35 +203,11 @@ export function useCounsellorData() {
 
   const filteredMyLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const includesLostFilter = statusFilters.some((s) => s.trim().toLowerCase() === "lost");
     return myLeads.filter((l) => {
       const isLost = l.status === "Lost" || l.stageName === "Lost";
-      if (hideLostLeads && isLost && statusFilter !== "Lost") return false;
-      if (statusFilter !== "all") {
-        const normalizedStage = l.stageName.toLowerCase();
-        const normalizedOutcome = (l.latestCallOutcome ?? "").trim().toLowerCase();
-        if (statusFilter === "Admission Won") {
-          if (l.status !== "Converted" && normalizedStage !== "admission") return false;
-        } else if (statusFilter === "Demo Scheduled") {
-          if (normalizedStage !== "demo booked" && normalizedStage !== "demo scheduled") return false;
-        } else if (statusFilter === "To Demo") {
-          if (normalizedStage !== "to demo" && normalizedStage !== "demo booked") return false;
-        } else if (statusFilter === "Call Not Connected") {
-          if (
-            normalizedStage !== "call not connected" &&
-            normalizedStage !== "not connected" &&
-            normalizedOutcome !== "not connected" &&
-            normalizedOutcome !== "call not connected"
-          ) {
-            return false;
-          }
-        } else if (statusFilter === "Busy") {
-          if (normalizedStage !== "busy" && normalizedOutcome !== "busy") {
-            return false;
-          }
-        } else if (l.stageName !== statusFilter) {
-          return false;
-        }
-      }
+      if (hideLostLeads && isLost && !includesLostFilter) return false;
+      if (!matchesLeadStatusFilter(l, statusFilters)) return false;
       if (priorityFilter !== "all" && l.priority.toUpperCase() !== priorityFilter.toUpperCase()) {
         return false;
       }
@@ -249,7 +226,7 @@ export function useCounsellorData() {
       }
       return true;
     });
-  }, [hideLostLeads, leadDateFilter, myLeads, priorityFilter, searchQuery, sourceFilter, statusFilter]);
+  }, [hideLostLeads, leadDateFilter, myLeads, priorityFilter, searchQuery, sourceFilter, statusFilters]);
 
   const myCallLogs = useMemo(
     () =>
@@ -712,8 +689,8 @@ export function useCounsellorData() {
     todayIso,
     searchQuery,
     setSearchQuery,
-    statusFilter,
-    setStatusFilter,
+    statusFilters,
+    setStatusFilters,
     priorityFilter,
     setPriorityFilter,
     sourceFilter,

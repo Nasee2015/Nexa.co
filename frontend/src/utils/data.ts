@@ -497,3 +497,48 @@ export function summarizeDemoStudentOutcomes<
     items,
   };
 }
+
+export function matchesLeadStatusFilter(
+  lead: {
+    status?: string | null;
+    stageName?: string | null;
+    latestCallOutcome?: string | null;
+  },
+  selectedStatuses: readonly string[],
+): boolean {
+  if (selectedStatuses.length === 0) return true;
+
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+
+  return selectedStatuses.some((target) => {
+    const t = target.trim().toLowerCase();
+    if (!t || t === "all") return true;
+
+    if (t === "admission won" || t === "admission") {
+      return statusLower === "converted" || statusLower === "won" || stageLower === "admission";
+    }
+    if (t === "demo scheduled" || t === "demo booked") {
+      return stageLower === "demo booked" || stageLower === "demo scheduled";
+    }
+    if (t === "to demo") {
+      return stageLower === "to demo" || stageLower === "demo booked";
+    }
+    if (t === "call not connected" || t === "not connected") {
+      return (
+        stageLower === "call not connected" ||
+        stageLower === "not connected" ||
+        outcomeLower === "not connected" ||
+        outcomeLower === "call not connected"
+      );
+    }
+    if (t === "busy") {
+      return stageLower === "busy" || outcomeLower === "busy";
+    }
+    if (t === "lost") {
+      return statusLower === "lost" || stageLower === "lost";
+    }
+    return stageLower === t;
+  });
+}

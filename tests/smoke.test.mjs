@@ -60,6 +60,7 @@ try {
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
     computeCounsellorAdmissionLeaderboard,
+    matchesLeadStatusFilter,
     summarizeDemoStudentOutcomes,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
@@ -1039,6 +1040,20 @@ try {
     const csvSampleOut = buildLeadImportTemplateCsv({ includeSampleRow: true })
     assert.ok(csvSampleOut.startsWith("Phone Number,Parent Name,Student Name,Student Class,Interested Course,Lead Source,Notes"))
     assert.ok(csvSampleOut.includes("9876543210"))
+
+    // Multi-status tick filter matching (2 or more statuses at a time)
+    const leadNew = { stageName: "New Enquiry", status: "Open", latestCallOutcome: "" }
+    const leadNotConn = { stageName: "Contacted", status: "Open", latestCallOutcome: "Not Connected" }
+    const leadBusy = { stageName: "Contacted", status: "Open", latestCallOutcome: "Busy" }
+    const leadFollow = { stageName: "Follow-up", status: "Open", latestCallOutcome: "Connected" }
+    const leadAdm = { stageName: "Admission", status: "Converted", latestCallOutcome: "Connected" }
+    assert.equal(matchesLeadStatusFilter(leadNew, []), true)
+    assert.equal(matchesLeadStatusFilter(leadNew, ["New Enquiry", "Call Not Connected"]), true)
+    assert.equal(matchesLeadStatusFilter(leadNotConn, ["New Enquiry", "Call Not Connected"]), true)
+    assert.equal(matchesLeadStatusFilter(leadFollow, ["New Enquiry", "Call Not Connected"]), false)
+    assert.equal(matchesLeadStatusFilter(leadBusy, ["Busy", "Follow-up"]), true)
+    assert.equal(matchesLeadStatusFilter(leadFollow, ["Busy", "Follow-up"]), true)
+    assert.equal(matchesLeadStatusFilter(leadAdm, ["Admission Won"]), true)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
