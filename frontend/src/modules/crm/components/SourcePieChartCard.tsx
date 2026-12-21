@@ -84,7 +84,7 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
               Source Performance Report
             </CardTitle>
             <CardDescription className="text-xs">
-              Select a lead source to inspect Admission, Follow-up, Not Interested, and Not Responding outcomes.
+              Select a lead source to inspect Not Started Stage, Processing Stage, Stuck Stage, Dead Stage, and Admission breakdown.
             </CardDescription>
           </div>
           <select

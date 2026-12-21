@@ -292,7 +292,7 @@ export function resolveCompactCardAppearance(lead: {
 }
 
 export interface SourcePieSlice {
-  readonly key: "admission" | "followup" | "not_interested" | "not_responding";
+  readonly key: "not_started" | "processing" | "stuck" | "dead" | "admission";
   readonly label: string;
   readonly count: number;
   readonly percentage: number;
@@ -323,62 +323,28 @@ export function computeSourcePieBreakdown(
           (l) => (l.sourceName ?? "").trim().toLowerCase() === normalizedTarget,
         );
 
+  let notStarted = 0;
+  let processing = 0;
+  let stuck = 0;
+  let dead = 0;
   let admission = 0;
-  let followup = 0;
-  let notInterested = 0;
-  let notResponding = 0;
 
   for (const lead of matchingLeads) {
-    const stageLower = (lead.stageName ?? "").trim().toLowerCase();
-    const statusLower = (lead.status ?? "").trim().toLowerCase();
-    const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
-    const lossLower = (lead.lossReasonName ?? "").trim().toLowerCase();
-
-    if (
-      statusLower === "converted" ||
-      statusLower === "won" ||
-      stageLower === "admission" ||
-      stageLower === "admission won"
-    ) {
+    const grp = resolveLeadStageGroup(lead);
+    if (grp === "Won Stage") {
       admission += 1;
-    } else if (
-      outcomeLower === "not interested" ||
-      outcomeLower === "wrong lead" ||
-      outcomeLower === "wrong data" ||
-      lossLower.includes("not interested") ||
-      lossLower.includes("wrong") ||
-      statusLower === "lost" ||
-      stageLower === "lost" ||
-      stageLower === "wrong lead" ||
-      stageLower === "wrong data" ||
-      stageLower === "not interested"
-    ) {
-      notInterested += 1;
-    } else if (
-      outcomeLower === "not connected" ||
-      outcomeLower === "call not connected" ||
-      outcomeLower === "call not attending" ||
-      outcomeLower === "call not responding" ||
-      outcomeLower === "busy" ||
-      outcomeLower === "switch off" ||
-      outcomeLower === "switched off" ||
-      outcomeLower === "no answer" ||
-      stageLower === "call not connected" ||
-      stageLower === "call not attending" ||
-      stageLower === "call not responding" ||
-      stageLower === "not connected" ||
-      stageLower === "busy" ||
-      stageLower === "switch off" ||
-      stageLower === "switched off" ||
-      lossLower.includes("unreachable")
-    ) {
-      notResponding += 1;
-    } else if (stageLower === "follow-up" || stageLower === "follow up" || stageLower === "followup") {
-      followup += 1;
+    } else if (grp === "Dead End Stage") {
+      dead += 1;
+    } else if (grp === "Stuck Stage") {
+      stuck += 1;
+    } else if (grp === "Processing Stage") {
+      processing += 1;
+    } else {
+      notStarted += 1;
     }
   }
 
-  const categorizedTotal = admission + followup + notInterested + notResponding;
+  const categorizedTotal = notStarted + processing + stuck + dead + admission;
   const pct = (count: number) =>
     categorizedTotal > 0 ? Math.round((count / categorizedTotal) * 100) : 0;
 
@@ -387,32 +353,39 @@ export function computeSourcePieBreakdown(
     categorizedTotal,
     slices: [
       {
-        key: "admission",
-        label: "Admission",
-        count: admission,
-        percentage: pct(admission),
-        color: "#16A34A",
+        key: "not_started",
+        label: "Not Started Stage",
+        count: notStarted,
+        percentage: pct(notStarted),
+        color: "#94A3B8",
       },
       {
-        key: "followup",
-        label: "Follow-up",
-        count: followup,
-        percentage: pct(followup),
+        key: "processing",
+        label: "Processing Stage",
+        count: processing,
+        percentage: pct(processing),
         color: "#2563EB",
       },
       {
-        key: "not_interested",
-        label: "Not Interested",
-        count: notInterested,
-        percentage: pct(notInterested),
+        key: "stuck",
+        label: "Stuck Stage",
+        count: stuck,
+        percentage: pct(stuck),
+        color: "#0F172A",
+      },
+      {
+        key: "dead",
+        label: "Dead Stage",
+        count: dead,
+        percentage: pct(dead),
         color: "#DC2626",
       },
       {
-        key: "not_responding",
-        label: "Not Responding",
-        count: notResponding,
-        percentage: pct(notResponding),
-        color: "#0F172A",
+        key: "admission",
+        label: "Admission (Won)",
+        count: admission,
+        percentage: pct(admission),
+        color: "#16A34A",
       },
     ],
   };

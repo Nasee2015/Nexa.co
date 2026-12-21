@@ -932,20 +932,23 @@ try {
       { id: "p1", sourceName: "Facebook Ads", stageName: "Admission", status: "Converted", latestCallOutcome: "Connected", lossReasonName: "" },
       { id: "p2", sourceName: "Facebook Ads", stageName: "Follow-up", status: "Open", latestCallOutcome: "Call Back Requested", lossReasonName: "" },
       { id: "p3", sourceName: "Facebook Ads", stageName: "Lost", status: "Lost", latestCallOutcome: "Not Interested", lossReasonName: "Not Interested" },
-      { id: "p4", sourceName: "Facebook Ads", stageName: "Contacted", status: "Open", latestCallOutcome: "Busy", lossReasonName: "" },
-      { id: "p5", sourceName: "Direct Contact", stageName: "Admission", status: "Converted", latestCallOutcome: "Connected", lossReasonName: "" },
+      { id: "p4", sourceName: "Facebook Ads", stageName: "Busy", status: "Open", latestCallOutcome: "Busy", lossReasonName: "" },
+      { id: "p5", sourceName: "Direct Contact", stageName: "New Enquiry", status: "Open", latestCallOutcome: "", lossReasonName: "" },
     ]
     const fbPie = computeSourcePieBreakdown(samplePieLeads, "Facebook Ads")
     assert.equal(fbPie.totalMatchingLeads, 4)
+    assert.equal(fbPie.categorizedTotal, 4)
     assert.equal(fbPie.slices.find((s) => s.key === "admission")?.count, 1)
-    assert.equal(fbPie.slices.find((s) => s.key === "followup")?.count, 1)
-    assert.equal(fbPie.slices.find((s) => s.key === "not_interested")?.count, 1)
-    assert.equal(fbPie.slices.find((s) => s.key === "not_responding")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "processing")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "dead")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "stuck")?.count, 1)
+    assert.equal(fbPie.slices.find((s) => s.key === "not_started")?.count, 0)
     assert.equal(fbPie.slices.find((s) => s.key === "admission")?.percentage, 25)
 
     const allPie = computeSourcePieBreakdown(samplePieLeads, "all")
     assert.equal(allPie.totalMatchingLeads, 5)
-    assert.equal(allPie.slices.find((s) => s.key === "admission")?.count, 2)
+    assert.equal(allPie.slices.find((s) => s.key === "not_started")?.count, 1)
+    assert.equal(allPie.slices.find((s) => s.key === "admission")?.count, 1)
 
     const staff = [
       { userId: "c1", fullName: "Counsellor A", role: "academic_counsellor", accountStatus: "active" },
