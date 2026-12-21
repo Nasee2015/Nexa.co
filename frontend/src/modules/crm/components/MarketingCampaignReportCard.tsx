@@ -4,7 +4,6 @@ import {
   Megaphone,
   Plus,
   RefreshCw,
-  Target,
   TrendingUp,
 } from "lucide-react";
 import {
@@ -101,6 +100,7 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
   onRefresh,
 }) => {
   const [statusFilter, setStatusFilter] = React.useState<CampaignFilterTab>("all");
+  const [showGraph, setShowGraph] = React.useState(false);
   const [graphCampaignId, setGraphCampaignId] = React.useState<string>("all");
   const [graphMetric, setGraphMetric] = React.useState<CampaignGraphMetric>("dataCollected");
   const [isAddOpen, setIsAddOpen] = React.useState(false);
@@ -130,24 +130,6 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
     [trackedRows],
   );
   const inactiveCount = trackedRows.length - activeCount;
-
-  const totals = React.useMemo(() => {
-    let dataCollected = 0;
-    let totalSpent = 0;
-    let totalRevenue = 0;
-    for (const r of trackedRows) {
-      dataCollected += r.totalDataCollected;
-      totalSpent += r.totalSpent;
-      totalRevenue += r.totalRevenue;
-    }
-    const avgLeadCost =
-      totalSpent > 0 && dataCollected > 0
-        ? Math.round((totalSpent / dataCollected) * 100) / 100
-        : null;
-    const overallRoas =
-      totalSpent > 0 ? Math.round((totalRevenue / totalSpent) * 100) / 100 : null;
-    return { dataCollected, totalSpent, totalRevenue, avgLeadCost, overallRoas };
-  }, [trackedRows]);
 
   const graphPoints = React.useMemo(
     () =>
@@ -192,19 +174,31 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
   return (
     <>
       <Card className="border-border bg-white shadow-2xs">
-        <CardHeader className="space-y-3 pb-3">
+        <CardHeader className="space-y-2.5 pb-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Megaphone className="h-4 w-4 text-primary" aria-hidden="true" />
-                Marketing Campaign Report &amp; Tracking
+                Marketing Campaign Report
               </CardTitle>
               <CardDescription className="text-xs">
-                Track Active &amp; Inactive campaigns, started dates, Data Collected, Lead Cost, ROAS, and performance graphs.
+                Compact tracking for Leads Collected, Balance, Pending to AIM &amp; Admission Count.
               </CardDescription>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {campaigns.length > 0 ? (
+                <Button
+                  type="button"
+                  variant={showGraph ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setShowGraph((prev) => !prev)}
+                  className="h-8 gap-1.5 px-2.5 text-xs"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showGraph ? "Hide Graph" : "Graph"}
+                </Button>
+              ) : null}
               {campaigns.length > 0 ? (
                 <Button
                   type="button"
@@ -216,74 +210,47 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                     );
                     setIsUpdateOpen(true);
                   }}
-                  className="gap-1.5"
+                  className="h-8 gap-1.5 px-2.5 text-xs"
                 >
                   <RefreshCw className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Update The Campaign Report
+                  Update Report
                 </Button>
               ) : null}
               <Button
                 type="button"
                 size="sm"
                 onClick={() => setIsAddOpen(true)}
-                className="gap-1.5"
+                className="h-8 gap-1 px-2.5 text-xs"
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add Marketing Campaign
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add Campaign
               </Button>
             </div>
           </div>
 
-          {/* Active / Inactive Filter Tabs & Overall Totals */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Campaign status filter" className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  { key: "all", label: `All (${trackedRows.length})` },
-                  { key: "Active", label: `Active Campaign (${activeCount})` },
-                  { key: "Inactive", label: `Inactive Campaign (${inactiveCount})` },
-                ] as const
-              ).map((tab) => (
-                <Button
-                  key={tab.key}
-                  type="button"
-                  size="sm"
-                  variant={statusFilter === tab.key ? "default" : "outline"}
-                  onClick={() => setStatusFilter(tab.key)}
-                  className="h-7 px-2.5 text-xs"
-                >
-                  {tab.label}
-                </Button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-              <span>
-                Data Collected: <strong className="text-foreground tabular-nums">{totals.dataCollected}</strong>
-              </span>
-              <span>·</span>
-              <span>
-                Spent: <strong className="text-foreground tabular-nums">{formatCurrencyINR(totals.totalSpent)}</strong>
-              </span>
-              <span>·</span>
-              <span>
-                Avg Lead Cost:{" "}
-                <strong className="text-foreground tabular-nums">
-                  {totals.avgLeadCost !== null ? formatCurrencyINR(totals.avgLeadCost) : "Not Recorded"}
-                </strong>
-              </span>
-              <span>·</span>
-              <span>
-                ROAS:{" "}
-                <strong className="text-emerald-700 tabular-nums">
-                  {totals.overallRoas !== null ? `${totals.overallRoas.toFixed(2)}x` : "N/A"}
-                </strong>
-              </span>
-            </div>
+          <div role="group" aria-label="Campaign status filter" className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${trackedRows.length})` },
+                { key: "Active", label: `Active (${activeCount})` },
+                { key: "Inactive", label: `Inactive (${inactiveCount})` },
+              ] as const
+            ).map((tab) => (
+              <Button
+                key={tab.key}
+                type="button"
+                size="sm"
+                variant={statusFilter === tab.key ? "default" : "outline"}
+                onClick={() => setStatusFilter(tab.key)}
+                className="h-7 px-2.5 text-[11px]"
+              >
+                {tab.label}
+              </Button>
+            ))}
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-3">
           {actionError ? (
             <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
               {actionError}
@@ -293,240 +260,248 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
           {filteredRows.length === 0 ? (
             <EmptyState
               title="No Marketing Campaigns Added Yet"
-              description='Click "+ Add Marketing Campaign" above to launch tracking for Campaign Name, Budget, Spending Limit, Goal, ROI, Data Collected, Lead Cost & ROAS.'
-              className="py-6"
+              description='Click "+ Add Campaign" above to start tracking Lead Collected, Balance, Pending to AIM & Admissions.'
+              className="py-5"
             />
           ) : (
-            <>
-              {/* Campaign Tracking Table */}
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-border bg-secondary/50 text-muted-foreground">
-                      <th className="py-2 pl-3 pr-2 font-semibold">Campaign Name</th>
-                      <th className="py-2 px-2 font-semibold">Started Date</th>
-                      <th className="py-2 px-2 text-right font-semibold">Data Collected</th>
-                      <th className="py-2 px-2 text-right font-semibold">Lead Cost</th>
-                      <th className="py-2 px-2 text-right font-semibold">ROAS</th>
-                      <th className="py-2 px-2 text-right font-semibold">Budget / Spend</th>
-                      <th className="py-2 pl-2 pr-3 text-right font-semibold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/70 bg-white">
-                    {filteredRows.map((row) => {
-                      const c = row.campaign;
-                      const isActive = c.status === "Active";
-                      const isBusy = togglingId === c.id;
-                      return (
-                        <tr key={c.id} className="hover:bg-secondary/25">
-                          <td className="py-2.5 pl-3 pr-2 align-top">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-foreground">{c.campaignName}</span>
-                              <Badge variant={isActive ? "success" : "secondary"}>
-                                {c.status}
-                              </Badge>
-                            </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
-                              {c.objective ? <span>Obj: {c.objective}</span> : null}
-                              {c.aim ? (
-                                <span className="inline-flex items-center gap-0.5">
-                                  <Target className="h-3 w-3 text-primary" aria-hidden="true" />
-                                  {c.aim}
-                                </span>
-                              ) : null}
-                              {c.responsibleName ? (
-                                <span>Resp: {c.responsibleName}</span>
-                              ) : null}
-                            </div>
-                          </td>
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {filteredRows.map((row) => {
+                const c = row.campaign;
+                const isActive = c.status === "Active";
+                const isBusy = togglingId === c.id;
+                const balanceDisplay =
+                  row.goalBalance !== null
+                    ? String(row.goalBalance)
+                    : formatCurrencyINR(row.budgetBalance);
+                const balanceSubtext =
+                  row.goalBalance !== null && c.numericalGoal !== null
+                    ? `of ${c.numericalGoal} goal`
+                    : "budget left";
+                const pendingDisplay =
+                  row.pendingToAim !== null
+                    ? String(row.pendingToAim)
+                    : c.aim.trim() || "—";
 
-                          <td className="py-2.5 px-2 align-top whitespace-nowrap text-muted-foreground">
-                            <p className="font-medium text-foreground">
-                              {formatDate(c.startingDate)}
-                            </p>
-                            {c.endingDate ? (
-                              <p className="text-[10px]">Ends: {formatDate(c.endingDate)}</p>
-                            ) : (
-                              <p className="text-[10px]">Ongoing</p>
-                            )}
-                          </td>
+                return (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-border bg-white p-3 shadow-2xs transition-colors hover:border-primary/40"
+                  >
+                    {/* Card Header: Campaign Name + Status + Compact Actions */}
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="truncate text-sm font-bold text-foreground">
+                            {c.campaignName}
+                          </h4>
+                          <Badge variant={isActive ? "success" : "secondary"}>
+                            {c.status}
+                          </Badge>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          Started {formatDate(c.startingDate)}
+                          {c.responsibleName ? ` · ${c.responsibleName}` : ""}
+                        </p>
+                      </div>
 
-                          <td className="py-2.5 px-2 text-right align-top tabular-nums">
-                            <p className="font-bold text-primary">{row.totalDataCollected}</p>
-                            {c.numericalGoal ? (
-                              <p className="text-[10px] text-muted-foreground">
-                                Goal: {c.numericalGoal} ({row.goalProgressPct ?? 0}%)
-                              </p>
-                            ) : null}
-                          </td>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setUpdateTargetId(c.id);
+                            setIsUpdateOpen(true);
+                          }}
+                          className="h-7 px-2 text-[11px]"
+                        >
+                          Update
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleToggleStatus(c, isActive ? "Inactive" : "Active")
+                          }
+                          className="h-7 px-2 text-[11px] text-muted-foreground"
+                        >
+                          {isActive ? "Pause" : "Activate"}
+                        </Button>
+                      </div>
+                    </div>
 
-                          <td className="py-2.5 px-2 text-right align-top font-semibold tabular-nums">
-                            {row.leadCost !== null ? (
-                              <span className="text-amber-700">{formatCurrencyINR(row.leadCost)}</span>
-                            ) : (
-                              <span className="text-[11px] font-normal text-muted-foreground">
-                                Not Recorded
-                              </span>
-                            )}
-                          </td>
+                    {/* 4 Requested Compact Metrics */}
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-muted-foreground">
+                          Lead Collected
+                        </p>
+                        <p className="text-base font-bold text-primary tabular-nums">
+                          {row.totalDataCollected}
+                        </p>
+                      </div>
 
-                          <td className="py-2.5 px-2 text-right align-top tabular-nums">
-                            <p className="font-bold text-emerald-700">
-                              {row.roas !== null ? `${row.roas.toFixed(2)}x` : "N/A"}
-                            </p>
-                            <p className="text-[10px] text-muted-foreground">
-                              Target ROI: {c.targetRoi}%
-                            </p>
-                          </td>
+                      <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-muted-foreground">
+                          Balance
+                        </p>
+                        <p className="text-base font-bold text-foreground tabular-nums">
+                          {balanceDisplay}
+                        </p>
+                        <p className="truncate text-[10px] text-muted-foreground">
+                          {balanceSubtext}
+                        </p>
+                      </div>
 
-                          <td className="py-2.5 px-2 text-right align-top tabular-nums">
-                            <p className="font-medium text-foreground">
-                              {formatCurrencyINR(row.totalSpent)} / {formatCurrencyINR(c.budget)}
-                            </p>
-                            {c.spendingLimit !== null ? (
-                              <p className="text-[10px] text-muted-foreground">
-                                Limit: {formatCurrencyINR(c.spendingLimit)}
-                              </p>
-                            ) : null}
-                          </td>
+                      <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-muted-foreground">
+                          Pending to AIM
+                        </p>
+                        <p className="truncate text-base font-bold text-amber-700 tabular-nums">
+                          {pendingDisplay}
+                        </p>
+                        {row.pendingToAim !== null && c.aim ? (
+                          <p className="truncate text-[10px] text-muted-foreground">
+                            {c.aim}
+                          </p>
+                        ) : null}
+                      </div>
 
-                          <td className="py-2.5 pl-2 pr-3 text-right align-top whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setUpdateTargetId(c.id);
-                                  setIsUpdateOpen(true);
-                                }}
-                                className="h-7 px-2 text-[11px]"
-                              >
-                                Update Report
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  void handleToggleStatus(c, isActive ? "Inactive" : "Active")
-                                }
-                                className="h-7 px-2 text-[11px] text-muted-foreground"
-                              >
-                                {isActive ? "Deactivate" : "Activate"}
-                              </Button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                        <p className="text-[10px] font-medium text-muted-foreground">
+                          Admission Count
+                        </p>
+                        <p className="text-base font-bold text-emerald-700 tabular-nums">
+                          {row.matchedAdmissions}
+                        </p>
+                      </div>
+                    </div>
 
-              {/* Campaign Performance Graph */}
-              <div className="space-y-3 rounded-xl border border-border bg-secondary/20 p-3.5">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                      <BarChart3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      Campaign Performance Graph
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Inspect Data Collected, Lead Cost, Amount Spent &amp; ROAS across campaigns or a single campaign timeline.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      aria-label="Select campaign for graph"
-                      value={graphCampaignId}
-                      onChange={(e) => setGraphCampaignId(e.target.value)}
-                      className="h-8 rounded-lg border border-border bg-white px-2.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
-                    >
-                      <option value="all">All Filtered Campaigns Comparison</option>
-                      {filteredRows.map((r) => (
-                        <option key={r.campaign.id} value={r.campaign.id}>
-                          {r.campaign.campaignName} ({r.campaign.status})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {METRIC_META.map((m) => {
-                    const active = graphMetric === m.key;
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        onClick={() => setGraphMetric(m.key)}
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                          active
-                            ? "border-primary bg-primary text-white"
-                            : "border-border bg-white text-foreground hover:bg-secondary",
-                        )}
-                      >
-                        <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                        {m.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {graphPoints.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-muted-foreground">
-                    No campaign report updates or matched leads to graph yet. Click &quot;Update Report&quot; to log data.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto rounded-lg border border-border bg-white p-3">
-                    <div
-                      className="flex min-w-[440px] items-end gap-4 pt-6 pb-2"
-                      style={{ height: 196 }}
-                    >
-                      {graphPoints.map((pt) => {
-                        const rawVal = pt[graphMetric];
-                        const heightPct =
-                          maxGraphValue > 0 ? Math.max(4, Math.round((rawVal / maxGraphValue) * 100)) : 4;
-                        return (
-                          <div
-                            key={pt.key}
-                            className="flex flex-1 flex-col items-center justify-end gap-1.5"
-                            style={{ height: "100%" }}
-                          >
-                            <span className="text-[10px] font-bold text-foreground tabular-nums">
-                              {activeMetricMeta.formatVal(rawVal)}
-                            </span>
-                            <div className="flex w-full max-w-[54px] flex-1 items-end justify-center">
-                              <div
-                                className="w-full rounded-t-md transition-all"
-                                style={{
-                                  height: `${rawVal > 0 ? heightPct : 3}%`,
-                                  backgroundColor:
-                                    rawVal > 0 ? activeMetricMeta.color : "#E2E8F0",
-                                  minHeight: 4,
-                                }}
-                                title={`${pt.label}: ${activeMetricMeta.formatVal(rawVal)} | Data: ${pt.dataCollected} | Spent: ${formatCurrencyINR(pt.amountSpent)}`}
-                              />
-                            </div>
-                            <span
-                              className="max-w-[96px] truncate text-center text-[10px] font-medium text-muted-foreground"
-                              title={pt.label}
-                            >
-                              {pt.label}
-                            </span>
-                          </div>
-                        );
-                      })}
+                    {/* Single Compact Footer Line */}
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                      <span>
+                        Lead Cost:{" "}
+                        <strong className="text-foreground">
+                          {row.leadCost !== null ? formatCurrencyINR(row.leadCost) : "Not Recorded"}
+                        </strong>
+                      </span>
+                      <span>
+                        ROAS:{" "}
+                        <strong className="text-emerald-700">
+                          {row.roas !== null ? `${row.roas.toFixed(2)}x` : "N/A"}
+                        </strong>
+                      </span>
+                      <span>
+                        Spend:{" "}
+                        <strong className="text-foreground">
+                          {formatCurrencyINR(row.totalSpent)} / {formatCurrencyINR(c.budget)}
+                        </strong>
+                      </span>
                     </div>
                   </div>
-                )}
-              </div>
-            </>
+                );
+              })}
+            </div>
           )}
+
+          {/* Collapsible Campaign Performance Graph */}
+          {showGraph && filteredRows.length > 0 ? (
+            <div className="space-y-3 rounded-xl border border-border bg-secondary/20 p-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <BarChart3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  Campaign Performance Graph
+                </p>
+                <select
+                  aria-label="Select campaign for graph"
+                  value={graphCampaignId}
+                  onChange={(e) => setGraphCampaignId(e.target.value)}
+                  className="h-8 rounded-lg border border-border bg-white px-2.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
+                >
+                  <option value="all">All Filtered Campaigns Comparison</option>
+                  {filteredRows.map((r) => (
+                    <option key={r.campaign.id} value={r.campaign.id}>
+                      {r.campaign.campaignName} ({r.campaign.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {METRIC_META.map((m) => {
+                  const active = graphMetric === m.key;
+                  return (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() => setGraphMetric(m.key)}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                        active
+                          ? "border-primary bg-primary text-white"
+                          : "border-border bg-white text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {graphPoints.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">
+                  No campaign report updates or matched leads to graph yet. Click &quot;Update&quot; to log data.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg border border-border bg-white p-3">
+                  <div
+                    className="flex min-w-[360px] items-end gap-4 pt-6 pb-2"
+                    style={{ height: 180 }}
+                  >
+                    {graphPoints.map((pt) => {
+                      const rawVal = pt[graphMetric];
+                      const heightPct =
+                        maxGraphValue > 0
+                          ? Math.max(4, Math.round((rawVal / maxGraphValue) * 100))
+                          : 4;
+                      return (
+                        <div
+                          key={pt.key}
+                          className="flex flex-1 flex-col items-center justify-end gap-1.5"
+                          style={{ height: "100%" }}
+                        >
+                          <span className="text-[10px] font-bold text-foreground tabular-nums">
+                            {activeMetricMeta.formatVal(rawVal)}
+                          </span>
+                          <div className="flex w-full max-w-[48px] flex-1 items-end justify-center">
+                            <div
+                              className="w-full rounded-t-md transition-all"
+                              style={{
+                                height: `${rawVal > 0 ? heightPct : 3}%`,
+                                backgroundColor:
+                                  rawVal > 0 ? activeMetricMeta.color : "#E2E8F0",
+                                minHeight: 4,
+                              }}
+                              title={`${pt.label}: ${activeMetricMeta.formatVal(rawVal)}`}
+                            />
+                          </div>
+                          <span
+                            className="max-w-[96px] truncate text-center text-[10px] font-medium text-muted-foreground"
+                            title={pt.label}
+                          >
+                            {pt.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -1319,6 +1319,10 @@ export interface ComputedMarketingCampaignRow {
   readonly matchedLeadsCount: number;
   readonly reportedDataCollected: number;
   readonly totalDataCollected: number;
+  readonly goalBalance: number | null;
+  readonly budgetBalance: number;
+  readonly aimTarget: number | null;
+  readonly pendingToAim: number | null;
   readonly totalSpent: number;
   readonly leadCost: number | null;
   readonly totalRevenue: number;
@@ -1414,6 +1418,22 @@ export function computeMarketingCampaignTracking(params: {
       reportedRevenue > 0 ? reportedRevenue : campaign.revenueGenerated,
     );
 
+    const goalBalance =
+      campaign.numericalGoal !== null && campaign.numericalGoal >= 0
+        ? Math.max(0, campaign.numericalGoal - totalDataCollected)
+        : null;
+    const budgetBalance = Math.max(0, campaign.budget - totalSpent);
+
+    const aimNumberMatch = campaign.aim.match(/\d+/);
+    const aimTarget = aimNumberMatch ? Number(aimNumberMatch[0]) : null;
+    const aimLower = campaign.aim.toLowerCase();
+    const aimUsesLeads =
+      aimLower.includes("lead") || aimLower.includes("data") || aimLower.includes("enquir");
+    const pendingToAim =
+      aimTarget !== null
+        ? Math.max(0, aimTarget - (aimUsesLeads ? totalDataCollected : matchedAdmissions))
+        : null;
+
     const leadCost =
       totalSpent > 0 && totalDataCollected > 0
         ? Math.round((totalSpent / totalDataCollected) * 100) / 100
@@ -1430,6 +1450,10 @@ export function computeMarketingCampaignTracking(params: {
       matchedLeadsCount: matchedLeads.length,
       reportedDataCollected: reportedData > 0 ? reportedData : campaign.dataCollectedManual,
       totalDataCollected,
+      goalBalance,
+      budgetBalance,
+      aimTarget,
+      pendingToAim,
       totalSpent,
       leadCost,
       totalRevenue,

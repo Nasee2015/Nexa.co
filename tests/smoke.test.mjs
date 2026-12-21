@@ -1421,6 +1421,7 @@ try {
       admissions: [],
     })
     assert.equal(trackedCampaigns[0].totalDataCollected, 25)
+    assert.equal(trackedCampaigns[0].goalBalance, 25) // 50 goal - 25 collected
     assert.equal(trackedCampaigns[0].totalSpent, 2500)
     assert.equal(trackedCampaigns[0].leadCost, 100)
     assert.equal(trackedCampaigns[0].roas, 4)
