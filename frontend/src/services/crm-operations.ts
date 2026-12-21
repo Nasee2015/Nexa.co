@@ -1839,7 +1839,7 @@ export async function fetchMarketingCampaigns(
   const { data, error } = await supabase
     .from("crm_marketing_campaigns")
     .select(
-      "id, company_id, campaign_name, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
+      "id, company_id, campaign_name, campaign_type, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
     )
     .eq("company_id", companyId)
     .order("starting_date", { ascending: false })
@@ -1853,6 +1853,7 @@ export async function fetchMarketingCampaigns(
     id: row.id,
     companyId: row.company_id,
     campaignName: row.campaign_name,
+    campaignType: row.campaign_type || "Lead / Admission",
     sourceId: row.source_id ?? null,
     sourceName: row.source_name ?? "",
     status: row.status === "Inactive" ? "Inactive" : "Active",
@@ -1922,6 +1923,7 @@ export async function fetchMarketingCampaignReports(
 export interface CreateMarketingCampaignInput {
   companyId: string;
   campaignName: string;
+  campaignType: string;
   sourceId?: string | null;
   sourceName?: string;
   status: MarketingCampaignStatus;
@@ -1953,6 +1955,7 @@ export async function createMarketingCampaign(
     .insert({
       company_id: input.companyId,
       campaign_name: trimmedName,
+      campaign_type: input.campaignType.trim() || "Lead / Admission",
       source_id: input.sourceId || null,
       source_name: input.sourceName?.trim() ?? "",
       status: input.status,

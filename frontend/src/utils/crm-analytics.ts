@@ -1427,11 +1427,16 @@ export function computeMarketingCampaignTracking(params: {
     const aimNumberMatch = campaign.aim.match(/\d+/);
     const aimTarget = aimNumberMatch ? Number(aimNumberMatch[0]) : null;
     const aimLower = campaign.aim.toLowerCase();
-    const aimUsesLeads =
-      aimLower.includes("lead") || aimLower.includes("data") || aimLower.includes("enquir");
+    const isAdmissionFocusedCampaign =
+      (campaign.campaignType || "Lead / Admission").toLowerCase().includes("admission") &&
+      !aimLower.includes("lead") &&
+      !aimLower.includes("data") &&
+      !aimLower.includes("enquir");
+    const aimUsesAdmission =
+      aimLower.includes("adm") || (isAdmissionFocusedCampaign && !aimLower.includes("follower"));
     const pendingToAim =
       aimTarget !== null
-        ? Math.max(0, aimTarget - (aimUsesLeads ? totalDataCollected : matchedAdmissions))
+        ? Math.max(0, aimTarget - (aimUsesAdmission ? matchedAdmissions : totalDataCollected))
         : null;
 
     const leadCost =

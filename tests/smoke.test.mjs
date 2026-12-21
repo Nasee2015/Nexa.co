@@ -1377,6 +1377,7 @@ try {
         id: "camp-1",
         companyId: "c1",
         campaignName: "Dec Instagram Drive",
+        campaignType: "Lead / Admission",
         sourceId: "src-ig",
         sourceName: "Instagram Ads",
         status: "Active",
@@ -1387,7 +1388,7 @@ try {
         numericalGoal: 50,
         targetRoi: 200,
         objective: "Lead Generation",
-        aim: "50 qualified enquiries",
+        aim: "50 qualified leads",
         responsibleUserId: "u1",
         responsibleName: "Anshida",
         amountSpent: 2000,
@@ -1395,6 +1396,31 @@ try {
         revenueGenerated: 10000,
         createdBy: "u1",
         createdAt: "2026-12-20T00:00:00Z",
+        updatedAt: "2026-12-21T00:00:00Z",
+      },
+      {
+        id: "camp-2",
+        companyId: "c1",
+        campaignName: "Followers Growth Push",
+        campaignType: "Followers Increase",
+        sourceId: null,
+        sourceName: "",
+        status: "Active",
+        startingDate: "2026-12-21",
+        endingDate: null,
+        budget: 5000,
+        spendingLimit: null,
+        numericalGoal: 1000,
+        targetRoi: 0,
+        objective: "Followers Increase",
+        aim: "1000 followers",
+        responsibleUserId: "u1",
+        responsibleName: "Anshida",
+        amountSpent: 1500,
+        dataCollectedManual: 400,
+        revenueGenerated: 0,
+        createdBy: "u1",
+        createdAt: "2026-12-21T00:00:00Z",
         updatedAt: "2026-12-21T00:00:00Z",
       },
     ]
@@ -1422,10 +1448,12 @@ try {
     })
     assert.equal(trackedCampaigns[0].totalDataCollected, 25)
     assert.equal(trackedCampaigns[0].goalBalance, 25) // 50 goal - 25 collected
+    assert.equal(trackedCampaigns[0].pendingToAim, 25)
     assert.equal(trackedCampaigns[0].totalSpent, 2500)
     assert.equal(trackedCampaigns[0].leadCost, 100)
     assert.equal(trackedCampaigns[0].roas, 4)
     assert.equal(trackedCampaigns[0].goalProgressPct, 50)
+    assert.equal(trackedCampaigns[1].pendingToAim, 600) // 1000 followers - 400 gained
     const campGraphPts = buildMarketingCampaignGraphPoints({
       rows: trackedCampaigns,
       selectedCampaignId: "camp-1",

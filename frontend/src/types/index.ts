@@ -31,6 +31,7 @@ export type {
   DemoLeaderboardPeriod,
   DemoSessionStatus,
   MarketingCampaignStatus,
+  MarketingCampaignTypePreset,
   MarketingDateFilterPreset,
   StaffAccountAuditRecord,
   StaffAccountRecord,

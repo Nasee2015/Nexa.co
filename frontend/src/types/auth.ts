@@ -366,10 +366,17 @@ export interface CrmAvailableDemoBookedStudent {
 
 export type MarketingCampaignStatus = "Active" | "Inactive";
 
+export type MarketingCampaignTypePreset =
+  | "Lead / Admission"
+  | "Followers Increase"
+  | "Branding"
+  | string;
+
 export interface CrmMarketingCampaignRecord {
   readonly id: string;
   readonly companyId: string;
   readonly campaignName: string;
+  readonly campaignType: string;
   readonly sourceId: string | null;
   readonly sourceName: string;
   readonly status: MarketingCampaignStatus;

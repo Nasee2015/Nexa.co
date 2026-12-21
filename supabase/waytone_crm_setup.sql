@@ -2264,6 +2264,7 @@ CREATE TABLE IF NOT EXISTS public.crm_marketing_campaigns (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL DEFAULT public.waytone_company_id(),
   campaign_name text NOT NULL CHECK (char_length(trim(campaign_name)) > 0),
+  campaign_type text NOT NULL DEFAULT 'Lead / Admission',
   source_id uuid REFERENCES public.lead_sources(id) ON DELETE SET NULL,
   source_name text NOT NULL DEFAULT '',
   status text NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),

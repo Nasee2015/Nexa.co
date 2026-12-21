@@ -46,11 +46,19 @@ export interface AddMarketingCampaignModalProps {
   readonly onSuccess: () => void;
 }
 
+const CAMPAIGN_TYPE_OPTIONS = [
+  { key: "Lead / Admission", label: "Lead / Admission", defaultObjective: "Lead Generation" },
+  { key: "Followers Increase", label: "Followers Increase Campaign", defaultObjective: "Followers Increase" },
+  { key: "Branding", label: "Branding Campaign", defaultObjective: "Brand Awareness" },
+  { key: "__custom__", label: "Other / Custom", defaultObjective: "Branding & Outreach" },
+] as const;
+
 const OBJECTIVE_SUGGESTIONS = [
   "Lead Generation",
+  "Followers Increase",
+  "Brand Awareness",
   "Demo Bookings",
   "Admission Drive",
-  "Brand Awareness",
   "Webinar / Workshop Leads",
 ];
 
@@ -72,6 +80,8 @@ const AddCampaignFormBody: React.FC<{
   onSuccess,
 }) => {
   const [todayIst] = React.useState(() => getTodayIstIso());
+  const [campaignTypeOption, setCampaignTypeOption] = React.useState<string>("Lead / Admission");
+  const [customCampaignType, setCustomCampaignType] = React.useState("");
   const [campaignName, setCampaignName] = React.useState("");
   const [status, setStatus] = React.useState<MarketingCampaignStatus>("Active");
   const [startingDate, setStartingDate] = React.useState(todayIst);
@@ -89,6 +99,14 @@ const AddCampaignFormBody: React.FC<{
   const [sourceId, setSourceId] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const resolvedCampaignType =
+    campaignTypeOption === "__custom__"
+      ? customCampaignType.trim() || "Custom Campaign"
+      : campaignTypeOption;
+
+  const isFollowersType = resolvedCampaignType.toLowerCase().includes("follower");
+  const isBrandingType = resolvedCampaignType.toLowerCase().includes("brand");
 
   const staffOptions = React.useMemo(() => {
     const active = staffDirectory.filter((s) => s.accountStatus === "active");
@@ -138,6 +156,7 @@ const AddCampaignFormBody: React.FC<{
       await createMarketingCampaign({
         companyId,
         campaignName: campaignName.trim(),
+        campaignType: resolvedCampaignType,
         sourceId: sourceId || null,
         sourceName: matchedSource?.name ?? "",
         status,
@@ -163,6 +182,42 @@ const AddCampaignFormBody: React.FC<{
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
+      <div className="space-y-1.5">
+        <Label>Campaign Type</Label>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          {CAMPAIGN_TYPE_OPTIONS.map((opt) => {
+            const active = campaignTypeOption === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => {
+                  setCampaignTypeOption(opt.key);
+                  setObjective(opt.defaultObjective);
+                }}
+                className={cn(
+                  "rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors",
+                  active
+                    ? "border-primary bg-primary text-white"
+                    : "border-border bg-white text-foreground hover:bg-secondary",
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+        {campaignTypeOption === "__custom__" ? (
+          <TextInputField
+            label="Custom Campaign Type"
+            required
+            placeholder="e.g. Campus Event / School Drive"
+            value={customCampaignType}
+            onChange={setCustomCampaignType}
+          />
+        ) : null}
+      </div>
+
       <div className="space-y-1.5">
         <Label>Campaign Status</Label>
         <div className="grid grid-cols-2 gap-2">
@@ -232,7 +287,13 @@ const AddCampaignFormBody: React.FC<{
           label="Numerical Goal (Optional)"
           min={0}
           step={1}
-          placeholder="Target leads/data count"
+          placeholder={
+            isFollowersType
+              ? "Target new followers count (e.g. 1000)"
+              : isBrandingType
+                ? "Target reach / impressions (e.g. 50000)"
+                : "Target leads/data count"
+          }
           value={numericalGoal}
           onChange={setNumericalGoal}
         />
@@ -253,7 +314,7 @@ const AddCampaignFormBody: React.FC<{
             list="waytone-campaign-objectives"
             value={objective}
             onChange={(e) => setObjective(e.target.value)}
-            placeholder="Lead Generation / Demo Bookings"
+            placeholder="Lead Generation / Followers / Branding"
             className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus:border-primary focus:outline-none"
           />
           <datalist id="waytone-campaign-objectives">
@@ -265,7 +326,13 @@ const AddCampaignFormBody: React.FC<{
 
         <TextInputField
           label="AIM"
-          placeholder="e.g. 150 qualified enquiries & 20 admissions"
+          placeholder={
+            isFollowersType
+              ? "e.g. 1000 followers"
+              : isBrandingType
+                ? "e.g. 25000 brand reach"
+                : "e.g. 15 admissions"
+          }
           value={aim}
           onChange={setAim}
         />
@@ -471,7 +538,13 @@ const UpdateCampaignReportBody: React.FC<{
 
       <div className="grid gap-3 sm:grid-cols-2">
         <NumberInputField
-          label="Data Collected (In This Update)"
+          label={
+            selectedCampaign?.campaignType.toLowerCase().includes("follower")
+              ? "Followers Gained (In This Update)"
+              : selectedCampaign?.campaignType.toLowerCase().includes("brand")
+                ? "Reach / Result (In This Update)"
+                : "Leads / Data Collected (In This Update)"
+          }
           min={0}
           step={1}
           required

@@ -269,6 +269,16 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                 const c = row.campaign;
                 const isActive = c.status === "Active";
                 const isBusy = togglingId === c.id;
+                const typeLower = (c.campaignType || "Lead / Admission").toLowerCase();
+                const isFollowers = typeLower.includes("follower");
+                const isBranding = typeLower.includes("brand");
+                const isLeadAdmission = !isFollowers && !isBranding && typeLower.includes("admission");
+
+                const primaryMetricLabel = isFollowers
+                  ? "Followers Gained"
+                  : isBranding
+                    ? "Reach / Result"
+                    : "Lead Collected";
                 const balanceDisplay =
                   row.goalBalance !== null
                     ? String(row.goalBalance)
@@ -287,7 +297,7 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                     key={c.id}
                     className="rounded-xl border border-border bg-white p-3 shadow-2xs transition-colors hover:border-primary/40"
                   >
-                    {/* Card Header: Campaign Name + Status + Compact Actions */}
+                    {/* Card Header: Campaign Name + Status + Type + Compact Actions */}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -296,6 +306,9 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                           </h4>
                           <Badge variant={isActive ? "success" : "secondary"}>
                             {c.status}
+                          </Badge>
+                          <Badge variant="outline" className="text-[10px] font-medium">
+                            {c.campaignType || "Lead / Admission"}
                           </Badge>
                         </div>
                         <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -332,11 +345,11 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                       </div>
                     </div>
 
-                    {/* 4 Requested Compact Metrics */}
+                    {/* 4 Compact Metrics Tailored to Campaign Type */}
                     <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
                         <p className="text-[10px] font-medium text-muted-foreground">
-                          Lead Collected
+                          {primaryMetricLabel}
                         </p>
                         <p className="text-base font-bold text-primary tabular-nums">
                           {row.totalDataCollected}
@@ -369,20 +382,35 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                         ) : null}
                       </div>
 
-                      <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
-                        <p className="text-[10px] font-medium text-muted-foreground">
-                          Admission Count
-                        </p>
-                        <p className="text-base font-bold text-emerald-700 tabular-nums">
-                          {row.matchedAdmissions}
-                        </p>
-                      </div>
+                      {isLeadAdmission ? (
+                        <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                          <p className="text-[10px] font-medium text-muted-foreground">
+                            Admission Count
+                          </p>
+                          <p className="text-base font-bold text-emerald-700 tabular-nums">
+                            {row.matchedAdmissions}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="rounded-lg border border-border bg-secondary/30 px-2.5 py-2">
+                          <p className="text-[10px] font-medium text-muted-foreground">
+                            {isFollowers ? "Cost / Follower" : "Budget Balance"}
+                          </p>
+                          <p className="text-base font-bold text-emerald-700 tabular-nums">
+                            {isFollowers
+                              ? row.leadCost !== null
+                                ? formatCurrencyINR(row.leadCost)
+                                : "₹0"
+                              : formatCurrencyINR(row.budgetBalance)}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     {/* Single Compact Footer Line */}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                       <span>
-                        Lead Cost:{" "}
+                        {isFollowers ? "Cost / Follower: " : isBranding ? "Cost / Result: " : "Lead Cost: "}
                         <strong className="text-foreground">
                           {row.leadCost !== null ? formatCurrencyINR(row.leadCost) : "Not Recorded"}
                         </strong>
