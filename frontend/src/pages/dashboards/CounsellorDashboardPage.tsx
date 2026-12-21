@@ -1,6 +1,8 @@
 import * as React from "react";
 import {
   BookOpen,
+  Check,
+  Copy,
   Download,
   HelpCircle,
   LayoutGrid,
@@ -78,6 +80,7 @@ import {
   type CrmPointTransactionRecord,
 } from "@/types";
 import {
+  buildCounsellorTodayReportText,
   cn,
   formatCurrencyINR,
   formatDate,
@@ -220,6 +223,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
   const [toCallSearch, setToCallSearch] = React.useState("");
   const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>([]);
+  const [copiedTodayReport, setCopiedTodayReport] = React.useState(false);
 
   // First-time dismissible onboarding hint per user
   const onboardingStorageKey = `waytone_counsellor_hint_v1_${data.session?.userId ?? "anon"}`;
@@ -265,6 +269,32 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
   const meta = SECTION_META[section];
   const counsellorDisplayName = data.session?.fullName ?? "Academic Counsellor";
+
+  const handleCopyTodayReport = async () => {
+    const reportText = buildCounsellorTodayReportText({
+      ...data.overview.todayReportSummary,
+      counsellorName: counsellorDisplayName,
+    });
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(reportText);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = reportText;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      setCopiedTodayReport(true);
+      toast.success("Today's report copied to clipboard!");
+      window.setTimeout(() => setCopiedTodayReport(false), 2500);
+    } catch (err) {
+      toast.error(normalizeErrorMessage(err, "Unable to copy today's report."));
+    }
+  };
 
   const handleStageChange = async (lead: CrmLeadRecord, targetLabel: string) => {
     if (!data.workspace.companyId) return;
@@ -733,7 +763,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
@@ -754,6 +784,22 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add Lead
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void handleCopyTodayReport();
+              }}
+              className="h-8 gap-1 border-primary/30 px-2.5 text-xs font-medium text-primary hover:bg-secondary"
+            >
+              {copiedTodayReport ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {copiedTodayReport ? "Copied Report" : "Get My Today Report"}
+            </Button>
           </div>
         </div>
       ) : (
@@ -773,6 +819,22 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
               <Button type="button" variant="outline" size="sm" onClick={() => setIsAddLeadOpen(true)} className="h-8 gap-1 text-xs">
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Add Lead
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void handleCopyTodayReport();
+                }}
+                className="h-8 gap-1 border-primary/30 text-xs font-medium text-primary hover:bg-secondary"
+              >
+                {copiedTodayReport ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {copiedTodayReport ? "Copied Report" : "Get My Today Report"}
               </Button>
               <Button type="button" size="sm" onClick={() => setIsGrabOpen(true)} className="h-8 gap-1 text-xs">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />

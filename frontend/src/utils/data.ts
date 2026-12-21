@@ -771,3 +771,25 @@ export function isLeadClosedForCalling(lead: {
     stageLower === "admission won"
   );
 }
+
+export interface CounsellorTodayReportSummary {
+  readonly dateLabel: string;
+  readonly counsellorName: string;
+  readonly totalCallsDone: number;
+  readonly convertedToDemoToday: number;
+  readonly pendingFollowupExceptStuck: number;
+  readonly pendingCallsInAssignedData: number;
+}
+
+export function buildCounsellorTodayReportText(
+  summary: CounsellorTodayReportSummary,
+): string {
+  return [
+    `Date :- ${summary.dateLabel}`,
+    `Name :- ${summary.counsellorName}`,
+    `Total calls done :- ${summary.totalCallsDone}`,
+    `Converted to Demo :- ${summary.convertedToDemoToday}`,
+    `Pending Followup except stuck stage :- ${summary.pendingFollowupExceptStuck}`,
+    `Pending Calls in assigned data :- ${summary.pendingCallsInAssignedData}`,
+  ].join("\n");
+}

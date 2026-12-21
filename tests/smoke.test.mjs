@@ -56,6 +56,7 @@ try {
     WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
+    buildCounsellorTodayReportText,
     resolveCompactCardAppearance,
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
@@ -1132,6 +1133,22 @@ try {
     assert.equal(isLeadClosedForCalling(leadAdm), true)
     assert.equal(isLeadClosedForCalling(leadFollow), false)
     assert.equal(isLeadClosedForCalling(leadBusy), false)
+
+    // Telecaller Get My Today Report clipboard format
+    const todayReportTxt = buildCounsellorTodayReportText({
+      dateLabel: "21 Dec 2026",
+      counsellorName: "Rahmath",
+      totalCallsDone: 51,
+      convertedToDemoToday: 2,
+      pendingFollowupExceptStuck: 4,
+      pendingCallsInAssignedData: 10,
+    })
+    assert.ok(todayReportTxt.includes("Date :- 21 Dec 2026"))
+    assert.ok(todayReportTxt.includes("Name :- Rahmath"))
+    assert.ok(todayReportTxt.includes("Total calls done :- 51"))
+    assert.ok(todayReportTxt.includes("Converted to Demo :- 2"))
+    assert.ok(todayReportTxt.includes("Pending Followup except stuck stage :- 4"))
+    assert.ok(todayReportTxt.includes("Pending Calls in assigned data :- 10"))
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

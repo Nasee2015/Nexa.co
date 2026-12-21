@@ -26,6 +26,7 @@ import {
 import {
   buildCsvDocument,
   buildXlsxWorkbook,
+  formatDate,
   getIstDateOffsetIso,
   getIstMonthStartIso,
   getTodayIstIso,
@@ -35,6 +36,7 @@ import {
   normalizeErrorMessage,
   resolveLeadCanonicalStage,
   toIstDateIso,
+  WAYTONE_STUCK_STAGES,
 } from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
@@ -436,6 +438,41 @@ export function useCounsellorData() {
     ).length;
     const lostLeads = myLeads.filter((l) => isLeadLostOrNotInterested(l)).length;
 
+    const demoTodayLeadIds = new Set<string>();
+    for (const d of myDemos) {
+      if (toIstDateIso(d.assignedDate) === todayIso) {
+        demoTodayLeadIds.add(d.leadId);
+      }
+    }
+    for (const l of myLeads) {
+      const canonical = resolveLeadCanonicalStage(l);
+      if (
+        (canonical === "Demo Booked" || canonical === "Demo Completed") &&
+        toIstDateIso(l.updatedAt) === todayIso
+      ) {
+        demoTodayLeadIds.add(l.id);
+      }
+    }
+
+    const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+    const scheduledFollowupLeadIds = new Set(
+      myFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
+    );
+    const pendingFollowupExceptStuck = myLeads.filter((l) => {
+      if (isLeadClosedForCalling(l)) return false;
+      const canonical = resolveLeadCanonicalStage(l);
+      if (stuckSet.has(canonical)) return false;
+      if (canonical === "Demo Booked" || canonical === "Demo Completed" || canonical === "Admission") {
+        return false;
+      }
+      return (
+        canonical === "Follow-up" ||
+        scheduledFollowupLeadIds.has(l.id) ||
+        Boolean(l.nextFollowupDate)
+      );
+    }).length;
+    const pendingCallsInAssignedData = myLeads.filter((l) => !isLeadClosedForCalling(l)).length;
+
     return {
       myTotalLeads: myLeads.length,
       newLeads,
@@ -449,6 +486,14 @@ export function useCounsellorData() {
       admissionWon,
       lostLeads,
       myTotalPoints: pointSummary.totalPoints,
+      todayReportSummary: {
+        dateLabel: formatDate(todayIso),
+        counsellorName: session?.fullName ?? "Academic Counsellor",
+        totalCallsDone: todaysCalls,
+        convertedToDemoToday: demoTodayLeadIds.size,
+        pendingFollowupExceptStuck,
+        pendingCallsInAssignedData,
+      },
     };
   }, [
     dueTodayLeadIdSet.size,
@@ -458,6 +503,7 @@ export function useCounsellorData() {
     myLeads,
     overdueLeadIdSet.size,
     pointSummary.totalPoints,
+    session?.fullName,
     todayIso,
   ]);
 

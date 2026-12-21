@@ -48,6 +48,7 @@ export {
 } from "./crm-permissions";
 export { formatCurrencyINR } from "./currency";
 export {
+  buildCounsellorTodayReportText,
   computeCounsellorAdmissionLeaderboard,
   computeSourcePieBreakdown,
   filterCollection,
@@ -73,6 +74,7 @@ export {
   type CompactCardAppearance,
   type CompactCardStatusTone,
   type CounsellorAdmissionLeaderRow,
+  type CounsellorTodayReportSummary,
   type DemoStudentOutcomeBucket,
   type DemoStudentOutcomesSummary,
   type DemoStudentOutcomeSummaryItem,
