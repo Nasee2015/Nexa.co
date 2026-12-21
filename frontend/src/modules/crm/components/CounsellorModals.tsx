@@ -407,8 +407,25 @@ const CallReportFormBody: React.FC<{
     () => [...stages].sort((a, b) => a.sortOrder - b.sortOrder),
     [stages],
   );
-  const [callResult, setCallResult] = React.useState("Connected");
-  const [selectedStageId, setSelectedStageId] = React.useState(lead.stageId);
+  const statusOptions = React.useMemo(() => {
+    const opts =
+      sortedStages.length > 0
+        ? sortedStages.map((s) => ({
+            value: s.id,
+            label: s.isWonStage ? "Admission Won" : s.name,
+          }))
+        : [{ value: lead.stageId, label: lead.stageName || "New Enquiry" }];
+    const lowerSet = new Set(opts.map((o) => o.label.toLowerCase()));
+    if (!lowerSet.has("call not connected") && !lowerSet.has("not connected")) {
+      opts.push({ value: "call_outcome:Not Connected", label: "Call Not Connected" });
+    }
+    if (!lowerSet.has("busy")) {
+      opts.push({ value: "call_outcome:Busy", label: "Busy" });
+    }
+    return opts;
+  }, [lead.stageId, lead.stageName, sortedStages]);
+
+  const [selectedStageValue, setSelectedStageValue] = React.useState(lead.stageId);
   const [leadPriority, setLeadPriority] = React.useState<CrmLeadPriority>(() => {
     const upper = (lead.priority ?? "").trim().toUpperCase();
     if (upper === "HOT" || upper === "WARM" || upper === "COLD" || upper === "NORMAL" || upper === "DEAD") {
@@ -474,11 +491,24 @@ const CallReportFormBody: React.FC<{
 
     setIsSubmitting(true);
     setError(null);
+    const chosenStage = sortedStages.find((s) => s.id === selectedStageValue);
+    const chosenNameLower = (chosenStage?.name ?? "").trim().toLowerCase();
+    const derivedCallResult =
+      selectedStageValue === "call_outcome:Not Connected"
+        ? "Not Connected"
+        : selectedStageValue === "call_outcome:Busy"
+          ? "Busy"
+          : chosenNameLower === "interested"
+            ? "Interested"
+            : chosenNameLower === "lost"
+              ? "Not Interested"
+              : "Connected";
+
     try {
       await submitCounsellorCallReport({
         companyId,
         leadId: lead.id,
-        callResult,
+        callResult: derivedCallResult,
         parentResponse: parentResponse.trim(),
         studentRequirement: studentRequirement.trim(),
         courseDiscussed: courseDiscussed.trim(),
@@ -491,9 +521,9 @@ const CallReportFormBody: React.FC<{
         await updateLeadPriorityValue(companyId, lead.id, leadPriority);
       }
 
-      const chosenStage = sortedStages.find((s) => s.id === selectedStageId);
-      const chosenNameLower = (chosenStage?.name ?? "").trim().toLowerCase();
-      const didChangeStage = Boolean(selectedStageId && selectedStageId !== lead.stageId);
+      const didChangeStage = Boolean(
+        chosenStage && selectedStageValue && selectedStageValue !== lead.stageId,
+      );
 
       if (
         didChangeStage &&
@@ -519,12 +549,12 @@ const CallReportFormBody: React.FC<{
         return;
       }
 
-      if (didChangeStage) {
+      if (didChangeStage && chosenStage) {
         await changeWaytoneLeadStage(
           companyId,
           lead.id,
-          selectedStageId,
-          `Lead status updated to ${chosenStage?.name ?? "selected stage"} via call report`,
+          chosenStage.id,
+          `Lead status updated to ${chosenStage.name} via call report`,
         );
       }
 
@@ -579,38 +609,14 @@ const CallReportFormBody: React.FC<{
 
           {!noteStepCompleted ? (
             <>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <SelectField
-                  id="call-result-select"
-                  label="Call Result"
-                  required
-                  value={callResult}
-                  onChange={setCallResult}
-                  options={[
-                    { value: "Connected", label: "Connected" },
-                    { value: "Not Connected", label: "Call Not Connected" },
-                    { value: "Busy", label: "Busy" },
-                    { value: "Switched Off", label: "Switched Off" },
-                    { value: "No Answer", label: "No Answer" },
-                    { value: "Call Back Requested", label: "Call Back Requested" },
-                    { value: "Interested", label: "Interested" },
-                    { value: "Not Interested", label: "Not Interested" },
-                  ]}
-                />
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 <SelectField
                   id="call-lead-status-select"
                   label="Lead Status"
                   required
-                  value={selectedStageId}
-                  onChange={setSelectedStageId}
-                  options={
-                    sortedStages.length > 0
-                      ? sortedStages.map((s) => ({
-                          value: s.id,
-                          label: s.isWonStage ? "Admission Won" : s.name,
-                        }))
-                      : [{ value: lead.stageId, label: lead.stageName || "New Enquiry" }]
-                  }
+                  value={selectedStageValue}
+                  onChange={setSelectedStageValue}
+                  options={statusOptions}
                 />
                 <SelectField
                   id="call-lead-priority-select"
@@ -685,7 +691,8 @@ const CallReportFormBody: React.FC<{
                 <div className="space-y-0.5">
                   <p className="flex items-center gap-1 font-semibold text-emerald-800">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Step 1 Complete — Call Note Ready ({callResult})
+                    Step 1 Complete — Call Note Ready (
+                    {statusOptions.find((o) => o.value === selectedStageValue)?.label ?? lead.stageName})
                   </p>
                   <p className="text-emerald-900">{notes.trim()}</p>
                 </div>
