@@ -5,6 +5,7 @@ import {
   fetchCrmCallLogs,
   fetchCrmFaqQuestions,
   fetchCrmInteractionNotes,
+  fetchCrmLeadAssignments,
   fetchCrmPackages,
   fetchCrmScoreboard,
   fetchDemoReports,
@@ -122,6 +123,9 @@ export function useCounsellorData() {
   const [demoReports, setDemoReports] = useState<CrmDemoReportRecord[]>([]);
   const [packages, setPackages] = useState<CrmPackageOption[]>([]);
   const [admissions, setAdmissions] = useState<CrmAdmissionRecord[]>([]);
+  const [leadAssignments, setLeadAssignments] = useState<
+    Array<{ leadId: string; assignedTo: string; assignedAt: string }>
+  >([]);
   const [faqQuestions, setFaqQuestions] = useState<CrmFaqQuestionRecord[]>([]);
   const [extError, setExtError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -148,8 +152,12 @@ export function useCounsellorData() {
       fetchCrmPackages(companyId),
       fetchCrmAdmissionRecords(companyId, workspace.employees),
       fetchCrmFaqQuestions(companyId, workspace.employees),
+      fetchCrmLeadAssignments(
+        companyId,
+        currentRole === "academic_counsellor" ? currentUserId : undefined,
+      ),
     ])
-      .then(([avail, calls, notes, reps, pkgs, adms, qs]) => {
+      .then(([avail, calls, notes, reps, pkgs, adms, qs, assigns]) => {
         if (cancelled) return;
         setAvailableLeads(avail);
         setCallLogs(calls);
@@ -158,6 +166,7 @@ export function useCounsellorData() {
         setPackages(pkgs);
         setAdmissions(adms);
         setFaqQuestions(qs);
+        setLeadAssignments(assigns);
         setExtError(null);
       })
       .catch((err) => {
@@ -169,7 +178,7 @@ export function useCounsellorData() {
     return () => {
       cancelled = true;
     };
-  }, [companyId, reloadTick, session, workspace.employees]);
+  }, [companyId, currentRole, currentUserId, reloadTick, session, workspace.employees]);
 
   const activeScoreboardKey = `${companyId ?? ""}:${scoreboardPeriod}:${reloadTick}`;
   const scoreboardLoading = Boolean(
@@ -445,7 +454,9 @@ export function useCounsellorData() {
 
     const dailyStats = computeCounsellorDailyStats({
       todayIso,
+      monthStartIso: getIstMonthStartIso(),
       leads: myLeads,
+      assignments: leadAssignments,
       callLogs: myCallLogs,
       demos: myDemos,
       admissions: scopedTodayAdmissions,
@@ -464,19 +475,23 @@ export function useCounsellorData() {
       admissionWon,
       lostLeads,
       myTotalPoints: pointSummary.totalPoints,
+      todayAssignedData: dailyStats.todayAssignedData,
       connectedLeadsToday: dailyStats.connectedLeadsToday,
       pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
       processingStageCount: dailyStats.processingStageCount,
+      stuckStageCount: dailyStats.stuckStageCount,
       demoConvertedToday: dailyStats.demoConvertedToday,
-      admissionsToday: dailyStats.admissionsToday,
+      admissionsThisMonth: dailyStats.admissionsThisMonth,
       todayReportSummary: {
         dateLabel: formatDate(todayIso),
         counsellorName: session?.fullName ?? "Academic Counsellor",
+        todayAssignedData: dailyStats.todayAssignedData,
         connectedLeadsToday: dailyStats.connectedLeadsToday,
         pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
         processingStageCount: dailyStats.processingStageCount,
+        stuckStageCount: dailyStats.stuckStageCount,
         demoConvertedToday: dailyStats.demoConvertedToday,
-        admissionsToday: dailyStats.admissionsToday,
+        admissionsThisMonth: dailyStats.admissionsThisMonth,
       },
     };
   }, [
@@ -484,6 +499,7 @@ export function useCounsellorData() {
     currentRole,
     currentUserId,
     dueTodayLeadIdSet.size,
+    leadAssignments,
     myCallLogs,
     myDemos,
     myFollowups,

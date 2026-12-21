@@ -1140,43 +1140,56 @@ try {
     const todayReportTxt = buildCounsellorTodayReportText({
       dateLabel: "21 Dec 2026",
       counsellorName: "Rahmath",
+      todayAssignedData: 10,
       connectedLeadsToday: 12,
       pendingCallsTodayAssigned: 4,
       processingStageCount: 3,
+      stuckStageCount: 7,
       demoConvertedToday: 2,
-      admissionsToday: 1,
+      admissionsThisMonth: 5,
     })
     assert.ok(todayReportTxt.includes("Date :- 21 Dec 2026"))
     assert.ok(todayReportTxt.includes("Name :- Rahmath"))
+    assert.ok(todayReportTxt.includes("Today assigned data :- 10"))
     assert.ok(todayReportTxt.includes("Connected leads today :- 12"))
     assert.ok(todayReportTxt.includes("Pending Calls :- 4"))
     assert.ok(todayReportTxt.includes("Followup data (Processing stage data) :- 3"))
+    assert.ok(todayReportTxt.includes("Stuck stage data :- 7"))
     assert.ok(todayReportTxt.includes("Demo Converted :- 2"))
-    assert.ok(todayReportTxt.includes("Admission today :- 1"))
+    assert.ok(todayReportTxt.includes("Total admission in this month :- 5"))
 
-    // Telecaller 5 Quick Stats cards calculations (no Follow-up in Pending Calls)
+    // Telecaller 7 Quick Stats cards (excludes Pending & Stuck from Connected Leads Today; counts monthly admissions)
     const dailyStats = computeCounsellorDailyStats({
       todayIso: "2026-12-21",
+      monthStartIso: "2026-12-01",
       leads: [
-        { id: "l1", stageName: "New Enquiry", status: "Open", lastContactedAt: null, updatedAt: "2026-12-21T08:00:00Z" },
-        { id: "l2", stageName: "Switch Off", status: "Open", lastContactedAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-20T10:00:00Z" },
-        { id: "l3", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-21T09:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
-        { id: "l4", stageName: "Demo Booked", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" },
-        { id: "l5", stageName: "Admission", status: "Converted", lastContactedAt: "2026-12-21T11:00:00Z", updatedAt: "2026-12-21T11:00:00Z" },
-        { id: "l6", stageName: "Not Interested", status: "Lost", lastContactedAt: "2026-12-21T12:00:00Z", updatedAt: "2026-12-21T12:00:00Z" },
+        { id: "l1", stageName: "New Enquiry", status: "Open", lastContactedAt: null, createdAt: "2026-12-21T08:00:00Z", updatedAt: "2026-12-21T08:00:00Z" },
+        { id: "l2", stageName: "Switch Off", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z", createdAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" },
+        { id: "l3", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-21T09:00:00Z", createdAt: "2026-12-20T09:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
+        { id: "l4", stageName: "Demo Booked", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z", createdAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" },
+        { id: "l5", stageName: "Admission", status: "Converted", lastContactedAt: "2026-12-15T11:00:00Z", createdAt: "2026-12-10T11:00:00Z", updatedAt: "2026-12-15T11:00:00Z" },
+        { id: "l6", stageName: "Not Interested", status: "Lost", lastContactedAt: "2026-12-21T12:00:00Z", createdAt: "2026-12-20T12:00:00Z", updatedAt: "2026-12-21T12:00:00Z" },
+        { id: "l7", stageName: "Call Not Attending", status: "Open", lastContactedAt: "2026-12-20T10:00:00Z", createdAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-20T10:00:00Z" },
+      ],
+      assignments: [
+        { leadId: "l1", assignedAt: "2026-12-21T08:00:00Z" },
+        { leadId: "l3", assignedAt: "2026-12-21T08:30:00Z" },
       ],
       callLogs: [
+        { leadId: "l2", interactionDate: "2026-12-21T10:00:00Z" },
         { leadId: "l3", interactionDate: "2026-12-21T09:00:00Z" },
         { leadId: "l4", interactionDate: "2026-12-21T10:00:00Z" },
       ],
       demos: [{ leadId: "l4", assignedDate: "2026-12-21" }],
-      admissions: [{ leadId: "l5", paymentDate: "2026-12-21", confirmedAt: "2026-12-21T11:00:00Z" }],
+      admissions: [{ leadId: "l5", paymentDate: "2026-12-15", confirmedAt: "2026-12-15T11:00:00Z" }],
     })
-    assert.equal(dailyStats.connectedLeadsToday, 4)
-    assert.equal(dailyStats.pendingCallsTodayAssigned, 2) // l1 (New Enquiry) + l2 (Stuck not called today); excludes Follow-up (l3), Demo (l4), Admission (l5), Lost (l6)
+    assert.equal(dailyStats.todayAssignedData, 2) // l1 + l3 assigned today
+    assert.equal(dailyStats.connectedLeadsToday, 3) // l3 + l4 + l6 (excludes l2 Stuck & l1 Pending)
+    assert.equal(dailyStats.pendingCallsTodayAssigned, 2) // l1 (New Enquiry) + l7 (Stuck not called today)
     assert.equal(dailyStats.processingStageCount, 2) // Follow-up (l3) + Demo Booked (l4)
+    assert.equal(dailyStats.stuckStageCount, 2) // Switch Off (l2) + Call Not Attending (l7)
     assert.equal(dailyStats.demoConvertedToday, 1)
-    assert.equal(dailyStats.admissionsToday, 1)
+    assert.equal(dailyStats.admissionsThisMonth, 1) // l5 admitted Dec 15 in current month
 
     // 3 Stage Groups filter matching
     assert.equal(resolveLeadStageGroup({ stageName: "New Enquiry" }), "Not Started Stage")

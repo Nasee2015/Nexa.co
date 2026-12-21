@@ -1119,6 +1119,33 @@ export async function fetchWaytoneLeadDetails(
   };
 }
 
+export async function fetchCrmLeadAssignments(
+  companyId: string,
+  assignedTo?: string | null,
+): Promise<Array<{ leadId: string; assignedTo: string; assignedAt: string }>> {
+  if (!supabase) return [];
+
+  let query = supabase
+    .from("lead_assignments")
+    .select("lead_id, assigned_to, assigned_at")
+    .eq("company_id", companyId)
+    .order("assigned_at", { ascending: false })
+    .limit(500);
+
+  if (assignedTo) {
+    query = query.eq("assigned_to", assignedTo);
+  }
+
+  const { data, error } = await query;
+  if (error || !data) return [];
+
+  return data.map((row) => ({
+    leadId: row.lead_id,
+    assignedTo: row.assigned_to,
+    assignedAt: row.assigned_at,
+  }));
+}
+
 export function normalizeLeadSourceName(name: string): string {
   return name.trim().replace(/\s+/g, " ");
 }

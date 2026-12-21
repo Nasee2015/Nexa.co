@@ -15,6 +15,7 @@ export {
   createWaytoneLead,
   executeWaytoneBatchImport,
   exportCrmLeadsToCsv,
+  fetchCrmLeadAssignments,
   fetchCrmWorkspaceSnapshot,
   fetchWaytoneLeadDetails,
   markWaytoneLeadLost,

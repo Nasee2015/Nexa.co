@@ -954,9 +954,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
               {/* Section 2: Compact Quick Stats Row */}
               <section
                 aria-label="Academic Counsellor Quick Stats"
-                className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+                className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
               >
                 {[
+                  {
+                    label: "Today Assigned Data",
+                    value: data.overview.todayAssignedData,
+                    tone: "text-foreground",
+                  },
                   {
                     label: "Connected Leads Today",
                     value: data.overview.connectedLeadsToday,
@@ -976,13 +981,19 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     tone: "text-foreground",
                   },
                   {
+                    label: "Stuck Stage Data",
+                    value: data.overview.stuckStageCount,
+                    tone:
+                      data.overview.stuckStageCount > 0 ? "text-slate-900" : "text-foreground",
+                  },
+                  {
                     label: "Demo Converted Today",
                     value: data.overview.demoConvertedToday,
                     tone: "text-amber-700",
                   },
                   {
-                    label: "Admissions Today",
-                    value: data.overview.admissionsToday,
+                    label: "Admission This Month",
+                    value: data.overview.admissionsThisMonth,
                     tone: "text-emerald-700",
                   },
                 ].map((stat) => (

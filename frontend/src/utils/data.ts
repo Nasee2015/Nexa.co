@@ -836,11 +836,13 @@ export function isLeadClosedForCalling(lead: {
 export interface CounsellorTodayReportSummary {
   readonly dateLabel: string;
   readonly counsellorName: string;
+  readonly todayAssignedData: number;
   readonly connectedLeadsToday: number;
   readonly pendingCallsTodayAssigned: number;
   readonly processingStageCount: number;
+  readonly stuckStageCount: number;
   readonly demoConvertedToday: number;
-  readonly admissionsToday: number;
+  readonly admissionsThisMonth: number;
 }
 
 export function buildCounsellorTodayReportText(
@@ -850,31 +852,41 @@ export function buildCounsellorTodayReportText(
     `Date :- ${summary.dateLabel}`,
     `Name :- ${summary.counsellorName}`,
     "",
+    `Today assigned data :- ${summary.todayAssignedData}`,
     `Connected leads today :- ${summary.connectedLeadsToday}`,
     `Pending Calls :- ${summary.pendingCallsTodayAssigned}`,
     `Followup data (Processing stage data) :- ${summary.processingStageCount}`,
+    `Stuck stage data :- ${summary.stuckStageCount}`,
     `Demo Converted :- ${summary.demoConvertedToday}`,
-    `Admission today :- ${summary.admissionsToday}`,
+    `Total admission in this month :- ${summary.admissionsThisMonth}`,
   ].join("\n");
 }
 
 export interface CounsellorDailyStats {
+  readonly todayAssignedData: number;
   readonly connectedLeadsToday: number;
   readonly pendingCallsTodayAssigned: number;
   readonly processingStageCount: number;
+  readonly stuckStageCount: number;
   readonly demoConvertedToday: number;
-  readonly admissionsToday: number;
+  readonly admissionsThisMonth: number;
 }
 
 export function computeCounsellorDailyStats(params: {
   todayIso: string;
+  monthStartIso?: string;
   leads: ReadonlyArray<{
     id: string;
     status?: string | null;
     stageName?: string | null;
     latestCallOutcome?: string | null;
     lastContactedAt?: string | null;
+    createdAt?: string | null;
     updatedAt?: string | null;
+  }>;
+  assignments?: ReadonlyArray<{
+    leadId: string;
+    assignedAt: string;
   }>;
   callLogs: ReadonlyArray<{
     leadId: string;
@@ -890,23 +902,47 @@ export function computeCounsellorDailyStats(params: {
     confirmedAt?: string | null;
   }>;
 }): CounsellorDailyStats {
-  const { todayIso, leads, callLogs, demos, admissions } = params;
+  const {
+    todayIso,
+    monthStartIso = `${todayIso.slice(0, 7)}-01`,
+    leads,
+    assignments = [],
+    callLogs,
+    demos,
+    admissions,
+  } = params;
 
-  const connectedTodayLeadIds = new Set<string>();
+  const assignedLeadIdSet = new Set(leads.map((l) => l.id));
+  const todayAssignedLeadIds = new Set<string>();
+  for (const a of assignments) {
+    if (assignedLeadIdSet.has(a.leadId) && toIstDateIso(a.assignedAt) === todayIso) {
+      todayAssignedLeadIds.add(a.leadId);
+    }
+  }
+  for (const l of leads) {
+    if (l.createdAt && toIstDateIso(l.createdAt) === todayIso) {
+      todayAssignedLeadIds.add(l.id);
+    }
+  }
+
+  const calledTodayLeadIds = new Set<string>();
   for (const c of callLogs) {
     if (toIstDateIso(c.interactionDate) === todayIso) {
-      connectedTodayLeadIds.add(c.leadId);
+      calledTodayLeadIds.add(c.leadId);
     }
   }
   for (const l of leads) {
     if (l.lastContactedAt && toIstDateIso(l.lastContactedAt) === todayIso) {
-      connectedTodayLeadIds.add(l.id);
+      calledTodayLeadIds.add(l.id);
     }
   }
 
   const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
   let processingStageCount = 0;
+  let stuckStageCount = 0;
   let pendingCallsTodayAssigned = 0;
+  let connectedLeadsToday = 0;
 
   const demoTodayLeadIds = new Set<string>();
   for (const d of demos) {
@@ -915,10 +951,11 @@ export function computeCounsellorDailyStats(params: {
     }
   }
 
-  const admissionTodayLeadIds = new Set<string>();
+  const admissionMonthLeadIds = new Set<string>();
   for (const a of admissions) {
-    if (toIstDateIso(a.paymentDate || a.confirmedAt) === todayIso) {
-      admissionTodayLeadIds.add(a.leadId);
+    const d = toIstDateIso(a.paymentDate || a.confirmedAt);
+    if (d && d >= monthStartIso && d <= todayIso) {
+      admissionMonthLeadIds.add(a.leadId);
     }
   }
 
@@ -927,17 +964,28 @@ export function computeCounsellorDailyStats(params: {
     if (processingSet.has(canonical)) {
       processingStageCount += 1;
     }
+    if (stuckSet.has(canonical)) {
+      stuckStageCount += 1;
+    }
     if (
       (canonical === "Demo Booked" || canonical === "Demo Completed") &&
       toIstDateIso(l.updatedAt) === todayIso
     ) {
       demoTodayLeadIds.add(l.id);
     }
-    if (canonical === "Admission" && toIstDateIso(l.updatedAt) === todayIso) {
-      admissionTodayLeadIds.add(l.id);
+    if (canonical === "Admission") {
+      const admDate = toIstDateIso(l.updatedAt);
+      if (admDate && admDate >= monthStartIso && admDate <= todayIso) {
+        admissionMonthLeadIds.add(l.id);
+      }
     }
 
-    // Pending calls in assigned data: open non-Follow-up/non-Demo leads not yet connected today
+    // Connected Leads Today = leads worked today MINUS pending (New Enquiry) MINUS Stuck (Switch Off, Busy, Call Not Responding, Call Not Attending)
+    if (calledTodayLeadIds.has(l.id) && canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      connectedLeadsToday += 1;
+    }
+
+    // Pending calls in assigned leads: open non-Follow-up/non-Demo leads not yet dialed today
     const isExcludedFromPendingCalls =
       isLeadClosedForCalling(l) ||
       canonical === "Follow-up" ||
@@ -945,16 +993,18 @@ export function computeCounsellorDailyStats(params: {
       canonical === "Demo Booked" ||
       canonical === "Demo Completed" ||
       canonical === "Admission";
-    if (!isExcludedFromPendingCalls && !connectedTodayLeadIds.has(l.id)) {
+    if (!isExcludedFromPendingCalls && !calledTodayLeadIds.has(l.id)) {
       pendingCallsTodayAssigned += 1;
     }
   }
 
   return {
-    connectedLeadsToday: connectedTodayLeadIds.size,
+    todayAssignedData: todayAssignedLeadIds.size,
+    connectedLeadsToday,
     pendingCallsTodayAssigned,
     processingStageCount,
+    stuckStageCount,
     demoConvertedToday: demoTodayLeadIds.size,
-    admissionsToday: admissionTodayLeadIds.size,
+    admissionsThisMonth: admissionMonthLeadIds.size,
   };
 }
