@@ -1272,7 +1272,7 @@ try {
     // CEO Overview filters (Today/Week/Month/Year + Staff) and Multi-Staff Comparison Graph
     assert.deepEqual(resolveCeoPeriodBounds("year", "2026-12-21"), {
       startIso: "2026-01-01",
-      endIso: "2026-12-21",
+      endIso: "2026-12-31",
     })
     const ceoLeadsSample = [
       { id: "c1", assignedTo: "u1", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-21T09:00:00Z", createdAt: "2026-12-21T08:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
@@ -1340,6 +1340,28 @@ try {
     assert.equal(overallScoreboard[0].score, 19)
     assert.equal(overallScoreboard[1].userId, "u1") // u1 has Connected(2)+Proc(1)-Dead(1) = 2+2-1 = 3 pts
     assert.equal(overallScoreboard[1].score, 3)
+
+    // Criteria-specific ranking (e.g. Low Dead Stage & Select Month bounds)
+    const lowDeadRank = computeCounsellorOverallScoreboard({
+      startIso: "2026-12-21",
+      endIso: "2026-12-21",
+      criterion: "low_dead",
+      staffDirectory: [
+        { userId: "u1", fullName: "Counsellor One", role: "academic_counsellor", accountStatus: "active" },
+        { userId: "u2", fullName: "Counsellor Two", role: "academic_counsellor", accountStatus: "active" },
+      ],
+      leads: ceoLeadsSample,
+      callLogs: [{ leadId: "c3", employeeId: "u1", interactionDate: "2026-12-21T10:00:00Z" }],
+      demos: [{ leadId: "c4", counsellorId: "u2", mentorId: "m1", assignedDate: "2026-12-21", scheduledDate: "2026-12-22" }],
+      admissions: [{ leadId: "c5", counsellorId: "u2", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(lowDeadRank[0].userId, "u2") // 0 dead beats 1 dead
+    assert.equal(lowDeadRank[0].criterionValue, 0)
+    assert.equal(lowDeadRank[0].rank, 1)
+    assert.deepEqual(resolveCeoPeriodBounds("month", "2026-12-21", "2026-11"), {
+      startIso: "2026-11-01",
+      endIso: "2026-11-30",
+    })
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

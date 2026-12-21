@@ -24,6 +24,7 @@ export {
   type CeoPeriodPreset,
   type CeoStaffComparisonRow,
   type CounsellorOverallScoreboardRow,
+  type CounsellorRankingCriterion,
   type CounsellorPeriodReportMetrics,
   type CounsellorReportGraphBucket,
   type CounsellorReportSeriesResult,

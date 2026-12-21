@@ -1,7 +1,6 @@
 import {
   getCurrentIstMonthKey,
   getIstDateOffsetIso,
-  getIstMonthStartIso,
   toIstDateIso,
 } from "./date";
 import {
@@ -925,14 +924,26 @@ export interface CeoStaffComparisonRow {
   readonly admissions: number;
 }
 
+export type CounsellorRankingCriterion =
+  | "overall"
+  | "call_connected"
+  | "processing"
+  | "demo"
+  | "admission"
+  | "low_dead"
+  | "low_stuck";
+
 export interface CounsellorOverallScoreboardRow extends CeoStaffComparisonRow {
   readonly rank: number;
   readonly score: number;
+  readonly criterionValue: number;
 }
 
 export function resolveCeoPeriodBounds(
   preset: CeoPeriodPreset,
   todayIso: string,
+  selectedMonthKey?: string,
+  selectedYear?: string,
 ): { startIso: string; endIso: string } {
   if (preset === "today") {
     return { startIso: todayIso, endIso: todayIso };
@@ -941,9 +952,18 @@ export function resolveCeoPeriodBounds(
     return { startIso: getIstDateOffsetIso(-6), endIso: todayIso };
   }
   if (preset === "month") {
-    return { startIso: getIstMonthStartIso(), endIso: todayIso };
+    const m = selectedMonthKey && /^\d{4}-\d{2}$/.test(selectedMonthKey)
+      ? selectedMonthKey
+      : todayIso.slice(0, 7);
+    const [yrStr, moStr] = m.split("-");
+    const lastDay = new Date(Date.UTC(Number(yrStr), Number(moStr), 0)).getUTCDate();
+    return {
+      startIso: `${m}-01`,
+      endIso: `${m}-${String(lastDay).padStart(2, "0")}`,
+    };
   }
-  return { startIso: `${todayIso.slice(0, 4)}-01-01`, endIso: todayIso };
+  const yr = selectedYear && /^\d{4}$/.test(selectedYear) ? selectedYear : todayIso.slice(0, 4);
+  return { startIso: `${yr}-01-01`, endIso: `${yr}-12-31` };
 }
 
 export function computeCeoOverviewMetrics(params: {
@@ -1164,9 +1184,23 @@ export function computeCeoStaffComparisonRows(params: {
   });
 }
 
+function extractCriterionValue(
+  row: CeoStaffComparisonRow & { score: number },
+  criterion: CounsellorRankingCriterion,
+): number {
+  if (criterion === "call_connected") return row.callConnected;
+  if (criterion === "processing") return row.processingStageCount;
+  if (criterion === "demo") return row.demoConverted;
+  if (criterion === "admission") return row.admissions;
+  if (criterion === "low_dead") return row.deadStageCount;
+  if (criterion === "low_stuck") return row.stuckStageCount;
+  return row.score;
+}
+
 export function computeCounsellorOverallScoreboard(params: {
   startIso: string;
   endIso: string;
+  criterion?: CounsellorRankingCriterion;
   staffDirectory: ReadonlyArray<{
     userId: string;
     fullName: string;
@@ -1178,6 +1212,7 @@ export function computeCounsellorOverallScoreboard(params: {
   demos: readonly CrmDemoBookingRecord[];
   admissions: readonly CrmAdmissionRecord[];
 }): CounsellorOverallScoreboardRow[] {
+  const criterion = params.criterion ?? "overall";
   const counsellors = params.staffDirectory.filter(
     (s) => s.accountStatus === "active" && s.role === "academic_counsellor",
   );
@@ -1201,12 +1236,27 @@ export function computeCounsellorOverallScoreboard(params: {
         r.admissions * 10 -
         r.stuckStageCount * 1 -
         r.deadStageCount * 1;
-      return {
+      const withScore = {
         ...r,
         score: Math.max(0, rawScore),
       };
+      return {
+        ...withScore,
+        criterionValue: extractCriterionValue(withScore, criterion),
+      };
     })
     .sort((a, b) => {
+      if (criterion === "low_dead" || criterion === "low_stuck") {
+        // Lower Dead/Stuck count ranks higher; tie-break by highest positive score
+        if (a.criterionValue !== b.criterionValue) {
+          return a.criterionValue - b.criterionValue;
+        }
+        if (b.score !== a.score) return b.score - a.score;
+        return a.fullName.localeCompare(b.fullName);
+      }
+      if (b.criterionValue !== a.criterionValue) {
+        return b.criterionValue - a.criterionValue;
+      }
       if (b.score !== a.score) return b.score - a.score;
       if (b.admissions !== a.admissions) return b.admissions - a.admissions;
       if (b.demoConverted !== a.demoConverted) return b.demoConverted - a.demoConverted;
@@ -1214,9 +1264,6 @@ export function computeCounsellorOverallScoreboard(params: {
         return b.processingStageCount - a.processingStageCount;
       }
       if (b.callConnected !== a.callConnected) return b.callConnected - a.callConnected;
-      const aNeg = a.stuckStageCount + a.deadStageCount;
-      const bNeg = b.stuckStageCount + b.deadStageCount;
-      if (aNeg !== bNeg) return aNeg - bNeg;
       return a.fullName.localeCompare(b.fullName);
     });
 
