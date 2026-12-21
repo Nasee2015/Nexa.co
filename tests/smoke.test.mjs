@@ -1080,9 +1080,11 @@ try {
     assert.ok(resolveCompactCardAppearance(leadWrongData).containerClass.includes("bg-red-600"))
     assert.ok(resolveCompactCardAppearance(leadNotInterested).containerClass.includes("bg-red-600"))
 
-    // Not Interested treated like Lost and hidden from To Call Queue
+    // Not Interested & Wrong Data treated like Lost and hidden from To Call Queue
     assert.equal(isLeadLostOrNotInterested(leadNotInterested), true)
+    assert.equal(isLeadLostOrNotInterested(leadWrongData), true)
     assert.equal(isLeadClosedForCalling(leadNotInterested), true)
+    assert.equal(isLeadClosedForCalling(leadWrongData), true)
     assert.equal(isLeadClosedForCalling({ stageName: "Lost", status: "Lost", latestCallOutcome: "" }), true)
     assert.equal(isLeadClosedForCalling(leadFollow), false)
     assert.equal(isLeadClosedForCalling(leadBusy), false)

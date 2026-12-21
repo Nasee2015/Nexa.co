@@ -1217,7 +1217,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                         onChange={setToCallStatusFilters}
                         placeholder="All Lead Statuses"
                         options={LEAD_STATUS_CHOICES.filter(
-                          (s) => s !== "Admission Won" && s !== "Lost" && s !== "Not Interested",
+                          (s) =>
+                            s !== "Admission Won" &&
+                            s !== "Lost" &&
+                            s !== "Not Interested" &&
+                            s !== "Wrong Data",
                         ).map((s) => ({ value: s, label: s }))}
                       />
                     </div>

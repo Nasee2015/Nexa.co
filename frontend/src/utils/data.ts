@@ -611,7 +611,9 @@ export function isLeadLostOrNotInterested(lead: {
     statusLower === "lost" ||
     stageLower === "lost" ||
     stageLower === "not interested" ||
-    outcomeLower === "not interested"
+    stageLower === "wrong data" ||
+    outcomeLower === "not interested" ||
+    outcomeLower === "wrong data"
   );
 }
 

@@ -205,13 +205,13 @@ export function useCounsellorData() {
 
   const filteredMyLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const includesLostOrNotInt = statusFilters.some((s) => {
+    const includesClosedFilter = statusFilters.some((s) => {
       const t = s.trim().toLowerCase();
-      return t === "lost" || t === "not interested";
+      return t === "lost" || t === "not interested" || t === "wrong data";
     });
     return myLeads.filter((l) => {
       const isLostLike = isLeadLostOrNotInterested(l);
-      if (hideLostLeads && isLostLike && !includesLostOrNotInt) return false;
+      if (hideLostLeads && isLostLike && !includesClosedFilter) return false;
       if (!matchesLeadStatusFilter(l, statusFilters)) return false;
       if (priorityFilter !== "all" && l.priority.toUpperCase() !== priorityFilter.toUpperCase()) {
         return false;
