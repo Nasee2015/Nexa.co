@@ -57,7 +57,9 @@ try {
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
     buildCounsellorTodayReportText,
+    buildCounsellorReportSeries,
     computeCounsellorDailyStats,
+    computeCounsellorPeriodReport,
     resolveCompactCardAppearance,
     resolveLeadStageGroup,
     resolveDefaultDirectContactSourceValue,
@@ -1202,6 +1204,61 @@ try {
     assert.equal(matchesLeadStatusFilter({ stageName: "Demo Booked" }, ["Processing Stage"]), true)
     assert.equal(matchesLeadStatusFilter({ stageName: "Call Not Attending" }, ["Stuck Stage"]), true)
     assert.equal(matchesLeadStatusFilter({ stageName: "Call Not Attending" }, ["Processing Stage"]), false)
+
+    // Counsellor Reports graph model (Day bar vs Week weekdays line vs Month line + Processing -> Admission conversion)
+    const sampleReportLeads = [
+      { id: "r1", stageName: "New Enquiry", status: "Open", lastContactedAt: null, enquiryDate: "2026-12-21", createdAt: "2026-12-21T08:00:00Z", updatedAt: "2026-12-21T08:00:00Z" },
+      { id: "r2", stageName: "Switch Off", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z", enquiryDate: "2026-12-20", createdAt: "2026-12-20T10:00:00Z", updatedAt: "2026-12-21T10:00:00Z" },
+      { id: "r3", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-21T09:00:00Z", enquiryDate: "2026-12-19", createdAt: "2026-12-19T09:00:00Z", updatedAt: "2026-12-21T09:00:00Z" },
+      { id: "r4", stageName: "Demo Booked", status: "Open", lastContactedAt: "2026-12-21T11:00:00Z", enquiryDate: "2026-12-18", createdAt: "2026-12-18T11:00:00Z", updatedAt: "2026-12-21T11:00:00Z" },
+      { id: "r5", stageName: "Admission", status: "Converted", lastContactedAt: "2026-12-21T12:00:00Z", enquiryDate: "2026-12-17", createdAt: "2026-12-17T12:00:00Z", updatedAt: "2026-12-21T12:00:00Z" },
+    ]
+    const dayReport = buildCounsellorReportSeries({
+      preset: "day",
+      startIso: "2026-12-21",
+      endIso: "2026-12-21",
+      leads: sampleReportLeads,
+      assignments: [{ leadId: "r1", assignedAt: "2026-12-21T08:00:00Z" }],
+      callLogs: [
+        { leadId: "r2", interactionDate: "2026-12-21T10:00:00Z" },
+        { leadId: "r3", interactionDate: "2026-12-21T09:00:00Z" },
+        { leadId: "r4", interactionDate: "2026-12-21T11:00:00Z" },
+      ],
+      demos: [{ leadId: "r4", assignedDate: "2026-12-21", scheduledDate: "2026-12-22" }],
+      admissions: [{ leadId: "r5", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(dayReport.chartType, "bar")
+    assert.equal(dayReport.metrics.assignedLeads, 1)
+    assert.equal(dayReport.metrics.connectedLeads, 3) // r3, r4, r5 (excludes r1 New Enquiry & r2 Switch Off)
+    assert.equal(dayReport.metrics.demosBooked, 1)
+    assert.equal(dayReport.metrics.admissions, 1)
+    assert.equal(dayReport.metrics.processingStageBase, 3) // r3 Follow-up + r4 Demo Booked + r5 Admission (excludes r1 & r2)
+    assert.equal(dayReport.metrics.conversionRate, 33) // 1 / 3 = 33%, NOT 1 / 5
+
+    const weekReport = buildCounsellorReportSeries({
+      preset: "week",
+      startIso: "2026-12-15",
+      endIso: "2026-12-21",
+      leads: sampleReportLeads,
+      assignments: [{ leadId: "r1", assignedAt: "2026-12-21T08:00:00Z" }],
+      callLogs: [{ leadId: "r3", interactionDate: "2026-12-21T09:00:00Z" }],
+      demos: [{ leadId: "r4", assignedDate: "2026-12-21", scheduledDate: "2026-12-22" }],
+      admissions: [{ leadId: "r5", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(weekReport.chartType, "line")
+    assert.equal(weekReport.buckets.length, 7)
+
+    const monthSummaryCheck = computeCounsellorPeriodReport({
+      startIso: "2026-12-01",
+      endIso: "2026-12-21",
+      leads: sampleReportLeads,
+      assignments: [],
+      callLogs: [],
+      demos: [],
+      admissions: [{ leadId: "r5", confirmedAt: "2026-12-21T12:00:00Z", paymentDate: "2026-12-21" }],
+    })
+    assert.equal(monthSummaryCheck.assignedLeads, 5)
+    assert.equal(monthSummaryCheck.admissions, 1)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

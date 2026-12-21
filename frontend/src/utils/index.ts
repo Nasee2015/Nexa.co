@@ -9,11 +9,16 @@ export {
 } from "./auth-roles";
 export { cn } from "./cn";
 export {
+  buildCounsellorReportSeries,
   buildCrmActivitySeries,
   buildMarketingPeriodSeries,
   collectActivityMonths,
+  computeCounsellorPeriodReport,
   formatIsoMonthLabel,
   type BuildCrmActivitySeriesParams,
+  type CounsellorPeriodReportMetrics,
+  type CounsellorReportGraphBucket,
+  type CounsellorReportSeriesResult,
   type CrmActivityBucket,
   type CrmActivityMetricMode,
   type CrmActivitySeriesResult,

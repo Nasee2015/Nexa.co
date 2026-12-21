@@ -4,7 +4,6 @@ import {
   fetchCrmAdmissionRecords,
   fetchCrmCallLogs,
   fetchCrmFaqQuestions,
-  fetchCrmInteractionNotes,
   fetchCrmLeadAssignments,
   fetchCrmPackages,
   fetchCrmScoreboard,
@@ -25,9 +24,11 @@ import {
   type CrmScoreboardPeriod,
 } from "@/types";
 import {
+  buildCounsellorReportSeries,
   buildCsvDocument,
   buildXlsxWorkbook,
   computeCounsellorDailyStats,
+  computeCounsellorPeriodReport,
   formatDate,
   getIstDateOffsetIso,
   getIstMonthStartIso,
@@ -117,9 +118,6 @@ export function useCounsellorData() {
 
   const [availableLeads, setAvailableLeads] = useState<CrmAvailableUnassignedLead[]>([]);
   const [callLogs, setCallLogs] = useState<CrmCallLogRecord[]>([]);
-  const [noteInteractions, setNoteInteractions] = useState<
-    Array<{ id: string; leadId: string; employeeId: string; interactionDate: string; notes: string }>
-  >([]);
   const [demoReports, setDemoReports] = useState<CrmDemoReportRecord[]>([]);
   const [packages, setPackages] = useState<CrmPackageOption[]>([]);
   const [admissions, setAdmissions] = useState<CrmAdmissionRecord[]>([]);
@@ -147,7 +145,6 @@ export function useCounsellorData() {
     Promise.all([
       fetchAvailableUnassignedLeads(companyId, 100),
       fetchCrmCallLogs(companyId, workspace.employees),
-      fetchCrmInteractionNotes(companyId),
       fetchDemoReports(companyId),
       fetchCrmPackages(companyId),
       fetchCrmAdmissionRecords(companyId, workspace.employees),
@@ -157,11 +154,10 @@ export function useCounsellorData() {
         currentRole === "academic_counsellor" ? currentUserId : undefined,
       ),
     ])
-      .then(([avail, calls, notes, reps, pkgs, adms, qs, assigns]) => {
+      .then(([avail, calls, reps, pkgs, adms, qs, assigns]) => {
         if (cancelled) return;
         setAvailableLeads(avail);
         setCallLogs(calls);
-        setNoteInteractions(notes);
         setDemoReports(reps);
         setPackages(pkgs);
         setAdmissions(adms);
@@ -252,14 +248,6 @@ export function useCounsellorData() {
         ? callLogs.filter((c) => c.employeeId === currentUserId)
         : callLogs,
     [callLogs, currentRole, currentUserId],
-  );
-
-  const myNoteInteractions = useMemo(
-    () =>
-      currentUserId && currentRole === "academic_counsellor"
-        ? noteInteractions.filter((n) => n.employeeId === currentUserId)
-        : noteInteractions,
-    [currentRole, currentUserId, noteInteractions],
   );
 
   const myFollowups = useMemo(
@@ -542,7 +530,7 @@ export function useCounsellorData() {
     [roleOps.staffDirectory],
   );
 
-  const reportMetrics = useMemo(() => {
+  const reportData = useMemo(() => {
     const isCeoScope = currentRole === "ceo" || currentRole === "marketing_manager";
     const filterUid = isCeoScope
       ? selectedReportStaffId !== "all"
@@ -555,16 +543,6 @@ export function useCounsellorData() {
       : isCeoScope
         ? callLogs
         : myCallLogs;
-    const scopedNotesSource = filterUid
-      ? noteInteractions.filter((n) => n.employeeId === filterUid)
-      : isCeoScope
-        ? noteInteractions
-        : myNoteInteractions;
-    const scopedFollowupsSource = filterUid
-      ? workspace.followups.filter((f) => f.assignedTo === filterUid)
-      : isCeoScope
-        ? workspace.followups
-        : myFollowups;
     const scopedDemosSource = filterUid
       ? roleOps.demos.filter((d) => d.counsellorId === filterUid)
       : isCeoScope
@@ -575,6 +553,14 @@ export function useCounsellorData() {
       : isCeoScope
         ? workspace.leads
         : myLeads;
+    const scopedAssignmentsSource = filterUid
+      ? leadAssignments.filter((a) => a.assignedTo === filterUid)
+      : leadAssignments;
+    const scopedAdmissionsSource = filterUid
+      ? admissions.filter((a) => a.counsellorId === filterUid)
+      : isCeoScope
+        ? admissions
+        : admissions.filter((a) => !currentUserId || a.counsellorId === currentUserId);
 
     const filterMembershipId = filterUid
       ? roleOps.staffDirectory.find((s) => s.userId === filterUid)?.membershipId ?? null
@@ -588,46 +574,6 @@ export function useCounsellorData() {
         ? roleOps.pointTransactions.filter((tx) => tx.pointCategory === "Counsellor")
         : myCounsellorPointsLedger;
 
-    const periodCalls = scopedCallsSource.filter((c) =>
-      isDateWithin(c.interactionDate, reportBounds.startIso, reportBounds.endIso),
-    );
-    const connectedCalls = periodCalls.filter(
-      (c) => c.outcome.trim().toLowerCase() === "connected",
-    ).length;
-    const notConnectedCalls = periodCalls.length - connectedCalls;
-
-    const notesWritten = scopedNotesSource.filter((n) =>
-      isDateWithin(n.interactionDate, reportBounds.startIso, reportBounds.endIso),
-    ).length;
-
-    const periodFollowups = scopedFollowupsSource.filter((f) =>
-      isDateWithin(f.completedAt || f.scheduledDate || f.followupDate, reportBounds.startIso, reportBounds.endIso),
-    );
-    const followupsCompleted = new Set(
-      periodFollowups.filter((f) => f.status === "Completed").map((f) => f.leadId),
-    ).size;
-    const pendingFollowups = new Set(
-      periodFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
-    ).size;
-
-    const periodDemos = scopedDemosSource.filter((d) =>
-      isDateWithin(d.scheduledDate, reportBounds.startIso, reportBounds.endIso),
-    );
-    const uniquePeriodDemosCount = new Set(periodDemos.map((d) => d.leadId)).size;
-    const demoCompleted = periodDemos.filter(
-      (d) => d.status === "Completed" || d.status === "Attended",
-    ).length;
-    const periodLeads = scopedLeadsSource.filter((l) =>
-      isDateWithin(l.enquiryDate || l.createdAt, reportBounds.startIso, reportBounds.endIso),
-    );
-    const admissionsWon = scopedLeadsSource.filter(
-      (l) =>
-        (l.status === "Converted" || l.stageName === "Admission") &&
-        isDateWithin(l.updatedAt || l.enquiryDate || l.createdAt, reportBounds.startIso, reportBounds.endIso),
-    ).length;
-    const lostLeads = periodLeads.filter(
-      (l) => l.status === "Lost" || l.stageName === "Lost",
-    ).length;
     const periodPoints = scopedPointsSource
       .filter(
         (tx) =>
@@ -636,41 +582,75 @@ export function useCounsellorData() {
       )
       .reduce((acc, tx) => acc + tx.points, 0);
 
-    const conversionRate =
-      periodLeads.length > 0 ? Math.round((admissionsWon / periodLeads.length) * 100) : 0;
+    const series = buildCounsellorReportSeries({
+      preset: reportPreset,
+      startIso: reportBounds.startIso,
+      endIso: reportBounds.endIso,
+      leads: scopedLeadsSource,
+      assignments: scopedAssignmentsSource,
+      callLogs: scopedCallsSource,
+      demos: scopedDemosSource,
+      admissions: scopedAdmissionsSource,
+    });
+
+    const todaySummary = computeCounsellorPeriodReport({
+      startIso: todayIso,
+      endIso: todayIso,
+      leads: scopedLeadsSource,
+      assignments: scopedAssignmentsSource,
+      callLogs: scopedCallsSource,
+      demos: scopedDemosSource,
+      admissions: scopedAdmissionsSource,
+    });
+    const weekSummary = computeCounsellorPeriodReport({
+      startIso: getIstDateOffsetIso(-6),
+      endIso: todayIso,
+      leads: scopedLeadsSource,
+      assignments: scopedAssignmentsSource,
+      callLogs: scopedCallsSource,
+      demos: scopedDemosSource,
+      admissions: scopedAdmissionsSource,
+    });
+    const monthSummary = computeCounsellorPeriodReport({
+      startIso: getIstMonthStartIso(),
+      endIso: todayIso,
+      leads: scopedLeadsSource,
+      assignments: scopedAssignmentsSource,
+      callLogs: scopedCallsSource,
+      demos: scopedDemosSource,
+      admissions: scopedAdmissionsSource,
+    });
 
     return {
-      totalCalls: periodCalls.length,
-      connectedCalls,
-      notConnectedCalls,
-      notesWritten,
-      followupsCompleted,
-      pendingFollowups,
-      demoBookings: uniquePeriodDemosCount,
-      demoCompleted,
-      admissionsWon,
-      lostLeads,
-      totalPoints: periodPoints,
-      conversionRate,
+      metrics: {
+        ...series.metrics,
+        totalPoints: periodPoints,
+      },
+      series,
+      comparison: {
+        today: todaySummary,
+        week: weekSummary,
+        month: monthSummary,
+      },
     };
   }, [
+    admissions,
     callLogs,
     currentRole,
     currentUserId,
+    leadAssignments,
     myCallLogs,
     myCounsellorPointsLedger,
     myDemos,
-    myFollowups,
     myLeads,
-    myNoteInteractions,
-    noteInteractions,
     reportBounds.endIso,
     reportBounds.startIso,
+    reportPreset,
     roleOps.demos,
     roleOps.pointTransactions,
     roleOps.staffDirectory,
     selectedReportStaffId,
-    workspace.followups,
+    todayIso,
     workspace.leads,
   ]);
 
@@ -678,15 +658,15 @@ export function useCounsellorData() {
     (format: "csv" | "xlsx") => {
       const headers = ["Metric", "Value", "Period"];
       const rangeLabel = reportBounds.label;
+      const m = reportData.metrics;
       const rows = [
-        ["Calls Made", String(reportMetrics.totalCalls), rangeLabel],
-        ["Connected Calls", String(reportMetrics.connectedCalls), rangeLabel],
-        ["Notes Written", String(reportMetrics.notesWritten), rangeLabel],
-        ["Follow-ups Done", String(reportMetrics.followupsCompleted), rangeLabel],
-        ["Demos Booked", String(reportMetrics.demoBookings), rangeLabel],
-        ["Admissions", String(reportMetrics.admissionsWon), rangeLabel],
-        ["Conversion %", `${reportMetrics.conversionRate}%`, rangeLabel],
-        ["Points Earned", String(reportMetrics.totalPoints), rangeLabel],
+        ["Total Assigned Leads", String(m.assignedLeads), rangeLabel],
+        ["Total Connected Leads", String(m.connectedLeads), rangeLabel],
+        ["Demo Booked Count", String(m.demosBooked), rangeLabel],
+        ["Total Admissions", String(m.admissions), rangeLabel],
+        ["Processing Stage Leads Base", String(m.processingStageBase), rangeLabel],
+        ["Conversion % (Processing -> Admission)", `${m.conversionRate}%`, rangeLabel],
+        ["Points Earned", String(m.totalPoints), rangeLabel],
       ];
 
       if (format === "csv") {
@@ -713,7 +693,7 @@ export function useCounsellorData() {
       a.click();
       URL.revokeObjectURL(url);
     },
-    [reportBounds.label, reportMetrics, reportPreset, todayIso],
+    [reportBounds.label, reportData.metrics, reportPreset, todayIso],
   );
 
   return {
@@ -745,7 +725,9 @@ export function useCounsellorData() {
     setSelectedReportStaffId,
     reportStaffOptions,
     reportBounds,
-    reportMetrics,
+    reportMetrics: reportData.metrics,
+    reportSeries: reportData.series,
+    reportComparison: reportData.comparison,
     scoreboardPeriod,
     setScoreboardPeriod,
     scoreboardEntries,

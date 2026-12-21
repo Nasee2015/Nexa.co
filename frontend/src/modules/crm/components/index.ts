@@ -3,6 +3,10 @@ export {
   type CompactLeadCardProps,
 } from "./CompactLeadCard";
 export {
+  CounsellorReportGraphCard,
+  type CounsellorReportGraphCardProps,
+} from "./CounsellorReportGraphCard";
+export {
   ConfirmAdmissionModal,
   CounsellorAddLeadModal,
   CounsellorCallReportModal,

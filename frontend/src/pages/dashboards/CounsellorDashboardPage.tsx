@@ -14,7 +14,6 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  TrendingUp,
   Trophy,
   UserCheck,
   X,
@@ -37,7 +36,6 @@ import {
   MultiStatusFilter,
   PageHeader,
   PriorityBadge,
-  ProgressIndicator,
   RecordFormModal,
   SelectField,
   StatusBadge,
@@ -52,6 +50,7 @@ import {
   ConfirmAdmissionModal,
   CounsellorAddLeadModal,
   CounsellorCallReportModal,
+  CounsellorReportGraphCard,
   GrabNext10Modal,
   LeadDeleteRequestModal,
   ScheduleDemoModal,
@@ -1614,40 +1613,17 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 </CardContent>
               </Card>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                {[
-                  { label: "Calls Made", value: data.reportMetrics.totalCalls },
-                  { label: "Notes Written", value: data.reportMetrics.notesWritten },
-                  { label: "Follow-ups Done", value: data.reportMetrics.followupsCompleted },
-                  { label: "Demos Booked", value: data.reportMetrics.demoBookings },
-                  { label: "Admissions", value: data.reportMetrics.admissionsWon },
-                  { label: "Points Earned", value: data.reportMetrics.totalPoints },
-                ].map((m) => (
-                  <Card key={m.label} className="border-border bg-card shadow-xs">
-                    <CardContent className="p-3">
-                      <p className="text-xs text-muted-foreground">{m.label}</p>
-                      <p className="mt-0.5 text-xl font-bold text-foreground tabular-nums">
-                        {m.value}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
-                <Card className="border-border bg-card shadow-xs col-span-2">
-                  <CardContent className="space-y-1.5 p-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Conversion %</span>
-                      <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
-                    </div>
-                    <p className="text-xl font-bold text-primary tabular-nums">
-                      {data.reportMetrics.conversionRate}%
-                    </p>
-                    <ProgressIndicator
-                      value={data.reportMetrics.conversionRate}
-                      label="Admissions / Period Leads"
-                    />
-                  </CardContent>
-                </Card>
-              </div>
+              <CounsellorReportGraphCard
+                preset={data.reportPreset}
+                startIso={data.reportBounds.startIso}
+                endIso={data.reportBounds.endIso}
+                chartType={data.reportSeries.chartType}
+                metrics={data.reportMetrics}
+                buckets={data.reportSeries.buckets}
+                todaySummary={data.reportComparison.today}
+                weekSummary={data.reportComparison.week}
+                monthSummary={data.reportComparison.month}
+              />
             </div>
           ) : null}
 

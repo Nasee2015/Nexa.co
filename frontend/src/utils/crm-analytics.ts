@@ -1,5 +1,11 @@
 import { getCurrentIstMonthKey, toIstDateIso } from "./date";
+import {
+  resolveLeadCanonicalStage,
+  WAYTONE_PROCESSING_STAGES,
+  WAYTONE_STUCK_STAGES,
+} from "./data";
 import type {
+  CounsellorReportPeriod,
   CrmAdmissionRecord,
   CrmCallLogRecord,
   CrmDemoBookingRecord,
@@ -524,4 +530,315 @@ export function buildMarketingPeriodSeries(params: {
   );
 
   return { buckets, totals, granularity };
+}
+
+export interface CounsellorPeriodReportMetrics {
+  readonly assignedLeads: number;
+  readonly connectedLeads: number;
+  readonly demosBooked: number;
+  readonly admissions: number;
+  readonly processingStageBase: number;
+  readonly conversionRate: number;
+}
+
+export interface CounsellorReportGraphBucket {
+  readonly key: string;
+  readonly label: string;
+  readonly assignedLeads: number;
+  readonly connectedLeads: number;
+  readonly demosBooked: number;
+  readonly admissions: number;
+}
+
+export interface CounsellorReportSeriesResult {
+  readonly chartType: "bar" | "line";
+  readonly metrics: CounsellorPeriodReportMetrics;
+  readonly buckets: CounsellorReportGraphBucket[];
+}
+
+function formatWeekdayDayLabel(dayKey: string): string {
+  const parsed = new Date(`${dayKey}T12:00:00+05:30`);
+  if (Number.isNaN(parsed.getTime())) return formatIsoDayLabel(dayKey);
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    timeZone: "Asia/Kolkata",
+  }).format(parsed);
+  return `${weekday} ${formatIsoDayLabel(dayKey)}`;
+}
+
+export function computeCounsellorPeriodReport(params: {
+  startIso: string;
+  endIso: string;
+  leads: readonly CrmLeadRecord[];
+  assignments: ReadonlyArray<{ leadId: string; assignedAt: string }>;
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CounsellorPeriodReportMetrics {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+  const inRange = (day: string) => Boolean(day) && day >= start && day <= end;
+
+  const scopedLeadMap = new Map(params.leads.map((l) => [l.id, l]));
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+
+  // 1. Total Assigned Leads in period
+  const assignedLeadIds = new Set<string>();
+  for (const a of params.assignments) {
+    if (scopedLeadMap.has(a.leadId) && inRange(toIsoDay(a.assignedAt))) {
+      assignedLeadIds.add(a.leadId);
+    }
+  }
+  for (const l of params.leads) {
+    if (inRange(toIsoDay(l.createdAt))) {
+      assignedLeadIds.add(l.id);
+    }
+  }
+
+  // 2. Total Connected Leads in period (worked/called in period, excluding New Enquiry & Stuck Stage)
+  const connectedLeadIds = new Set<string>();
+  for (const c of params.callLogs) {
+    if (!inRange(toIsoDay(c.interactionDate))) continue;
+    const lead = scopedLeadMap.get(c.leadId);
+    if (!lead) continue;
+    const canonical = resolveLeadCanonicalStage(lead);
+    if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      connectedLeadIds.add(lead.id);
+    }
+  }
+  for (const l of params.leads) {
+    if (!l.lastContactedAt || !inRange(toIsoDay(l.lastContactedAt))) continue;
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      connectedLeadIds.add(l.id);
+    }
+  }
+
+  // 3. Demo Booked Count in period (1 per unique lead)
+  const demoLeadIds = new Set<string>();
+  for (const d of params.demos) {
+    if (inRange(toIsoDay(d.assignedDate || d.scheduledDate))) {
+      demoLeadIds.add(d.leadId);
+    }
+  }
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    if (
+      (canonical === "Demo Booked" || canonical === "Demo Completed") &&
+      inRange(toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt))
+    ) {
+      demoLeadIds.add(l.id);
+    }
+  }
+
+  // 4. Total Admissions in period (1 per unique lead)
+  const admissionLeadIds = new Set<string>();
+  for (const a of params.admissions) {
+    if (inRange(toIsoDay(a.confirmedAt || a.paymentDate))) {
+      admissionLeadIds.add(a.leadId);
+    }
+  }
+  for (const l of params.leads) {
+    if (
+      resolveLeadCanonicalStage(l) === "Admission" &&
+      inRange(toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt))
+    ) {
+      admissionLeadIds.add(l.id);
+    }
+  }
+
+  // 5. Conversion Rate: Processing Stage -> Admission (NEVER from New Enquiry / Stuck / Not Interested)
+  const processingAndWonIds = new Set<string>(admissionLeadIds);
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    if (processingSet.has(canonical)) {
+      processingAndWonIds.add(l.id);
+    }
+  }
+  const processingStageBase = processingAndWonIds.size;
+  const conversionRate =
+    processingStageBase > 0
+      ? Math.min(100, Math.round((admissionLeadIds.size / processingStageBase) * 100))
+      : 0;
+
+  return {
+    assignedLeads: assignedLeadIds.size,
+    connectedLeads: connectedLeadIds.size,
+    demosBooked: demoLeadIds.size,
+    admissions: admissionLeadIds.size,
+    processingStageBase,
+    conversionRate,
+  };
+}
+
+export function buildCounsellorReportSeries(params: {
+  preset: CounsellorReportPeriod;
+  startIso: string;
+  endIso: string;
+  leads: readonly CrmLeadRecord[];
+  assignments: ReadonlyArray<{ leadId: string; assignedAt: string }>;
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CounsellorReportSeriesResult {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+
+  const metrics = computeCounsellorPeriodReport({
+    startIso: start,
+    endIso: end,
+    leads: params.leads,
+    assignments: params.assignments,
+    callLogs: params.callLogs,
+    demos: params.demos,
+    admissions: params.admissions,
+  });
+
+  if (params.preset === "day") {
+    return {
+      chartType: "bar",
+      metrics,
+      buckets: [
+        {
+          key: start,
+          label: formatIsoDayLabel(start),
+          assignedLeads: metrics.assignedLeads,
+          connectedLeads: metrics.connectedLeads,
+          demosBooked: metrics.demosBooked,
+          admissions: metrics.admissions,
+        },
+      ],
+    };
+  }
+
+  const daySpan = enumerateIsoDays(start, end, 90);
+  const useMonths = params.preset === "total" || daySpan.length > 45;
+  const inRange = (day: string) => Boolean(day) && day >= start && day <= end;
+
+  const bucketMap = new Map<
+    string,
+    {
+      label: string;
+      assignedSet: Set<string>;
+      connectedSet: Set<string>;
+      demoSet: Set<string>;
+      admissionSet: Set<string>;
+    }
+  >();
+
+  const ensureBucket = (key: string, label: string) => {
+    const existing = bucketMap.get(key);
+    if (existing) return existing;
+    const created = {
+      label,
+      assignedSet: new Set<string>(),
+      connectedSet: new Set<string>(),
+      demoSet: new Set<string>(),
+      admissionSet: new Set<string>(),
+    };
+    bucketMap.set(key, created);
+    return created;
+  };
+
+  if (!useMonths) {
+    for (const dayKey of daySpan) {
+      ensureBucket(
+        dayKey,
+        params.preset === "week" ? formatWeekdayDayLabel(dayKey) : formatIsoDayLabel(dayKey),
+      );
+    }
+  }
+
+  const getKeyAndLabel = (day: string) => {
+    if (useMonths) {
+      const mKey = day.slice(0, 7);
+      return { key: mKey, label: formatIsoMonthLabel(mKey) };
+    }
+    return {
+      key: day,
+      label: params.preset === "week" ? formatWeekdayDayLabel(day) : formatIsoDayLabel(day),
+    };
+  };
+
+  const scopedLeadMap = new Map(params.leads.map((l) => [l.id, l]));
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+
+  for (const a of params.assignments) {
+    const day = toIsoDay(a.assignedAt);
+    if (!scopedLeadMap.has(a.leadId) || !inRange(day)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).assignedSet.add(a.leadId);
+  }
+  for (const l of params.leads) {
+    const day = toIsoDay(l.createdAt);
+    if (!inRange(day)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).assignedSet.add(l.id);
+  }
+
+  for (const c of params.callLogs) {
+    const day = toIsoDay(c.interactionDate);
+    if (!inRange(day)) continue;
+    const lead = scopedLeadMap.get(c.leadId);
+    if (!lead) continue;
+    const canonical = resolveLeadCanonicalStage(lead);
+    if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).connectedSet.add(lead.id);
+  }
+  for (const l of params.leads) {
+    const day = toIsoDay(l.lastContactedAt);
+    if (!day || !inRange(day)) continue;
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).connectedSet.add(l.id);
+  }
+
+  for (const d of params.demos) {
+    const day = toIsoDay(d.assignedDate || d.scheduledDate);
+    if (!inRange(day)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).demoSet.add(d.leadId);
+  }
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical !== "Demo Booked" && canonical !== "Demo Completed") continue;
+    const day = toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt);
+    if (!inRange(day)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).demoSet.add(l.id);
+  }
+
+  for (const a of params.admissions) {
+    const day = toIsoDay(a.confirmedAt || a.paymentDate);
+    if (!inRange(day)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).admissionSet.add(a.leadId);
+  }
+  for (const l of params.leads) {
+    if (resolveLeadCanonicalStage(l) !== "Admission") continue;
+    const day = toIsoDay(l.updatedAt || l.enquiryDate || l.createdAt);
+    if (!inRange(day)) continue;
+    const { key, label } = getKeyAndLabel(day);
+    ensureBucket(key, label).admissionSet.add(l.id);
+  }
+
+  const buckets: CounsellorReportGraphBucket[] = Array.from(bucketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, bucket]) => ({
+      key,
+      label: bucket.label,
+      assignedLeads: bucket.assignedSet.size,
+      connectedLeads: bucket.connectedSet.size,
+      demosBooked: bucket.demoSet.size,
+      admissions: bucket.admissionSet.size,
+    }));
+
+  return {
+    chartType: "line",
+    metrics,
+    buckets,
+  };
 }
