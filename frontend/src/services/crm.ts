@@ -26,6 +26,7 @@ import {
   hasCrmPermission,
   mapDatabaseRoleNameToCrmRole,
   normalizePhoneNumber,
+  resolveLeadCanonicalStage,
 } from "@/utils";
 import { getSupabaseConfigurationSummary, supabase } from "./supabase";
 
@@ -544,6 +545,67 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
   };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function extractStageSelectionLabel(rawSelection: string): string {
+  const trimmed = rawSelection.trim();
+  if (trimmed.startsWith("name:")) return trimmed.slice(5).trim();
+  if (trimmed.startsWith("call_outcome:")) return trimmed.slice(13).trim();
+  if (/^stage-\d+$/i.test(trimmed)) {
+    const idx = Number(trimmed.slice(6)) - 1;
+    return WAYTONE_CRM_STAGE_NAMES[idx] ?? trimmed;
+  }
+  return trimmed;
+}
+
+function findMatchingPipelineStageRow(
+  rows: ReadonlyArray<{ id: string; name: string | null }>,
+  targetLabel: string,
+): { id: string; name: string | null } | undefined {
+  const lower = targetLabel.trim().toLowerCase();
+  const aliasMap: Record<string, string[]> = {
+    interest: ["interest", "interested"],
+    interested: ["interested", "interest"],
+    "follow-up": ["follow-up", "follow up", "followup"],
+    "follow up": ["follow up", "follow-up", "followup"],
+    "demo booked": ["demo booked", "demo scheduled", "to demo"],
+    "switch off": ["switch off", "switched off"],
+    "call not attending": ["call not attending", "call not connected", "not connected"],
+    "wrong lead": ["wrong lead", "wrong data"],
+  };
+  const candidates = aliasMap[lower] ?? [lower];
+  return rows.find((r) => candidates.includes((r.name ?? "").trim().toLowerCase()));
+}
+
+async function resolvePipelineStageBySelection(
+  companyId: string,
+  stageSelection: string,
+): Promise<{ stageId: string | null; unresolvedLabel: string | null }> {
+  const clean = stageSelection.trim();
+  if (!clean) {
+    return { stageId: null, unresolvedLabel: null };
+  }
+  if (UUID_RE.test(clean)) {
+    return { stageId: clean, unresolvedLabel: null };
+  }
+  if (!supabase) {
+    return { stageId: null, unresolvedLabel: extractStageSelectionLabel(clean) };
+  }
+
+  const label = extractStageSelectionLabel(clean);
+  const { data: stageRows } = await supabase
+    .from("pipeline_stages")
+    .select("id, name")
+    .eq("company_id", companyId);
+
+  const matched = findMatchingPipelineStageRow(stageRows ?? [], label);
+  if (matched?.id) {
+    return { stageId: matched.id, unresolvedLabel: null };
+  }
+
+  return { stageId: null, unresolvedLabel: label };
+}
+
 export async function createWaytoneLead(
   companyId: string,
   input: CrmLeadFormInput,
@@ -552,18 +614,10 @@ export async function createWaytoneLead(
     throw new Error("Supabase client is not configured.");
   }
 
-  let resolvedStageId: string | null = input.stageId || null;
-  if (resolvedStageId?.startsWith("name:")) {
-    const targetStageName = resolvedStageId.slice(5).trim().toLowerCase();
-    const { data: stageRows } = await supabase
-      .from("pipeline_stages")
-      .select("id, name")
-      .eq("company_id", companyId);
-    const matched = (stageRows ?? []).find(
-      (s) => (s.name ?? "").trim().toLowerCase() === targetStageName,
-    );
-    resolvedStageId = matched?.id ?? null;
-  }
+  const resolvedStage = input.stageId
+    ? await resolvePipelineStageBySelection(companyId, input.stageId)
+    : { stageId: null, unresolvedLabel: null };
+  const resolvedStageId = resolvedStage.stageId;
 
   const parsedAge = input.age.trim() ? Number(input.age.trim()) : null;
   const { data, error } = await supabase.rpc("create_waytone_lead_atomic", {
@@ -593,7 +647,17 @@ export async function createWaytoneLead(
   if (error || !data) {
     throw new Error(error?.message ?? "Failed to create lead record.");
   }
-  return String(data);
+
+  const leadId = String(data);
+  if (!resolvedStageId && resolvedStage.unresolvedLabel) {
+    await changeWaytoneLeadStage(
+      companyId,
+      leadId,
+      `name:${resolvedStage.unresolvedLabel}`,
+      `Initial status set to ${resolvedStage.unresolvedLabel}`,
+    );
+  }
+  return leadId;
 }
 
 export async function updateWaytoneLead(
@@ -679,7 +743,21 @@ export async function updateWaytoneLead(
   }
 
   if (input.stageId && input.stageId !== lead.stageId) {
-    await changeWaytoneLeadStage(companyId, lead.id, input.stageId, "Updated via lead edit form");
+    const chosenLabel = extractStageSelectionLabel(input.stageId);
+    const currentCanonical = resolveLeadCanonicalStage(lead);
+    const isSameNonUuidCanonical =
+      !UUID_RE.test(input.stageId.trim()) &&
+      chosenLabel.toLowerCase() === currentCanonical.toLowerCase();
+
+    if (!isSameNonUuidCanonical) {
+      await changeWaytoneLeadStage(
+        companyId,
+        lead.id,
+        input.stageId,
+        "Updated via lead edit form",
+        input.notes.trim().length === 0,
+      );
+    }
   }
 
   if (input.assignedTo !== (lead.assignedTo ?? "")) {
@@ -697,21 +775,65 @@ export async function changeWaytoneLeadStage(
   leadId: string,
   toStageId: string,
   reason = "",
+  syncLeadNote = true,
 ): Promise<void> {
   if (!supabase) {
     throw new Error("Supabase client is not configured.");
   }
 
-  const { error } = await supabase.rpc("move_lead_pipeline_stage", {
-    p_company_id: companyId,
-    p_lead_id: leadId,
-    p_to_stage_id: toStageId,
-    p_reason: reason,
-  });
+  const resolved = await resolvePipelineStageBySelection(companyId, toStageId);
+  if (resolved.stageId) {
+    const { error } = await supabase.rpc("move_lead_pipeline_stage", {
+      p_company_id: companyId,
+      p_lead_id: leadId,
+      p_to_stage_id: resolved.stageId,
+      p_reason: reason,
+    });
 
-  if (error) {
-    throw new Error(error.message);
+    if (error) {
+      throw new Error(error.message);
+    }
+    return;
   }
+
+  if (resolved.unresolvedLabel) {
+    const outcome = resolved.unresolvedLabel;
+    const outcomeLower = outcome.toLowerCase();
+    const { data: userData } = await supabase.auth.getUser();
+    const noteText = reason.trim() || `Lead status updated to ${outcome}`;
+
+    const { error: intErr } = await supabase.from("lead_interactions").insert({
+      company_id: companyId,
+      lead_id: leadId,
+      employee_id: userData.user?.id ?? null,
+      interaction_type: "Call",
+      outcome,
+      notes: noteText,
+    });
+    if (intErr) throw new Error(intErr.message);
+
+    const leadPatch: Record<string, unknown> = {};
+    if (outcomeLower === "wrong lead" || outcomeLower === "not interested" || outcomeLower === "lost") {
+      leadPatch.status = "Lost";
+    } else if (outcomeLower === "admission") {
+      leadPatch.status = "Converted";
+    }
+    if (syncLeadNote) {
+      leadPatch.notes = noteText;
+    }
+
+    if (Object.keys(leadPatch).length > 0) {
+      const { error: updErr } = await supabase
+        .from("leads")
+        .update(leadPatch)
+        .eq("id", leadId)
+        .eq("company_id", companyId);
+      if (updErr) throw new Error(updErr.message);
+    }
+    return;
+  }
+
+  throw new Error("Please select a valid pipeline stage.");
 }
 
 export async function markWaytoneLeadLost(

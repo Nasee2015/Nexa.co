@@ -33,6 +33,7 @@ import {
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
   resolveDefaultDirectContactSourceValue,
+  resolveLeadCanonicalStage,
   validateEmail,
   validateNumberRange,
   validatePhone,
@@ -99,7 +100,7 @@ function buildInitialValues(
     enquiryDate: lead.enquiryDate,
     assignedTo: lead.assignedTo ?? "",
     priority: lead.priority,
-    stageId: lead.stageId,
+    stageId: defaultStageId,
     nextFollowupDate: lead.nextFollowupDate,
     nextFollowupTime: lead.nextFollowupTime,
     notes: lead.notes,
@@ -161,19 +162,33 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   }, [employees, session]);
 
   const defaultStageId = stageOptions[0]?.value ?? "name:New Enquiry";
+  const initialCanonicalStageValue = React.useMemo(() => {
+    if (!initialLead) return defaultStageId;
+    const canonical = resolveLeadCanonicalStage(initialLead);
+    const byCanonical = stageOptions.find(
+      (opt) => opt.label.trim().toLowerCase() === canonical.toLowerCase(),
+    );
+    if (byCanonical) return byCanonical.value;
+    const byId = stageOptions.find((opt) => opt.value === initialLead.stageId);
+    return byId?.value ?? defaultStageId;
+  }, [defaultStageId, initialLead, stageOptions]);
+
   const defaultDirectSource = React.useMemo(
     () => resolveDefaultDirectContactSourceValue(sources),
     [sources],
   );
   const [values, setValues] = React.useState<CrmLeadFormInput>(() =>
-    buildInitialValues(initialLead, defaultStageId, defaultDirectSource),
+    buildInitialValues(initialLead, initialCanonicalStageValue, defaultDirectSource),
   );
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string | null>>({});
   const [customSourceName, setCustomSourceName] = React.useState("");
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const resolvedStageValue = values.stageId || defaultStageId;
+  const resolvedStageValue =
+    values.stageId && stageOptions.some((o) => o.value === values.stageId)
+      ? values.stageId
+      : initialCanonicalStageValue;
   const resolvedSourceValue =
     values.sourceId || (mode === "add" ? defaultDirectSource : "");
 
