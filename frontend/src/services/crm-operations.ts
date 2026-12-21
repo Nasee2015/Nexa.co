@@ -1991,6 +1991,53 @@ export async function createMarketingCampaign(
   return data.id;
 }
 
+export async function updateMarketingCampaign(
+  campaignId: string,
+  input: CreateMarketingCampaignInput,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const trimmedName = input.campaignName.trim();
+  if (!trimmedName) throw new Error("Marketing Campaign Name is required.");
+  if (!input.startingDate) throw new Error("Starting Date is required.");
+
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id ?? null;
+
+  const { error } = await supabase
+    .from("crm_marketing_campaigns")
+    .update({
+      campaign_name: trimmedName,
+      campaign_type: input.campaignType.trim() || "Lead / Admission",
+      source_id: input.sourceId || null,
+      source_name: input.sourceName?.trim() ?? "",
+      status: input.status,
+      starting_date: input.startingDate,
+      ending_date: input.endingDate ? input.endingDate : null,
+      budget: Math.max(0, Number(input.budget) || 0),
+      spending_limit:
+        input.spendingLimit === null || input.spendingLimit === undefined
+          ? null
+          : Math.max(0, Number(input.spendingLimit)),
+      numerical_goal:
+        input.numericalGoal === null || input.numericalGoal === undefined
+          ? null
+          : Math.max(0, Math.round(Number(input.numericalGoal))),
+      target_roi: Number(input.targetRoi) || 0,
+      objective: input.objective.trim(),
+      aim: input.aim.trim(),
+      aim_type: input.aimType.trim() || "Admissions",
+      responsible_user_id: input.responsibleUserId || null,
+      responsible_name: input.responsibleName.trim(),
+      updated_by: uid,
+    })
+    .eq("company_id", input.companyId)
+    .eq("id", campaignId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 export async function updateMarketingCampaignStatus(
   companyId: string,
   campaignId: string,

@@ -18,6 +18,7 @@ import {
 import {
   createMarketingCampaign,
   recordMarketingCampaignReportUpdate,
+  updateMarketingCampaign,
 } from "@/services";
 import type {
   CrmLeadSource,
@@ -43,6 +44,7 @@ export interface AddMarketingCampaignModalProps {
   readonly staffDirectory: readonly StaffAccountRecord[];
   readonly defaultResponsibleUserId?: string | null;
   readonly defaultResponsibleName?: string;
+  readonly editingCampaign?: CrmMarketingCampaignRecord | null;
   readonly onSuccess: () => void;
 }
 
@@ -75,6 +77,7 @@ const AddCampaignFormBody: React.FC<{
   staffDirectory: readonly StaffAccountRecord[];
   defaultResponsibleUserId?: string | null;
   defaultResponsibleName?: string;
+  editingCampaign?: CrmMarketingCampaignRecord | null;
   onClose: () => void;
   onSuccess: () => void;
 }> = ({
@@ -83,29 +86,63 @@ const AddCampaignFormBody: React.FC<{
   staffDirectory,
   defaultResponsibleUserId,
   defaultResponsibleName = "",
+  editingCampaign = null,
   onClose,
   onSuccess,
 }) => {
   const [todayIst] = React.useState(() => getTodayIstIso());
-  const [campaignTypeOption, setCampaignTypeOption] = React.useState<string>("Lead / Admission");
-  const [customCampaignType, setCustomCampaignType] = React.useState("");
-  const [campaignName, setCampaignName] = React.useState("");
-  const [status, setStatus] = React.useState<MarketingCampaignStatus>("Active");
-  const [startingDate, setStartingDate] = React.useState(todayIst);
-  const [endingDate, setEndingDate] = React.useState("");
-  const [budget, setBudget] = React.useState("");
-  const [spendingLimit, setSpendingLimit] = React.useState("");
-  const [numericalGoal, setNumericalGoal] = React.useState("");
-  const [targetRoi, setTargetRoi] = React.useState("");
-  const [objective, setObjective] = React.useState("Lead Generation");
-  const [aimTypeOption, setAimTypeOption] = React.useState<string>("Admissions");
-  const [customAimType, setCustomAimType] = React.useState("");
-  const [aim, setAim] = React.useState("");
-  const [responsibleUserId, setResponsibleUserId] = React.useState(
-    defaultResponsibleUserId ?? "",
+
+  const initialPresetType = editingCampaign
+    ? CAMPAIGN_TYPE_OPTIONS.find((o) => o.key !== "__custom__" && o.key === editingCampaign.campaignType)?.key ?? "__custom__"
+    : "Lead / Admission";
+  const initialCustomType =
+    editingCampaign && initialPresetType === "__custom__" ? editingCampaign.campaignType : "";
+
+  const initialPresetAimType = editingCampaign
+    ? AIM_TYPE_OPTIONS.find((o) => o.key !== "__custom__" && o.key === editingCampaign.aimType)?.key ?? "__custom__"
+    : "Admissions";
+  const initialCustomAimType =
+    editingCampaign && initialPresetAimType === "__custom__" ? editingCampaign.aimType : "";
+
+  const [campaignTypeOption, setCampaignTypeOption] = React.useState<string>(initialPresetType);
+  const [customCampaignType, setCustomCampaignType] = React.useState(initialCustomType);
+  const [campaignName, setCampaignName] = React.useState(editingCampaign?.campaignName ?? "");
+  const [status, setStatus] = React.useState<MarketingCampaignStatus>(
+    editingCampaign?.status ?? "Active",
   );
-  const [responsibleName, setResponsibleName] = React.useState(defaultResponsibleName);
-  const [sourceId, setSourceId] = React.useState("");
+  const [startingDate, setStartingDate] = React.useState(
+    editingCampaign?.startingDate ?? todayIst,
+  );
+  const [endingDate, setEndingDate] = React.useState(editingCampaign?.endingDate ?? "");
+  const [budget, setBudget] = React.useState(
+    editingCampaign ? String(editingCampaign.budget) : "",
+  );
+  const [spendingLimit, setSpendingLimit] = React.useState(
+    editingCampaign?.spendingLimit !== null && editingCampaign?.spendingLimit !== undefined
+      ? String(editingCampaign.spendingLimit)
+      : "",
+  );
+  const [numericalGoal, setNumericalGoal] = React.useState(
+    editingCampaign?.numericalGoal !== null && editingCampaign?.numericalGoal !== undefined
+      ? String(editingCampaign.numericalGoal)
+      : "",
+  );
+  const [targetRoi, setTargetRoi] = React.useState(
+    editingCampaign ? String(editingCampaign.targetRoi) : "",
+  );
+  const [objective, setObjective] = React.useState(
+    editingCampaign?.objective ?? "Lead Generation",
+  );
+  const [aimTypeOption, setAimTypeOption] = React.useState<string>(initialPresetAimType);
+  const [customAimType, setCustomAimType] = React.useState(initialCustomAimType);
+  const [aim, setAim] = React.useState(editingCampaign?.aim ?? "");
+  const [responsibleUserId, setResponsibleUserId] = React.useState(
+    editingCampaign?.responsibleUserId ?? defaultResponsibleUserId ?? "",
+  );
+  const [responsibleName, setResponsibleName] = React.useState(
+    editingCampaign?.responsibleName ?? defaultResponsibleName,
+  );
+  const [sourceId, setSourceId] = React.useState(editingCampaign?.sourceId ?? "");
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -167,7 +204,7 @@ const AddCampaignFormBody: React.FC<{
     setIsSubmitting(true);
     setError(null);
     try {
-      await createMarketingCampaign({
+      const payload = {
         companyId,
         campaignName: campaignName.trim(),
         campaignType: resolvedCampaignType,
@@ -185,7 +222,12 @@ const AddCampaignFormBody: React.FC<{
         aimType: resolvedAimType,
         responsibleUserId: responsibleUserId || null,
         responsibleName: responsibleName.trim() || "Marketing Head",
-      });
+      };
+      if (editingCampaign) {
+        await updateMarketingCampaign(editingCampaign.id, payload);
+      } else {
+        await createMarketingCampaign(payload);
+      }
       onClose();
       onSuccess();
     } catch (err) {
@@ -422,7 +464,11 @@ const AddCampaignFormBody: React.FC<{
           Cancel
         </Button>
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving Campaign..." : "Save Marketing Campaign"}
+          {isSubmitting
+            ? "Saving Campaign..."
+            : editingCampaign
+              ? "Save Campaign Changes"
+              : "Save Marketing Campaign"}
         </Button>
       </ModalFooter>
     </form>
@@ -437,23 +483,30 @@ export const AddMarketingCampaignModal: React.FC<AddMarketingCampaignModalProps>
   staffDirectory,
   defaultResponsibleUserId,
   defaultResponsibleName,
+  editingCampaign = null,
   onSuccess,
 }) => (
   <Modal open={open} onOpenChange={onOpenChange}>
     <ModalContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
       <ModalHeader>
-        <ModalTitle>Add Marketing Campaign</ModalTitle>
+        <ModalTitle>
+          {editingCampaign ? "Edit Marketing Campaign" : "Add Marketing Campaign"}
+        </ModalTitle>
         <ModalDescription>
-          Create a tracked Active or Inactive campaign with budget, spending limit, goal, ROI, objective, and aim.
+          {editingCampaign
+            ? "Update campaign name, type, budget, spending limit, goal, ROI, objective, AIM, or status."
+            : "Create a tracked Active or Inactive campaign with budget, spending limit, goal, ROI, objective, and aim."}
         </ModalDescription>
       </ModalHeader>
       {open ? (
         <AddCampaignFormBody
+          key={editingCampaign?.id ?? "new"}
           companyId={companyId}
           sources={sources}
           staffDirectory={staffDirectory}
           defaultResponsibleUserId={defaultResponsibleUserId}
           defaultResponsibleName={defaultResponsibleName}
+          editingCampaign={editingCampaign}
           onClose={() => onOpenChange(false)}
           onSuccess={onSuccess}
         />

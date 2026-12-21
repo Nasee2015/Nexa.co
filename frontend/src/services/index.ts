@@ -86,6 +86,7 @@ export {
   updateCrmWorkAssignmentStatus,
   updateDemoBookingStatus,
   updateLeadPriorityValue,
+  updateMarketingCampaign,
   updateMarketingCampaignStatus,
   upsertAdmissionLeadCost,
   type CreateMarketingCampaignInput,

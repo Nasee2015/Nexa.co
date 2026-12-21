@@ -104,6 +104,8 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
   const [graphCampaignId, setGraphCampaignId] = React.useState<string>("all");
   const [graphMetric, setGraphMetric] = React.useState<CampaignGraphMetric>("dataCollected");
   const [isAddOpen, setIsAddOpen] = React.useState(false);
+  const [editingCampaign, setEditingCampaign] =
+    React.useState<CrmMarketingCampaignRecord | null>(null);
   const [updateTargetId, setUpdateTargetId] = React.useState<string | null>(null);
   const [isUpdateOpen, setIsUpdateOpen] = React.useState(false);
   const [togglingId, setTogglingId] = React.useState<string | null>(null);
@@ -219,7 +221,10 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
               <Button
                 type="button"
                 size="sm"
-                onClick={() => setIsAddOpen(true)}
+                onClick={() => {
+                  setEditingCampaign(null);
+                  setIsAddOpen(true);
+                }}
                 className="h-8 gap-1 px-2.5 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -329,6 +334,18 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                           className="h-7 px-2 text-[11px]"
                         >
                           Update
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setEditingCampaign(c);
+                            setIsAddOpen(true);
+                          }}
+                          className="h-7 px-2 text-[11px]"
+                        >
+                          Edit
                         </Button>
                         <Button
                           type="button"
@@ -535,12 +552,16 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
 
       <AddMarketingCampaignModal
         open={isAddOpen}
-        onOpenChange={setIsAddOpen}
+        onOpenChange={(nextOpen) => {
+          setIsAddOpen(nextOpen);
+          if (!nextOpen) setEditingCampaign(null);
+        }}
         companyId={companyId}
         sources={sources}
         staffDirectory={staffDirectory}
         defaultResponsibleUserId={currentUserId}
         defaultResponsibleName={currentUserName}
+        editingCampaign={editingCampaign}
         onSuccess={onRefresh}
       />
 
