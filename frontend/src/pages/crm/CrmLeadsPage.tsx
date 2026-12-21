@@ -34,7 +34,9 @@ import {
   formatDate,
   formatPhoneNumber,
   hasCrmPermission,
+  matchesLeadStatusFilter,
   normalizeErrorMessage,
+  WAYTONE_CALL_OUTCOME_STATUSES,
 } from "@/utils";
 
 export type CrmLeadsPresetView = "all" | "mine" | "demo" | "converted" | "lost";
@@ -127,6 +129,11 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
         items.push({ value: `name:${canonical}`, label: canonical });
       }
     }
+    for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
+      if (!byLower.has(extra.toLowerCase())) {
+        items.push({ value: `call_outcome:${extra}`, label: extra });
+      }
+    }
     return items;
   }, [workspace.stages]);
 
@@ -154,9 +161,11 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
       const matchesStage =
         stageFilters.length === 0 ||
         stageFilters.some((sf) =>
-          sf.startsWith("name:")
-            ? lead.stageName.trim().toLowerCase() === sf.slice(5).trim().toLowerCase()
-            : lead.stageId === sf,
+          sf.startsWith("call_outcome:")
+            ? matchesLeadStatusFilter(lead, [sf.slice("call_outcome:".length)])
+            : sf.startsWith("name:")
+              ? lead.stageName.trim().toLowerCase() === sf.slice(5).trim().toLowerCase()
+              : lead.stageId === sf,
         );
       const matchesSource =
         sourceFilter === "all" ||

@@ -157,14 +157,31 @@ export function resolveCompactCardAppearance(lead: {
   if (
     stageLower === "busy" ||
     stageLower === "call not connected" ||
+    stageLower === "call not attending" ||
     stageLower === "not connected" ||
+    stageLower === "switched off" ||
     outcomeLower === "busy" ||
     outcomeLower === "not connected" ||
-    outcomeLower === "call not connected"
+    outcomeLower === "call not connected" ||
+    outcomeLower === "call not attending" ||
+    outcomeLower === "switched off"
   ) {
     return {
       tone: stageLower === "busy" || outcomeLower === "busy" ? "busy" : "call_not_connected",
       containerClass: "border-slate-950 bg-slate-900 hover:bg-slate-800",
+      isDarkBg: true,
+    };
+  }
+
+  if (
+    stageLower === "wrong data" ||
+    stageLower === "not interested" ||
+    outcomeLower === "wrong data" ||
+    outcomeLower === "not interested"
+  ) {
+    return {
+      tone: "lost",
+      containerClass: "border-red-700 bg-red-600 hover:bg-red-700",
       isDarkBg: true,
     };
   }
@@ -244,7 +261,9 @@ export function computeSourcePieBreakdown(
       admission += 1;
     } else if (
       outcomeLower === "not interested" ||
+      outcomeLower === "wrong data" ||
       lossLower.includes("not interested") ||
+      lossLower.includes("wrong") ||
       statusLower === "lost" ||
       stageLower === "lost"
     ) {
@@ -252,12 +271,15 @@ export function computeSourcePieBreakdown(
     } else if (
       outcomeLower === "not connected" ||
       outcomeLower === "call not connected" ||
+      outcomeLower === "call not attending" ||
       outcomeLower === "busy" ||
       outcomeLower === "switched off" ||
       outcomeLower === "no answer" ||
       stageLower === "call not connected" ||
+      stageLower === "call not attending" ||
       stageLower === "not connected" ||
       stageLower === "busy" ||
+      stageLower === "switched off" ||
       lossLower.includes("unreachable")
     ) {
       notResponding += 1;
@@ -525,10 +547,16 @@ export function matchesLeadStatusFilter(
     if (t === "to demo") {
       return stageLower === "to demo" || stageLower === "demo booked";
     }
-    if (t === "call not connected" || t === "not connected") {
+    if (
+      t === "call not attending" ||
+      t === "call not connected" ||
+      t === "not connected"
+    ) {
       return (
+        stageLower === "call not attending" ||
         stageLower === "call not connected" ||
         stageLower === "not connected" ||
+        outcomeLower === "call not attending" ||
         outcomeLower === "not connected" ||
         outcomeLower === "call not connected"
       );
@@ -536,9 +564,37 @@ export function matchesLeadStatusFilter(
     if (t === "busy") {
       return stageLower === "busy" || outcomeLower === "busy";
     }
+    if (t === "switched off") {
+      return stageLower === "switched off" || outcomeLower === "switched off";
+    }
+    if (t === "wrong data") {
+      return stageLower === "wrong data" || outcomeLower === "wrong data";
+    }
+    if (t === "not interested") {
+      return stageLower === "not interested" || outcomeLower === "not interested";
+    }
     if (t === "lost") {
       return statusLower === "lost" || stageLower === "lost";
     }
     return stageLower === t;
   });
 }
+
+export const WAYTONE_CALL_OUTCOME_STATUSES = [
+  "Call Not Attending",
+  "Busy",
+  "Switched Off",
+  "Wrong Data",
+  "Not Interested",
+] as const;
+
+export const WAYTONE_LOST_REASON_PRESETS = [
+  "Not Interested",
+  "Fee Issue",
+  "Joined Another Institute",
+  "Wrong Data / Wrong Number",
+  "Switched Off / Unreachable",
+  "Call Not Attending",
+  "Timing / Batch Issue",
+  "Other",
+] as const;

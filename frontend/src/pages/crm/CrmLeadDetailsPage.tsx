@@ -62,6 +62,8 @@ import {
   getTodayIstIso,
   hasCrmPermission,
   normalizeErrorMessage,
+  WAYTONE_CALL_OUTCOME_STATUSES,
+  WAYTONE_LOST_REASON_PRESETS,
 } from "@/utils";
 
 export const CrmLeadDetailsPage: React.FC = () => {
@@ -110,7 +112,9 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const [assigneeId, setAssigneeId] = React.useState("");
   const [isLostOpen, setIsLostOpen] = React.useState(false);
   const [lossReasonId, setLossReasonId] = React.useState("");
+  const [lossPresetText, setLossPresetText] = React.useState("");
   const [lossNotes, setLossNotes] = React.useState("");
+  const [lossError, setLossError] = React.useState<string | null>(null);
 
   const [historyRefreshToken, setHistoryRefreshToken] = React.useState(0);
 
@@ -217,6 +221,32 @@ export const CrmLeadDetailsPage: React.FC = () => {
     }
   };
 
+  const stageStatusOptions = React.useMemo(() => {
+    const base = [...workspace.stages]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((s) => ({ value: s.id, label: s.name }));
+    const existingLower = new Set(base.map((o) => o.label.trim().toLowerCase()));
+    for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
+      if (!existingLower.has(extra.toLowerCase())) {
+        base.push({ value: `call_outcome:${extra}`, label: extra });
+      }
+    }
+    return base;
+  }, [workspace.stages]);
+
+  const currentStatusSelectValue = React.useMemo(() => {
+    if (!lead) return "";
+    if (lead.status === "Lost" || lead.status === "Converted") return lead.stageId;
+    const outcome = (lead.latestCallOutcome ?? "").trim();
+    const match = WAYTONE_CALL_OUTCOME_STATUSES.find(
+      (extra) =>
+        extra.toLowerCase() === outcome.toLowerCase() ||
+        (extra === "Call Not Attending" &&
+          (outcome.toLowerCase() === "not connected" || outcome.toLowerCase() === "call not connected")),
+    );
+    return match ? `call_outcome:${match}` : lead.stageId;
+  }, [lead]);
+
   if (isLoading) {
     return <LoadingState label="Loading lead record..." rows={5} />;
   }
@@ -248,10 +278,35 @@ export const CrmLeadDetailsPage: React.FC = () => {
     );
   }
 
-  const handleStageChange = async (toStageId: string) => {
+  const handleStageChange = async (selectedValue: string) => {
     if (!workspace.companyId) return;
+    if (selectedValue.startsWith("call_outcome:")) {
+      const outcomeLabel = selectedValue.slice("call_outcome:".length);
+      try {
+        await addWaytoneLeadNote(
+          workspace.companyId,
+          lead.id,
+          `Lead status updated to ${outcomeLabel}`,
+          "Call",
+          outcomeLabel,
+        );
+        toast.success(`Lead status saved: ${outcomeLabel}`);
+        refresh();
+        void loadHistory();
+      } catch (err) {
+        toast.error(normalizeErrorMessage(err));
+      }
+      return;
+    }
+
+    if (lostStage && selectedValue === lostStage.id) {
+      setLossError(null);
+      setIsLostOpen(true);
+      return;
+    }
+
     try {
-      await changeWaytoneLeadStage(workspace.companyId, lead.id, toStageId, "Changed from Lead Details");
+      await changeWaytoneLeadStage(workspace.companyId, lead.id, selectedValue, "Changed from Lead Details");
       toast.success("Pipeline stage updated");
       refresh();
       void loadHistory();
@@ -405,16 +460,21 @@ export const CrmLeadDetailsPage: React.FC = () => {
               <PriorityBadge priority={lead.priority} />
             </div>
             <div className="space-y-1">
-              <span className="text-xs font-medium text-muted-foreground">Change Stage</span>
+              <span className="text-xs font-medium text-muted-foreground">Lead Status</span>
               <Select
-                aria-label="Change lead pipeline stage"
-                value={lead.stageId}
+                aria-label="Change lead status"
+                value={currentStatusSelectValue}
                 onChange={(e) => {
                   void handleStageChange(e.target.value);
                 }}
-                options={workspace.stages.map((s) => ({ value: s.id, label: s.name }))}
+                options={stageStatusOptions}
               />
             </div>
+            {lead.lossReasonName ? (
+              <p className="text-xs text-destructive">
+                <strong>Lost Reason:</strong> {lead.lossReasonName}
+              </p>
+            ) : null}
             <p><strong>Lead Source:</strong> {lead.sourceName || "—"}</p>
             <p><strong>Assigned Employee:</strong> {lead.assignedToName}</p>
             <p>
@@ -722,41 +782,87 @@ export const CrmLeadDetailsPage: React.FC = () => {
 
       <RecordFormModal
         open={isLostOpen}
-        onOpenChange={setIsLostOpen}
+        onOpenChange={(nextOpen) => {
+          setIsLostOpen(nextOpen);
+          if (!nextOpen) setLossError(null);
+        }}
         mode="edit"
         title="Mark Lead as Lost"
+        description="Please provide the reason why this lead was lost before closing."
         submitLabel="Confirm Lost Status"
+        errorMessage={lossError}
         onSubmit={() => {
           if (!workspace.companyId || !lostStage) return;
+          const selectedReasonLabel = workspace.lossReasons.length > 0
+            ? workspace.lossReasons.find((r) => r.id === lossReasonId)?.name ?? ""
+            : lossPresetText;
+          const combinedReason = [selectedReasonLabel, lossNotes.trim()].filter(Boolean).join(" — ");
+          if (!combinedReason) {
+            setLossError("Please select a Lost Reason or write Closing Notes.");
+            return;
+          }
+          setLossError(null);
+          const matchedDbReasonId =
+            lossReasonId ||
+            workspace.lossReasons.find(
+              (r) => r.name.trim().toLowerCase() === selectedReasonLabel.trim().toLowerCase(),
+            )?.id ||
+            null;
           void markWaytoneLeadLost(
             workspace.companyId,
             lead.id,
             lostStage.id,
-            lossReasonId || null,
-            lossNotes,
+            matchedDbReasonId,
+            combinedReason,
           )
             .then(() => {
               toast.success("Lead marked as Lost");
               setIsLostOpen(false);
+              setLossReasonId("");
+              setLossPresetText("");
+              setLossNotes("");
               refresh();
               void loadHistory();
             })
             .catch((err) => toast.error(normalizeErrorMessage(err)));
         }}
       >
-        <SelectField
-          id="lost-reason-select"
-          label="Loss Reason"
-          value={lossReasonId}
-          onChange={setLossReasonId}
-          options={workspace.lossReasons.map((r) => ({ value: r.id, label: r.name }))}
-          placeholder="Select loss reason..."
-        />
+        {workspace.lossReasons.length > 0 ? (
+          <SelectField
+            id="lost-reason-select"
+            label="Reason to Lost Lead"
+            required
+            value={lossReasonId}
+            onChange={(val) => {
+              setLossReasonId(val);
+              if (lossError) setLossError(null);
+            }}
+            options={workspace.lossReasons.map((r) => ({ value: r.id, label: r.name }))}
+            placeholder="Select reason..."
+          />
+        ) : (
+          <SelectField
+            id="lost-reason-preset-select"
+            label="Reason to Lost Lead"
+            required
+            value={lossPresetText}
+            onChange={(val) => {
+              setLossPresetText(val);
+              if (lossError) setLossError(null);
+            }}
+            options={WAYTONE_LOST_REASON_PRESETS.map((r) => ({ value: r, label: r }))}
+            placeholder="Select reason..."
+          />
+        )}
         <TextareaField
           id="lost-notes-textarea"
-          label="Closing Notes"
+          label="Reason Details / Closing Notes"
           value={lossNotes}
-          onChange={setLossNotes}
+          onChange={(val) => {
+            setLossNotes(val);
+            if (lossError && val.trim()) setLossError(null);
+          }}
+          placeholder="Explain why the student/parent did not join..."
         />
       </RecordFormModal>
 

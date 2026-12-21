@@ -62,6 +62,8 @@ try {
     computeCounsellorAdmissionLeaderboard,
     matchesLeadStatusFilter,
     summarizeDemoStudentOutcomes,
+    WAYTONE_CALL_OUTCOME_STATUSES,
+    WAYTONE_LOST_REASON_PRESETS,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
     "/frontend/src/hooks/use-counsellor.ts"
@@ -1054,6 +1056,27 @@ try {
     assert.equal(matchesLeadStatusFilter(leadBusy, ["Busy", "Follow-up"]), true)
     assert.equal(matchesLeadStatusFilter(leadFollow, ["Busy", "Follow-up"]), true)
     assert.equal(matchesLeadStatusFilter(leadAdm, ["Admission Won"]), true)
+
+    // 5 extended call-status options & Lost Reason presets
+    assert.deepEqual([...WAYTONE_CALL_OUTCOME_STATUSES], [
+      "Call Not Attending",
+      "Busy",
+      "Switched Off",
+      "Wrong Data",
+      "Not Interested",
+    ])
+    assert.ok(WAYTONE_LOST_REASON_PRESETS.length >= 6)
+    const leadSwitchedOff = { stageName: "Contacted", status: "Open", latestCallOutcome: "Switched Off" }
+    const leadWrongData = { stageName: "Contacted", status: "Open", latestCallOutcome: "Wrong Data" }
+    const leadCallNotAttending = { stageName: "Contacted", status: "Open", latestCallOutcome: "Call Not Attending" }
+    const leadNotInterested = { stageName: "Contacted", status: "Open", latestCallOutcome: "Not Interested" }
+    assert.equal(matchesLeadStatusFilter(leadSwitchedOff, ["Switched Off", "Busy"]), true)
+    assert.equal(matchesLeadStatusFilter(leadWrongData, ["Wrong Data", "Not Interested"]), true)
+    assert.equal(matchesLeadStatusFilter(leadCallNotAttending, ["Call Not Attending"]), true)
+    assert.ok(resolveCompactCardAppearance(leadSwitchedOff).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance(leadCallNotAttending).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance(leadWrongData).containerClass.includes("bg-red-600"))
+    assert.ok(resolveCompactCardAppearance(leadNotInterested).containerClass.includes("bg-red-600"))
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

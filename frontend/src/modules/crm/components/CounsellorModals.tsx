@@ -26,6 +26,7 @@ import {
   confirmCounsellorAdmission,
   createWaytoneLead,
   grabNextUnassignedLeads,
+  markWaytoneLeadLost,
   resolveSourceSelectionToId,
   scheduleCounsellorDemoBooking,
   submitCounsellorCallReport,
@@ -53,6 +54,8 @@ import {
   toTelHref,
   validateAndNormalizeIndianMobile,
   validateRequired,
+  WAYTONE_CALL_OUTCOME_STATUSES,
+  WAYTONE_LOST_REASON_PRESETS,
 } from "@/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -378,6 +381,7 @@ export interface CounsellorCallReportModalProps {
   companyId: string | null;
   counsellorName: string;
   stages?: readonly CrmPipelineStage[];
+  lossReasons?: ReadonlyArray<{ id: string; name: string }>;
   onRequestDemo?: (lead: CrmLeadRecord) => void;
   onRequestAdmission?: (lead: CrmLeadRecord) => void;
   onOpenChange: (open: boolean) => void;
@@ -389,6 +393,7 @@ const CallReportFormBody: React.FC<{
   companyId: string | null;
   counsellorName: string;
   stages: readonly CrmPipelineStage[];
+  lossReasons: ReadonlyArray<{ id: string; name: string }>;
   onRequestDemo?: (lead: CrmLeadRecord) => void;
   onRequestAdmission?: (lead: CrmLeadRecord) => void;
   onClose: () => void;
@@ -398,6 +403,7 @@ const CallReportFormBody: React.FC<{
   companyId,
   counsellorName,
   stages,
+  lossReasons,
   onRequestDemo,
   onRequestAdmission,
   onClose,
@@ -416,16 +422,16 @@ const CallReportFormBody: React.FC<{
           }))
         : [{ value: lead.stageId, label: lead.stageName || "New Enquiry" }];
     const lowerSet = new Set(opts.map((o) => o.label.toLowerCase()));
-    if (!lowerSet.has("call not connected") && !lowerSet.has("not connected")) {
-      opts.push({ value: "call_outcome:Not Connected", label: "Call Not Connected" });
-    }
-    if (!lowerSet.has("busy")) {
-      opts.push({ value: "call_outcome:Busy", label: "Busy" });
+    for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
+      if (!lowerSet.has(extra.toLowerCase())) {
+        opts.push({ value: `call_outcome:${extra}`, label: extra });
+      }
     }
     return opts;
   }, [lead.stageId, lead.stageName, sortedStages]);
 
   const [selectedStageValue, setSelectedStageValue] = React.useState(lead.stageId);
+  const [lostReasonSelection, setLostReasonSelection] = React.useState("");
   const [leadPriority, setLeadPriority] = React.useState<CrmLeadPriority>(() => {
     const upper = (lead.priority ?? "").trim().toUpperCase();
     if (upper === "HOT" || upper === "WARM" || upper === "COLD" || upper === "NORMAL" || upper === "DEAD") {
@@ -467,10 +473,23 @@ const CallReportFormBody: React.FC<{
     toast.error(msg);
   }, [isSubmitting, noteStepCompleted, notes]);
 
+  const chosenStageInForm = React.useMemo(
+    () => sortedStages.find((s) => s.id === selectedStageValue),
+    [selectedStageValue, sortedStages],
+  );
+  const isLostStageSelected = Boolean(
+    chosenStageInForm?.isLostStage ||
+      chosenStageInForm?.name.trim().toLowerCase() === "lost",
+  );
+
   const handleSaveNoteStep = () => {
     if (!notes.trim()) {
       const msg = "Call note cannot be empty. Write what happened on the call first.";
       setError(msg);
+      return;
+    }
+    if (isLostStageSelected && !lostReasonSelection) {
+      setError("Please select the Reason to Lost Lead before proceeding.");
       return;
     }
     setError(null);
@@ -484,6 +503,11 @@ const CallReportFormBody: React.FC<{
       setNoteStepCompleted(false);
       return;
     }
+    if (isLostStageSelected && !lostReasonSelection) {
+      setError("Please select the Reason to Lost Lead.");
+      setNoteStepCompleted(false);
+      return;
+    }
     if (withFollowup && !nextFollowupDate) {
       setError("Please select Next Follow-up Date.");
       return;
@@ -493,16 +517,16 @@ const CallReportFormBody: React.FC<{
     setError(null);
     const chosenStage = sortedStages.find((s) => s.id === selectedStageValue);
     const chosenNameLower = (chosenStage?.name ?? "").trim().toLowerCase();
-    const derivedCallResult =
-      selectedStageValue === "call_outcome:Not Connected"
-        ? "Not Connected"
-        : selectedStageValue === "call_outcome:Busy"
-          ? "Busy"
-          : chosenNameLower === "interested"
-            ? "Interested"
-            : chosenNameLower === "lost"
-              ? "Not Interested"
-              : "Connected";
+    const outcomeValue = selectedStageValue.startsWith("call_outcome:")
+      ? selectedStageValue.slice("call_outcome:".length)
+      : "";
+    const derivedCallResult = outcomeValue
+      ? outcomeValue
+      : chosenNameLower === "interested"
+        ? "Interested"
+        : chosenNameLower === "lost"
+          ? "Not Interested"
+          : "Connected";
 
     try {
       await submitCounsellorCallReport({
@@ -550,12 +574,24 @@ const CallReportFormBody: React.FC<{
       }
 
       if (didChangeStage && chosenStage) {
-        await changeWaytoneLeadStage(
-          companyId,
-          lead.id,
-          chosenStage.id,
-          `Lead status updated to ${chosenStage.name} via call report`,
-        );
+        if (chosenStage.isLostStage || chosenNameLower === "lost") {
+          const matchedReasonObj = lossReasons.find((r) => r.id === lostReasonSelection);
+          const lostReasonText = matchedReasonObj?.name ?? lostReasonSelection;
+          await markWaytoneLeadLost(
+            companyId,
+            lead.id,
+            chosenStage.id,
+            matchedReasonObj?.id ?? null,
+            `${lostReasonText ? `${lostReasonText} — ` : ""}${notes.trim()}`,
+          );
+        } else {
+          await changeWaytoneLeadStage(
+            companyId,
+            lead.id,
+            chosenStage.id,
+            `Lead status updated to ${chosenStage.name} via call report`,
+          );
+        }
       }
 
       toast.success(
@@ -615,7 +651,10 @@ const CallReportFormBody: React.FC<{
                   label="Lead Status"
                   required
                   value={selectedStageValue}
-                  onChange={setSelectedStageValue}
+                  onChange={(val) => {
+                    setSelectedStageValue(val);
+                    if (error) setError(null);
+                  }}
                   options={statusOptions}
                 />
                 <SelectField
@@ -633,6 +672,25 @@ const CallReportFormBody: React.FC<{
                   ]}
                 />
               </div>
+
+              {isLostStageSelected ? (
+                <SelectField
+                  id="call-lost-reason-select"
+                  label="Reason to Lost Lead"
+                  required
+                  value={lostReasonSelection}
+                  onChange={(val) => {
+                    setLostReasonSelection(val);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Select reason why lead is lost..."
+                  options={
+                    lossReasons.length > 0
+                      ? lossReasons.map((r) => ({ value: r.id, label: r.name }))
+                      : WAYTONE_LOST_REASON_PRESETS.map((r) => ({ value: r, label: r }))
+                  }
+                />
+              ) : null}
 
               <TextareaField
                 id="compulsory-call-note"
@@ -794,6 +852,7 @@ export const CounsellorCallReportModal: React.FC<CounsellorCallReportModalProps>
   companyId,
   counsellorName,
   stages = [],
+  lossReasons = [],
   onRequestDemo,
   onRequestAdmission,
   onOpenChange,
@@ -806,6 +865,7 @@ export const CounsellorCallReportModal: React.FC<CounsellorCallReportModalProps>
       companyId={companyId}
       counsellorName={counsellorName}
       stages={stages}
+      lossReasons={lossReasons}
       onRequestDemo={onRequestDemo}
       onRequestAdmission={onRequestAdmission}
       onClose={() => onOpenChange(false)}

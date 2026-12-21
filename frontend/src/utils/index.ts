@@ -58,6 +58,8 @@ export {
   resolveCompactCardAppearance,
   resolveDefaultDirectContactSourceValue,
   summarizeDemoStudentOutcomes,
+  WAYTONE_CALL_OUTCOME_STATUSES,
+  WAYTONE_LOST_REASON_PRESETS,
   type CompactCardAppearance,
   type CompactCardStatusTone,
   type CounsellorAdmissionLeaderRow,
