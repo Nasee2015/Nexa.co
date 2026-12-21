@@ -40,6 +40,8 @@ export {
   deleteCrmFaq,
   fetchAvailableDemoBookedStudents,
   fetchAvailableUnassignedLeads,
+  fetchCounsellorLeadingPointsScoreboard,
+  fetchCrmActivityMonths,
   fetchCrmAdmissionRecords,
   fetchCrmCallLogs,
   fetchCrmCallStats,

@@ -8,7 +8,12 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  LoadingState,
 } from "@/components";
+import {
+  fetchCounsellorLeadingPointsScoreboard,
+  fetchCrmActivityMonths,
+} from "@/services";
 import type {
   CrmAdmissionRecord,
   CrmCallLogRecord,
@@ -26,16 +31,19 @@ import {
   getTodayIstIso,
   resolveCeoPeriodBounds,
   type CeoPeriodPreset,
+  type CounsellorOverallScoreboardRow,
   type CounsellorRankingCriterion,
 } from "@/utils";
 import { CeoPeriodFilterControl } from "./CeoPeriodFilterControl";
 
 export interface CounsellorLeadingPointsCardProps {
-  readonly staffDirectory: readonly StaffAccountRecord[];
-  readonly leads: readonly CrmLeadRecord[];
-  readonly callLogs: readonly CrmCallLogRecord[];
-  readonly demos: readonly CrmDemoBookingRecord[];
-  readonly admissions: readonly CrmAdmissionRecord[];
+  readonly companyId?: string | null;
+  readonly useCompanyScoreboardRpc?: boolean;
+  readonly staffDirectory?: readonly StaffAccountRecord[];
+  readonly leads?: readonly CrmLeadRecord[];
+  readonly callLogs?: readonly CrmCallLogRecord[];
+  readonly demos?: readonly CrmDemoBookingRecord[];
+  readonly admissions?: readonly CrmAdmissionRecord[];
 }
 
 const CRITERIA_OPTIONS: Array<{
@@ -53,11 +61,13 @@ const CRITERIA_OPTIONS: Array<{
 ];
 
 export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardProps> = ({
-  staffDirectory,
-  leads,
-  callLogs,
-  demos,
-  admissions,
+  companyId = null,
+  useCompanyScoreboardRpc = false,
+  staffDirectory = [],
+  leads = [],
+  callLogs = [],
+  demos = [],
+  admissions = [],
 }) => {
   const [todayIst] = React.useState(() => getTodayIstIso());
   const [currentMonthKey] = React.useState(() => getCurrentIstMonthKey());
@@ -65,8 +75,29 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
   const [selectedMonth, setSelectedMonth] = React.useState<string>(() => getCurrentIstMonthKey());
   const [selectedYear, setSelectedYear] = React.useState<string>(() => getTodayIstIso().slice(0, 4));
   const [criterion, setCriterion] = React.useState<CounsellorRankingCriterion>("call_connected");
+  const [rpcMonths, setRpcMonths] = React.useState<string[]>([]);
+  const [rpcRows, setRpcRows] = React.useState<CounsellorOverallScoreboardRow[]>([]);
+  const [loadedRpcKey, setLoadedRpcKey] = React.useState<string>("");
+  const [rpcError, setRpcError] = React.useState<string | null>(null);
 
-  const periodOptions = React.useMemo(
+  React.useEffect(() => {
+    if (!useCompanyScoreboardRpc || !companyId) return;
+    let cancelled = false;
+    fetchCrmActivityMonths(companyId)
+      .then((months) => {
+        if (!cancelled && months.length > 0) {
+          setRpcMonths(months);
+        }
+      })
+      .catch(() => {
+        // Ignore; local options still include current IST month & year
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, useCompanyScoreboardRpc]);
+
+  const localPeriodOptions = React.useMemo(
     () =>
       buildCeoPeriodOptions({
         todayIso: todayIst,
@@ -79,28 +110,84 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
     [admissions, callLogs, currentMonthKey, demos, leads, todayIst],
   );
 
+  const periodOptions = React.useMemo(() => {
+    if (!useCompanyScoreboardRpc || rpcMonths.length === 0) {
+      return localPeriodOptions;
+    }
+    const monthSet = new Set([...localPeriodOptions.monthOptions, ...rpcMonths]);
+    const monthOptions = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+    const yearSet = new Set([...localPeriodOptions.yearOptions]);
+    for (const m of monthOptions) {
+      yearSet.add(m.slice(0, 4));
+    }
+    const yearOptions = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+    return { monthOptions, yearOptions };
+  }, [localPeriodOptions, rpcMonths, useCompanyScoreboardRpc]);
+
   const bounds = React.useMemo(
     () => resolveCeoPeriodBounds(period, todayIst, selectedMonth, selectedYear),
     [period, selectedMonth, selectedYear, todayIst],
   );
 
+  const activeRpcKey =
+    useCompanyScoreboardRpc && companyId
+      ? `${companyId}:${bounds.startIso}:${bounds.endIso}:${criterion}`
+      : "";
+  const isRpcLoading = Boolean(activeRpcKey && loadedRpcKey !== activeRpcKey);
+
+  React.useEffect(() => {
+    if (!useCompanyScoreboardRpc || !companyId || !activeRpcKey) return;
+    let cancelled = false;
+    fetchCounsellorLeadingPointsScoreboard(companyId, bounds.startIso, bounds.endIso, criterion)
+      .then((fetched) => {
+        if (!cancelled) {
+          setRpcRows(fetched);
+          setRpcError(null);
+          setLoadedRpcKey(activeRpcKey);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRpcError(err instanceof Error ? err.message : "Failed to load scoreboard.");
+          setLoadedRpcKey(activeRpcKey);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRpcKey, bounds.endIso, bounds.startIso, companyId, criterion, useCompanyScoreboardRpc]);
+
   const activeMeta =
     CRITERIA_OPTIONS.find((c) => c.key === criterion) ?? CRITERIA_OPTIONS[0];
 
-  const rows = React.useMemo(
+  const localRows = React.useMemo(
     () =>
-      computeCounsellorOverallScoreboard({
-        startIso: bounds.startIso,
-        endIso: bounds.endIso,
-        criterion,
-        staffDirectory,
-        leads,
-        callLogs,
-        demos,
-        admissions,
-      }),
-    [admissions, bounds.endIso, bounds.startIso, callLogs, criterion, demos, leads, staffDirectory],
+      useCompanyScoreboardRpc
+        ? []
+        : computeCounsellorOverallScoreboard({
+            startIso: bounds.startIso,
+            endIso: bounds.endIso,
+            criterion,
+            staffDirectory,
+            leads,
+            callLogs,
+            demos,
+            admissions,
+          }),
+    [
+      admissions,
+      bounds.endIso,
+      bounds.startIso,
+      callLogs,
+      criterion,
+      demos,
+      leads,
+      staffDirectory,
+      useCompanyScoreboardRpc,
+    ],
   );
+
+  const rows = useCompanyScoreboardRpc ? rpcRows : localRows;
 
   return (
     <Card className="border-border bg-white shadow-2xs">
@@ -158,7 +245,15 @@ export const CounsellorLeadingPointsCard: React.FC<CounsellorLeadingPointsCardPr
       </CardHeader>
 
       <CardContent>
-        {rows.length === 0 ? (
+        {isRpcLoading ? (
+          <LoadingState label="Loading ranking..." rows={4} />
+        ) : rpcError && useCompanyScoreboardRpc ? (
+          <EmptyState
+            title="Unable to Load Ranking"
+            description={rpcError}
+            className="py-6"
+          />
+        ) : rows.length === 0 ? (
           <EmptyState
             title="No Academic Counsellors Found"
             description="Active Academic Counsellor staff accounts will be ranked here."

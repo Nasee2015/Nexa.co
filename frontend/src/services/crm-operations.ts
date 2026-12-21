@@ -40,6 +40,8 @@ import {
   toIstDateIso,
   WAYTONE_ROLE_DB_NAMES,
   WAYTONE_ROLE_LABELS,
+  type CounsellorOverallScoreboardRow,
+  type CounsellorRankingCriterion,
 } from "@/utils";
 import { supabase } from "./supabase";
 
@@ -145,6 +147,54 @@ export async function fetchCrmLeaderboard(
     counsellorPoints: Number(row.counsellor_points ?? 0),
     demoMentorPoints: Number(row.demo_mentor_points ?? 0),
     totalPoints: Number(row.total_points ?? 0),
+  }));
+}
+
+export async function fetchCrmActivityMonths(companyId: string): Promise<string[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_crm_activity_months", {
+    p_company_id: companyId,
+  });
+  if (error || !Array.isArray(data)) {
+    return [];
+  }
+
+  return data
+    .map((row) => String(row.month_key ?? ""))
+    .filter((m) => /^\d{4}-\d{2}$/.test(m));
+}
+
+export async function fetchCounsellorLeadingPointsScoreboard(
+  companyId: string,
+  startIso: string,
+  endIso: string,
+  criterion: CounsellorRankingCriterion = "call_connected",
+): Promise<CounsellorOverallScoreboardRow[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase.rpc("get_counsellor_leading_points_scoreboard", {
+    p_company_id: companyId,
+    p_start_date: startIso,
+    p_end_date: endIso,
+    p_criterion: criterion,
+  });
+  if (error || !Array.isArray(data)) {
+    throw new Error(error?.message ?? "Failed to load Academic Counsellor Leading Points.");
+  }
+
+  return data.map((row) => ({
+    rank: Number(row.rank_position ?? 1),
+    userId: String(row.user_id),
+    fullName: String(row.full_name ?? "Counsellor"),
+    callConnected: Number(row.call_connected ?? 0),
+    processingStageCount: Number(row.processing_stage_count ?? 0),
+    demoConverted: Number(row.demo_converted ?? 0),
+    stuckStageCount: Number(row.stuck_stage_count ?? 0),
+    deadStageCount: Number(row.dead_stage_count ?? 0),
+    admissions: Number(row.admissions ?? 0),
+    score: Number(row.score ?? 0),
+    criterionValue: Number(row.criterion_value ?? 0),
   }));
 }
 

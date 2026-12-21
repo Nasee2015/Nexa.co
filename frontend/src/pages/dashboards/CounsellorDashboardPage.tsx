@@ -50,12 +50,12 @@ import {
   ConfirmAdmissionModal,
   CounsellorAddLeadModal,
   CounsellorCallReportModal,
+  CounsellorLeadingPointsCard,
   CounsellorReportGraphCard,
   GrabNext10Modal,
   LeadDeleteRequestModal,
   ScheduleDemoModal,
   ScheduleFollowupModal,
-  ScoreboardPanel,
   WhatsAppFollowupModal,
 } from "@/modules/crm";
 import {
@@ -182,8 +182,8 @@ const SECTION_META: Record<CounsellorSection, { title: string; subtitle: string 
     subtitle: "Milestone credits: +5 Demo Booked · +5 Closing After Demo · +10 Direct Admission.",
   },
   scoreboard: {
-    title: "Company Scoreboard",
-    subtitle: "All active staff ranked across Live, Yesterday, Week, and Month views.",
+    title: "Academic Counsellor Leading Points",
+    subtitle: "Counsellor rankings by Call Connect, Processing Stage, Demo, Admission & Low Dead/Stuck across Today, Week, Month, Year, and Total.",
   },
   "faq-search": {
     title: "FAQ Search",
@@ -1669,12 +1669,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           ) : null}
 
           {section === "scoreboard" ? (
-            <ScoreboardPanel
-              entries={data.scoreboardEntries}
-              period={data.scoreboardPeriod}
-              onPeriodChange={data.setScoreboardPeriod}
-              currentUserId={data.session?.userId ?? null}
-              isLoading={data.scoreboardLoading}
+            <CounsellorLeadingPointsCard
+              companyId={data.workspace.companyId}
+              useCompanyScoreboardRpc
+              staffDirectory={data.roleOps.staffDirectory}
+              leads={data.workspace.leads}
+              callLogs={data.myCallLogs}
+              demos={data.myDemos}
+              admissions={data.admissions}
             />
           ) : null}
 
