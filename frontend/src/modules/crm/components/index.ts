@@ -60,7 +60,20 @@ export {
   LeadSourceSelectField,
   type LeadSourceSelectFieldProps,
 } from "./LeadSourceSelectField";
-export { LeadFormModal, type LeadFormModalProps } from "./LeadFormModal";
+export {
+  LeadFormModal,
+  type LeadFormModalProps,
+} from "./LeadFormModal";
+export {
+  AddMarketingCampaignModal,
+  UpdateCampaignReportModal,
+  type AddMarketingCampaignModalProps,
+  type UpdateCampaignReportModalProps,
+} from "./MarketingCampaignModals";
+export {
+  MarketingCampaignReportCard,
+  type MarketingCampaignReportCardProps,
+} from "./MarketingCampaignReportCard";
 export { LeadKanbanBoard, type LeadKanbanBoardProps } from "./LeadKanbanBoard";
 export { LeaderboardCard, type LeaderboardCardProps } from "./LeaderboardCard";
 export {

@@ -58,6 +58,8 @@ try {
     buildWhatsAppFollowupUrl,
     buildCounsellorTodayReportText,
     buildCounsellorReportSeries,
+    buildMarketingCampaignGraphPoints,
+    computeMarketingCampaignTracking,
     computeCeoOverviewMetrics,
     computeCeoStaffComparisonRows,
     computeCounsellorOverallScoreboard,
@@ -1368,6 +1370,70 @@ try {
     })
     const totalBounds = resolveCeoPeriodBounds("total", "2026-12-21")
     assert.ok(totalBounds.startIso <= "2020-01-01" && totalBounds.endIso >= "2026-12-21")
+
+    // Marketing Campaign Tracking (Data Collected, Lead Cost, ROAS, Graph points)
+    const sampleCampaigns = [
+      {
+        id: "camp-1",
+        companyId: "c1",
+        campaignName: "Dec Instagram Drive",
+        sourceId: "src-ig",
+        sourceName: "Instagram Ads",
+        status: "Active",
+        startingDate: "2026-12-20",
+        endingDate: null,
+        budget: 10000,
+        spendingLimit: 5000,
+        numericalGoal: 50,
+        targetRoi: 200,
+        objective: "Lead Generation",
+        aim: "50 qualified enquiries",
+        responsibleUserId: "u1",
+        responsibleName: "Anshida",
+        amountSpent: 2000,
+        dataCollectedManual: 20,
+        revenueGenerated: 10000,
+        createdBy: "u1",
+        createdAt: "2026-12-20T00:00:00Z",
+        updatedAt: "2026-12-21T00:00:00Z",
+      },
+    ]
+    const sampleCampaignReports = [
+      {
+        id: "rep-1",
+        companyId: "c1",
+        campaignId: "camp-1",
+        reportDate: "2026-12-21",
+        dataCollected: 25,
+        amountSpent: 2500,
+        revenueGenerated: 10000,
+        roi: 300,
+        notes: "Strong reels CPL",
+        recordedBy: "u1",
+        recordedByName: "Anshida",
+        createdAt: "2026-12-21T10:00:00Z",
+      },
+    ]
+    const trackedCampaigns = computeMarketingCampaignTracking({
+      campaigns: sampleCampaigns,
+      reports: sampleCampaignReports,
+      leads: [],
+      admissions: [],
+    })
+    assert.equal(trackedCampaigns[0].totalDataCollected, 25)
+    assert.equal(trackedCampaigns[0].totalSpent, 2500)
+    assert.equal(trackedCampaigns[0].leadCost, 100)
+    assert.equal(trackedCampaigns[0].roas, 4)
+    assert.equal(trackedCampaigns[0].goalProgressPct, 50)
+    const campGraphPts = buildMarketingCampaignGraphPoints({
+      rows: trackedCampaigns,
+      selectedCampaignId: "camp-1",
+      leads: [],
+      admissions: [],
+    })
+    assert.equal(campGraphPts.length, 1)
+    assert.equal(campGraphPts[0].leadCost, 100)
+    assert.equal(campGraphPts[0].roas, 4)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

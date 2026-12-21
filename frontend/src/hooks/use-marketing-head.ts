@@ -2,11 +2,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchCrmWorkAssignments,
   fetchLeadCounsellors,
+  fetchMarketingCampaignReports,
+  fetchMarketingCampaigns,
   fetchMarketingTeamMembers,
 } from "@/services";
 import type {
   CrmLeadCounsellorRecord,
   CrmLeadRecord,
+  CrmMarketingCampaignRecord,
+  CrmMarketingCampaignReportRecord,
   CrmTeamMemberRecord,
   CrmWorkAssignmentRecord,
   MarketingDateFilterPreset,
@@ -97,6 +101,8 @@ export function useMarketingHeadData() {
   const [teamMembers, setTeamMembers] = useState<CrmTeamMemberRecord[]>([]);
   const [leadCounsellors, setLeadCounsellors] = useState<CrmLeadCounsellorRecord[]>([]);
   const [workAssignments, setWorkAssignments] = useState<CrmWorkAssignmentRecord[]>([]);
+  const [campaigns, setCampaigns] = useState<CrmMarketingCampaignRecord[]>([]);
+  const [campaignReports, setCampaignReports] = useState<CrmMarketingCampaignReportRecord[]>([]);
   const [extError, setExtError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -121,12 +127,16 @@ export function useMarketingHeadData() {
       ),
       fetchLeadCounsellors(companyId, workspace.employees),
       fetchCrmWorkAssignments(companyId, workspace.employees),
+      fetchMarketingCampaigns(companyId),
+      fetchMarketingCampaignReports(companyId, workspace.employees),
     ])
-      .then(([team, lc, work]) => {
+      .then(([team, lc, work, camp, campReps]) => {
         if (cancelled) return;
         setTeamMembers(team);
         setLeadCounsellors(lc);
         setWorkAssignments(work);
+        setCampaigns(camp);
+        setCampaignReports(campReps);
         setExtError(null);
       })
       .catch((err) => {
@@ -444,6 +454,8 @@ export function useMarketingHeadData() {
     callTrends,
     leadCounsellorsMap,
     workAssignments,
+    campaigns,
+    campaignReports,
     refreshAll,
   };
 }

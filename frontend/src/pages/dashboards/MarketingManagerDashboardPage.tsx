@@ -51,6 +51,7 @@ import {
   LeaderboardCard,
   LeadDeleteRequestModal,
   LeadFormModal,
+  MarketingCampaignReportCard,
   MarketingPerformanceGraphCard,
   MultiCounsellorAssignModal,
   SourcePerformanceCard,
@@ -780,6 +781,19 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                   </Link>
                 </Button>
               </section>
+
+              <MarketingCampaignReportCard
+                companyId={data.workspace.companyId}
+                campaigns={data.campaigns}
+                campaignReports={data.campaignReports}
+                leads={data.teamLeads}
+                admissions={data.roleOps.admissions}
+                sources={data.workspace.sources}
+                staffDirectory={data.roleOps.staffDirectory}
+                currentUserId={data.session?.userId ?? null}
+                currentUserName={data.session?.fullName ?? ""}
+                onRefresh={data.refreshAll}
+              />
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <SourcePieChartCard

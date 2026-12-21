@@ -363,3 +363,45 @@ export interface CrmAvailableDemoBookedStudent {
   readonly createdAt: string;
   readonly notes: string;
 }
+
+export type MarketingCampaignStatus = "Active" | "Inactive";
+
+export interface CrmMarketingCampaignRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly campaignName: string;
+  readonly sourceId: string | null;
+  readonly sourceName: string;
+  readonly status: MarketingCampaignStatus;
+  readonly startingDate: string;
+  readonly endingDate: string | null;
+  readonly budget: number;
+  readonly spendingLimit: number | null;
+  readonly numericalGoal: number | null;
+  readonly targetRoi: number;
+  readonly objective: string;
+  readonly aim: string;
+  readonly responsibleUserId: string | null;
+  readonly responsibleName: string;
+  readonly amountSpent: number;
+  readonly dataCollectedManual: number;
+  readonly revenueGenerated: number;
+  readonly createdBy: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CrmMarketingCampaignReportRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly campaignId: string;
+  readonly reportDate: string;
+  readonly dataCollected: number;
+  readonly amountSpent: number;
+  readonly revenueGenerated: number;
+  readonly roi: number;
+  readonly notes: string;
+  readonly recordedBy: string | null;
+  readonly recordedByName: string;
+  readonly createdAt: string;
+}

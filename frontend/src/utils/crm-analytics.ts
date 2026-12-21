@@ -16,6 +16,8 @@ import type {
   CrmDemoBookingRecord,
   CrmFollowupItem,
   CrmLeadRecord,
+  CrmMarketingCampaignRecord,
+  CrmMarketingCampaignReportRecord,
 } from "@/types";
 
 export type CrmActivityMetricMode =
@@ -1310,4 +1312,243 @@ export function computeCounsellorOverallScoreboard(params: {
     ...row,
     rank: idx + 1,
   }));
+}
+
+export interface ComputedMarketingCampaignRow {
+  readonly campaign: CrmMarketingCampaignRecord;
+  readonly matchedLeadsCount: number;
+  readonly reportedDataCollected: number;
+  readonly totalDataCollected: number;
+  readonly totalSpent: number;
+  readonly leadCost: number | null;
+  readonly totalRevenue: number;
+  readonly roas: number | null;
+  readonly matchedAdmissions: number;
+  readonly goalProgressPct: number | null;
+  readonly reports: readonly CrmMarketingCampaignReportRecord[];
+}
+
+export interface MarketingCampaignGraphPoint {
+  readonly key: string;
+  readonly label: string;
+  readonly dataCollected: number;
+  readonly leadCost: number;
+  readonly amountSpent: number;
+  readonly budget: number;
+  readonly roas: number;
+}
+
+function normalizeCampaignMatchToken(value: string | null | undefined): string {
+  return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * Compute per-campaign Tracking metrics (Data Collected, Lead Cost, ROAS, Spend & Goal Progress)
+ * by combining dated campaign reports with real CRM leads/admissions linked via source or campaign name.
+ */
+export function computeMarketingCampaignTracking(params: {
+  campaigns: readonly CrmMarketingCampaignRecord[];
+  reports: readonly CrmMarketingCampaignReportRecord[];
+  leads: readonly CrmLeadRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): ComputedMarketingCampaignRow[] {
+  const reportsByCampaign = new Map<string, CrmMarketingCampaignReportRecord[]>();
+  for (const r of params.reports) {
+    const list = reportsByCampaign.get(r.campaignId) ?? [];
+    list.push(r);
+    reportsByCampaign.set(r.campaignId, list);
+  }
+
+  const admissionsByLeadId = new Map<string, CrmAdmissionRecord[]>();
+  for (const a of params.admissions) {
+    const list = admissionsByLeadId.get(a.leadId) ?? [];
+    list.push(a);
+    admissionsByLeadId.set(a.leadId, list);
+  }
+
+  return params.campaigns.map((campaign) => {
+    const campaignReports = [...(reportsByCampaign.get(campaign.id) ?? [])].sort((a, b) =>
+      a.reportDate.localeCompare(b.reportDate),
+    );
+    const startDay = campaign.startingDate || "1970-01-01";
+    const endDay = campaign.endingDate || "2099-12-31";
+    const targetSourceToken = normalizeCampaignMatchToken(
+      campaign.sourceName || campaign.campaignName,
+    );
+
+    const matchedLeads = params.leads.filter((lead) => {
+      const leadDay = toIsoDay(lead.enquiryDate || lead.createdAt);
+      if (!leadDay || leadDay < startDay || leadDay > endDay) return false;
+      if (campaign.sourceId && lead.sourceId === campaign.sourceId) return true;
+      const leadSourceToken = normalizeCampaignMatchToken(lead.sourceName);
+      return Boolean(targetSourceToken && leadSourceToken && leadSourceToken === targetSourceToken);
+    });
+
+    const reportedData = campaignReports.reduce((sum, r) => sum + r.dataCollected, 0);
+    const reportedSpent = campaignReports.reduce((sum, r) => sum + r.amountSpent, 0);
+    const reportedRevenue = campaignReports.reduce((sum, r) => sum + r.revenueGenerated, 0);
+
+    const totalDataCollected = Math.max(
+      matchedLeads.length,
+      reportedData > 0 ? reportedData : campaign.dataCollectedManual,
+    );
+    const totalSpent =
+      reportedSpent > 0 ? reportedSpent : Math.max(0, campaign.amountSpent);
+
+    let matchedAdmissions = 0;
+    let matchedRevenue = 0;
+    for (const lead of matchedLeads) {
+      const adms = admissionsByLeadId.get(lead.id) ?? [];
+      if (adms.length > 0) {
+        matchedAdmissions += 1;
+        for (const a of adms) {
+          matchedRevenue += a.paidAmount > 0 ? a.paidAmount : a.packageAmount;
+        }
+      } else if (resolveLeadCanonicalStage(lead) === "Admission") {
+        matchedAdmissions += 1;
+      }
+    }
+
+    const totalRevenue = Math.max(
+      matchedRevenue,
+      reportedRevenue > 0 ? reportedRevenue : campaign.revenueGenerated,
+    );
+
+    const leadCost =
+      totalSpent > 0 && totalDataCollected > 0
+        ? Math.round((totalSpent / totalDataCollected) * 100) / 100
+        : null;
+    const roas =
+      totalSpent > 0 ? Math.round((totalRevenue / totalSpent) * 100) / 100 : null;
+    const goalProgressPct =
+      campaign.numericalGoal && campaign.numericalGoal > 0
+        ? Math.min(100, Math.round((totalDataCollected / campaign.numericalGoal) * 100))
+        : null;
+
+    return {
+      campaign,
+      matchedLeadsCount: matchedLeads.length,
+      reportedDataCollected: reportedData > 0 ? reportedData : campaign.dataCollectedManual,
+      totalDataCollected,
+      totalSpent,
+      leadCost,
+      totalRevenue,
+      roas,
+      matchedAdmissions,
+      goalProgressPct,
+      reports: campaignReports,
+    };
+  });
+}
+
+/**
+ * Build graph points for Marketing Campaign Reports — supports comparing all campaigns
+ * or inspecting dated activity buckets of a single selected campaign.
+ */
+export function buildMarketingCampaignGraphPoints(params: {
+  rows: readonly ComputedMarketingCampaignRow[];
+  selectedCampaignId?: string | null;
+  leads: readonly CrmLeadRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): MarketingCampaignGraphPoint[] {
+  const selectedId =
+    params.selectedCampaignId && params.selectedCampaignId !== "all"
+      ? params.selectedCampaignId
+      : null;
+
+  if (!selectedId) {
+    return params.rows.map((row) => ({
+      key: row.campaign.id,
+      label: row.campaign.campaignName,
+      dataCollected: row.totalDataCollected,
+      leadCost: row.leadCost ?? 0,
+      amountSpent: row.totalSpent,
+      budget: row.campaign.budget,
+      roas: row.roas ?? 0,
+    }));
+  }
+
+  const targetRow = params.rows.find((r) => r.campaign.id === selectedId);
+  if (!targetRow) return [];
+
+  const admissionsByLeadId = new Map<string, CrmAdmissionRecord[]>();
+  for (const a of params.admissions) {
+    const list = admissionsByLeadId.get(a.leadId) ?? [];
+    list.push(a);
+    admissionsByLeadId.set(a.leadId, list);
+  }
+
+  const bucketMap = new Map<
+    string,
+    { dataCollected: number; reportedData: number; amountSpent: number; revenue: number }
+  >();
+  const ensureBucket = (day: string) => {
+    const existing = bucketMap.get(day);
+    if (existing) return existing;
+    const created = { dataCollected: 0, reportedData: 0, amountSpent: 0, revenue: 0 };
+    bucketMap.set(day, created);
+    return created;
+  };
+
+  for (const rep of targetRow.reports) {
+    const b = ensureBucket(rep.reportDate);
+    b.reportedData += rep.dataCollected;
+    b.amountSpent += rep.amountSpent;
+    b.revenue += rep.revenueGenerated;
+  }
+
+  const startDay = targetRow.campaign.startingDate || "1970-01-01";
+  const endDay = targetRow.campaign.endingDate || "2099-12-31";
+  const targetSourceToken = normalizeCampaignMatchToken(
+    targetRow.campaign.sourceName || targetRow.campaign.campaignName,
+  );
+
+  for (const lead of params.leads) {
+    const leadDay = toIsoDay(lead.enquiryDate || lead.createdAt);
+    if (!leadDay || leadDay < startDay || leadDay > endDay) continue;
+    const matchesSource =
+      (targetRow.campaign.sourceId && lead.sourceId === targetRow.campaign.sourceId) ||
+      Boolean(
+        targetSourceToken &&
+          normalizeCampaignMatchToken(lead.sourceName) === targetSourceToken,
+      );
+    if (!matchesSource) continue;
+
+    const b = ensureBucket(leadDay);
+    b.dataCollected += 1;
+    const adms = admissionsByLeadId.get(lead.id) ?? [];
+    for (const a of adms) {
+      b.revenue += a.paidAmount > 0 ? a.paidAmount : a.packageAmount;
+    }
+  }
+
+  // Ensure initial campaign snapshot renders even before dated reports are logged
+  if (bucketMap.size === 0 && targetRow.campaign.startingDate) {
+    const b = ensureBucket(targetRow.campaign.startingDate);
+    b.reportedData = targetRow.totalDataCollected;
+    b.amountSpent = targetRow.totalSpent;
+    b.revenue = targetRow.totalRevenue;
+  }
+
+  return Array.from(bucketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, val]) => {
+      const dataCollected = Math.max(val.dataCollected, val.reportedData);
+      const leadCost =
+        val.amountSpent > 0 && dataCollected > 0
+          ? Math.round((val.amountSpent / dataCollected) * 100) / 100
+          : 0;
+      const roas =
+        val.amountSpent > 0 ? Math.round((val.revenue / val.amountSpent) * 100) / 100 : 0;
+
+      return {
+        key: day,
+        label: formatIsoDayLabel(day),
+        dataCollected,
+        leadCost,
+        amountSpent: val.amountSpent,
+        budget: targetRow.campaign.budget,
+        roas,
+      };
+    });
 }

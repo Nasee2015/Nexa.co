@@ -21,6 +21,8 @@ import type {
   CrmLeadPriority,
   CrmLeadRecord,
   CrmLeadSource,
+  CrmMarketingCampaignRecord,
+  CrmMarketingCampaignReportRecord,
   CrmPackageOption,
   CrmPointTransactionRecord,
   CrmScoreboardEntry,
@@ -30,6 +32,7 @@ import type {
   CrmWorkAssignmentRecord,
   DemoLeaderboardPeriod,
   DemoSessionStatus,
+  MarketingCampaignStatus,
   StaffAccountAuditRecord,
   StaffAccountRecord,
   WaytoneAuthRole,
@@ -1821,5 +1824,259 @@ export async function ceoPermanentlyDeleteLead(input: {
       );
     }
     throw new Error(deleteErr.message);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Marketing Campaign Report & Tracking CRUD                                  */
+/* -------------------------------------------------------------------------- */
+
+export async function fetchMarketingCampaigns(
+  companyId: string,
+): Promise<CrmMarketingCampaignRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_marketing_campaigns")
+    .select(
+      "id, company_id, campaign_name, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
+    )
+    .eq("company_id", companyId)
+    .order("starting_date", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error || !data) {
+    return [];
+  }
+
+  return data.map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    campaignName: row.campaign_name,
+    sourceId: row.source_id ?? null,
+    sourceName: row.source_name ?? "",
+    status: row.status === "Inactive" ? "Inactive" : "Active",
+    startingDate: row.starting_date,
+    endingDate: row.ending_date ?? null,
+    budget: Number(row.budget ?? 0),
+    spendingLimit:
+      row.spending_limit === null || row.spending_limit === undefined
+        ? null
+        : Number(row.spending_limit),
+    numericalGoal:
+      row.numerical_goal === null || row.numerical_goal === undefined
+        ? null
+        : Number(row.numerical_goal),
+    targetRoi: Number(row.target_roi ?? 0),
+    objective: row.objective ?? "",
+    aim: row.aim ?? "",
+    responsibleUserId: row.responsible_user_id ?? null,
+    responsibleName: row.responsible_name ?? "",
+    amountSpent: Number(row.amount_spent ?? 0),
+    dataCollectedManual: Number(row.data_collected_manual ?? 0),
+    revenueGenerated: Number(row.revenue_generated ?? 0),
+    createdBy: row.created_by ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function fetchMarketingCampaignReports(
+  companyId: string,
+  employees: readonly CrmEmployeeOption[] = [],
+): Promise<CrmMarketingCampaignReportRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_marketing_campaign_reports")
+    .select(
+      "id, company_id, campaign_id, report_date, data_collected, amount_spent, revenue_generated, roi, notes, recorded_by, created_at",
+    )
+    .eq("company_id", companyId)
+    .order("report_date", { ascending: true })
+    .order("created_at", { ascending: true });
+
+  if (error || !data) {
+    return [];
+  }
+
+  const nameByUser = new Map(employees.map((e) => [e.userId, e.fullName]));
+
+  return data.map((row) => ({
+    id: row.id,
+    companyId: row.company_id,
+    campaignId: row.campaign_id,
+    reportDate: row.report_date,
+    dataCollected: Number(row.data_collected ?? 0),
+    amountSpent: Number(row.amount_spent ?? 0),
+    revenueGenerated: Number(row.revenue_generated ?? 0),
+    roi: Number(row.roi ?? 0),
+    notes: row.notes ?? "",
+    recordedBy: row.recorded_by ?? null,
+    recordedByName:
+      (row.recorded_by ? nameByUser.get(row.recorded_by) : undefined) ?? "Marketing Head",
+    createdAt: row.created_at,
+  }));
+}
+
+export interface CreateMarketingCampaignInput {
+  companyId: string;
+  campaignName: string;
+  sourceId?: string | null;
+  sourceName?: string;
+  status: MarketingCampaignStatus;
+  startingDate: string;
+  endingDate?: string | null;
+  budget: number;
+  spendingLimit?: number | null;
+  numericalGoal?: number | null;
+  targetRoi: number;
+  objective: string;
+  aim: string;
+  responsibleUserId?: string | null;
+  responsibleName: string;
+}
+
+export async function createMarketingCampaign(
+  input: CreateMarketingCampaignInput,
+): Promise<string> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const trimmedName = input.campaignName.trim();
+  if (!trimmedName) throw new Error("Marketing Campaign Name is required.");
+  if (!input.startingDate) throw new Error("Starting Date is required.");
+
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id ?? null;
+
+  const { data, error } = await supabase
+    .from("crm_marketing_campaigns")
+    .insert({
+      company_id: input.companyId,
+      campaign_name: trimmedName,
+      source_id: input.sourceId || null,
+      source_name: input.sourceName?.trim() ?? "",
+      status: input.status,
+      starting_date: input.startingDate,
+      ending_date: input.endingDate ? input.endingDate : null,
+      budget: Math.max(0, Number(input.budget) || 0),
+      spending_limit:
+        input.spendingLimit === null || input.spendingLimit === undefined
+          ? null
+          : Math.max(0, Number(input.spendingLimit)),
+      numerical_goal:
+        input.numericalGoal === null || input.numericalGoal === undefined
+          ? null
+          : Math.max(0, Math.round(Number(input.numericalGoal))),
+      target_roi: Number(input.targetRoi) || 0,
+      objective: input.objective.trim(),
+      aim: input.aim.trim(),
+      responsible_user_id: input.responsibleUserId || null,
+      responsible_name: input.responsibleName.trim(),
+      created_by: uid,
+      updated_by: uid,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message ?? "Failed to create Marketing Campaign.");
+  }
+
+  return data.id;
+}
+
+export async function updateMarketingCampaignStatus(
+  companyId: string,
+  campaignId: string,
+  status: MarketingCampaignStatus,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { data: userData } = await supabase.auth.getUser();
+
+  const { error } = await supabase
+    .from("crm_marketing_campaigns")
+    .update({
+      status,
+      updated_by: userData.user?.id ?? null,
+    })
+    .eq("company_id", companyId)
+    .eq("id", campaignId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export interface RecordCampaignReportUpdateInput {
+  companyId: string;
+  campaignId: string;
+  reportDate: string;
+  dataCollected: number;
+  amountSpent: number;
+  revenueGenerated: number;
+  roi: number;
+  budget?: number;
+  spendingLimit?: number | null;
+  status?: MarketingCampaignStatus;
+  endingDate?: string | null;
+  notes?: string;
+}
+
+export async function recordMarketingCampaignReportUpdate(
+  input: RecordCampaignReportUpdateInput,
+): Promise<void> {
+  if (!supabase) throw new Error("Supabase is not configured.");
+  if (!input.reportDate) throw new Error("Report Date is required.");
+
+  const { data: userData } = await supabase.auth.getUser();
+  const uid = userData.user?.id ?? null;
+
+  const { error: insertErr } = await supabase.from("crm_marketing_campaign_reports").insert({
+    company_id: input.companyId,
+    campaign_id: input.campaignId,
+    report_date: input.reportDate,
+    data_collected: Math.max(0, Math.round(Number(input.dataCollected) || 0)),
+    amount_spent: Math.max(0, Number(input.amountSpent) || 0),
+    revenue_generated: Math.max(0, Number(input.revenueGenerated) || 0),
+    roi: Number(input.roi) || 0,
+    notes: input.notes?.trim() ?? "",
+    recorded_by: uid,
+  });
+
+  if (insertErr) {
+    throw new Error(insertErr.message);
+  }
+
+  // Recompute cumulative summary onto crm_marketing_campaigns from all report snapshots
+  const { data: reportRows } = await supabase
+    .from("crm_marketing_campaign_reports")
+    .select("data_collected, amount_spent, revenue_generated")
+    .eq("company_id", input.companyId)
+    .eq("campaign_id", input.campaignId);
+
+  const sumData = (reportRows ?? []).reduce((s, r) => s + Number(r.data_collected ?? 0), 0);
+  const sumSpent = (reportRows ?? []).reduce((s, r) => s + Number(r.amount_spent ?? 0), 0);
+  const sumRev = (reportRows ?? []).reduce((s, r) => s + Number(r.revenue_generated ?? 0), 0);
+
+  const patch: Record<string, unknown> = {
+    data_collected_manual: sumData,
+    amount_spent: sumSpent,
+    revenue_generated: sumRev,
+    target_roi: Number(input.roi) || 0,
+    updated_by: uid,
+  };
+  if (input.budget !== undefined) patch.budget = Math.max(0, Number(input.budget) || 0);
+  if (input.spendingLimit !== undefined) patch.spending_limit = input.spendingLimit;
+  if (input.status) patch.status = input.status;
+  if (input.endingDate !== undefined) patch.ending_date = input.endingDate || null;
+
+  const { error: updateErr } = await supabase
+    .from("crm_marketing_campaigns")
+    .update(patch)
+    .eq("company_id", input.companyId)
+    .eq("id", input.campaignId);
+
+  if (updateErr) {
+    throw new Error(updateErr.message);
   }
 }
