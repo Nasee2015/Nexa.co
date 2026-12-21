@@ -37,7 +37,6 @@ import {
   normalizeErrorMessage,
   resolveLeadCanonicalStage,
   toIstDateIso,
-  WAYTONE_STUCK_STAGES,
 } from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
@@ -452,24 +451,6 @@ export function useCounsellorData() {
       admissions: scopedTodayAdmissions,
     });
 
-    const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
-    const scheduledFollowupLeadIds = new Set(
-      myFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
-    );
-    const pendingFollowupExceptStuck = myLeads.filter((l) => {
-      if (isLeadClosedForCalling(l)) return false;
-      const canonical = resolveLeadCanonicalStage(l);
-      if (stuckSet.has(canonical)) return false;
-      if (canonical === "Demo Booked" || canonical === "Demo Completed" || canonical === "Admission") {
-        return false;
-      }
-      return (
-        canonical === "Follow-up" ||
-        scheduledFollowupLeadIds.has(l.id) ||
-        Boolean(l.nextFollowupDate)
-      );
-    }).length;
-
     return {
       myTotalLeads: myLeads.length,
       newLeads,
@@ -491,10 +472,11 @@ export function useCounsellorData() {
       todayReportSummary: {
         dateLabel: formatDate(todayIso),
         counsellorName: session?.fullName ?? "Academic Counsellor",
-        totalCallsDone: todaysCalls,
-        convertedToDemoToday: dailyStats.demoConvertedToday,
-        pendingFollowupExceptStuck,
-        pendingCallsInAssignedData: dailyStats.pendingCallsTodayAssigned,
+        connectedLeadsToday: dailyStats.connectedLeadsToday,
+        pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
+        processingStageCount: dailyStats.processingStageCount,
+        demoConvertedToday: dailyStats.demoConvertedToday,
+        admissionsToday: dailyStats.admissionsToday,
       },
     };
   }, [

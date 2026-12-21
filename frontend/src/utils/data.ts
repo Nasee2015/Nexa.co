@@ -777,10 +777,11 @@ export function isLeadClosedForCalling(lead: {
 export interface CounsellorTodayReportSummary {
   readonly dateLabel: string;
   readonly counsellorName: string;
-  readonly totalCallsDone: number;
-  readonly convertedToDemoToday: number;
-  readonly pendingFollowupExceptStuck: number;
-  readonly pendingCallsInAssignedData: number;
+  readonly connectedLeadsToday: number;
+  readonly pendingCallsTodayAssigned: number;
+  readonly processingStageCount: number;
+  readonly demoConvertedToday: number;
+  readonly admissionsToday: number;
 }
 
 export function buildCounsellorTodayReportText(
@@ -789,10 +790,12 @@ export function buildCounsellorTodayReportText(
   return [
     `Date :- ${summary.dateLabel}`,
     `Name :- ${summary.counsellorName}`,
-    `Total calls done :- ${summary.totalCallsDone}`,
-    `Converted to Demo :- ${summary.convertedToDemoToday}`,
-    `Pending Followup except stuck stage :- ${summary.pendingFollowupExceptStuck}`,
-    `Pending Calls in assigned data :- ${summary.pendingCallsInAssignedData}`,
+    "",
+    `Connected leads today :- ${summary.connectedLeadsToday}`,
+    `Pending Calls :- ${summary.pendingCallsTodayAssigned}`,
+    `Followup data (Processing stage data) :- ${summary.processingStageCount}`,
+    `Demo Converted :- ${summary.demoConvertedToday}`,
+    `Admission today :- ${summary.admissionsToday}`,
   ].join("\n");
 }
 

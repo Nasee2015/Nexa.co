@@ -1139,17 +1139,19 @@ try {
     const todayReportTxt = buildCounsellorTodayReportText({
       dateLabel: "21 Dec 2026",
       counsellorName: "Rahmath",
-      totalCallsDone: 51,
-      convertedToDemoToday: 2,
-      pendingFollowupExceptStuck: 4,
-      pendingCallsInAssignedData: 10,
+      connectedLeadsToday: 12,
+      pendingCallsTodayAssigned: 4,
+      processingStageCount: 3,
+      demoConvertedToday: 2,
+      admissionsToday: 1,
     })
     assert.ok(todayReportTxt.includes("Date :- 21 Dec 2026"))
     assert.ok(todayReportTxt.includes("Name :- Rahmath"))
-    assert.ok(todayReportTxt.includes("Total calls done :- 51"))
-    assert.ok(todayReportTxt.includes("Converted to Demo :- 2"))
-    assert.ok(todayReportTxt.includes("Pending Followup except stuck stage :- 4"))
-    assert.ok(todayReportTxt.includes("Pending Calls in assigned data :- 10"))
+    assert.ok(todayReportTxt.includes("Connected leads today :- 12"))
+    assert.ok(todayReportTxt.includes("Pending Calls :- 4"))
+    assert.ok(todayReportTxt.includes("Followup data (Processing stage data) :- 3"))
+    assert.ok(todayReportTxt.includes("Demo Converted :- 2"))
+    assert.ok(todayReportTxt.includes("Admission today :- 1"))
 
     // Telecaller 5 Quick Stats cards calculations (no Follow-up in Pending Calls)
     const dailyStats = computeCounsellorDailyStats({
