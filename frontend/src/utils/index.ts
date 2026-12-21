@@ -63,6 +63,7 @@ export {
   resolveCompactCardAppearance,
   resolveDefaultDirectContactSourceValue,
   resolveLeadCanonicalStage,
+  resolveLeadStageGroup,
   summarizeDemoStudentOutcomes,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_DEAD_END_STAGES,
@@ -71,6 +72,7 @@ export {
   WAYTONE_PIPELINE_STAGE_GROUPS,
   WAYTONE_PROCESSING_STAGES,
   WAYTONE_STUCK_STAGES,
+  WAYTONE_THREE_STAGE_GROUPS,
   WAYTONE_WON_STAGES,
   type CompactCardAppearance,
   type CompactCardStatusTone,
@@ -83,6 +85,7 @@ export {
   type PaginationSlice,
   type SourcePieBreakdownResult,
   type SourcePieSlice,
+  type WaytoneStageGroupName,
 } from "./data";
 export {
   formatDate,

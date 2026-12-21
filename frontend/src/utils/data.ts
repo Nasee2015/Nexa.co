@@ -610,6 +610,48 @@ export function summarizeDemoStudentOutcomes<
   };
 }
 
+export const WAYTONE_THREE_STAGE_GROUPS = [
+  "Not Started Stage",
+  "Processing Stage",
+  "Stuck Stage",
+] as const;
+
+export type WaytoneStageGroupName =
+  | "Not Started Stage"
+  | "Processing Stage"
+  | "Stuck Stage"
+  | "Won Stage"
+  | "Dead End Stage";
+
+export function resolveLeadStageGroup(lead: {
+  status?: string | null;
+  stageName?: string | null;
+  latestCallOutcome?: string | null;
+}): WaytoneStageGroupName {
+  const canonical = resolveLeadCanonicalStage(lead).toLowerCase();
+  if (canonical === "admission") return "Won Stage";
+  if (canonical === "wrong lead" || canonical === "not interested" || canonical === "lost") {
+    return "Dead End Stage";
+  }
+  if (
+    canonical === "switch off" ||
+    canonical === "busy" ||
+    canonical === "call not responding" ||
+    canonical === "call not attending"
+  ) {
+    return "Stuck Stage";
+  }
+  if (
+    canonical === "follow-up" ||
+    canonical === "demo booked" ||
+    canonical === "demo completed" ||
+    canonical === "interest"
+  ) {
+    return "Processing Stage";
+  }
+  return "Not Started Stage";
+}
+
 export function matchesLeadStatusFilter(
   lead: {
     status?: string | null;
@@ -621,10 +663,27 @@ export function matchesLeadStatusFilter(
   if (selectedStatuses.length === 0) return true;
 
   const canonicalLower = resolveLeadCanonicalStage(lead).toLowerCase();
+  const groupLower = resolveLeadStageGroup(lead).toLowerCase();
 
   return selectedStatuses.some((target) => {
     const t = target.trim().toLowerCase();
     if (!t || t === "all") return true;
+
+    if (t === "not started stage" || t === "not started") {
+      return groupLower === "not started stage";
+    }
+    if (t === "processing stage" || t === "processing") {
+      return groupLower === "processing stage";
+    }
+    if (t === "stuck stage" || t === "stuck") {
+      return groupLower === "stuck stage";
+    }
+    if (t === "won stage" || t === "won") {
+      return groupLower === "won stage";
+    }
+    if (t === "dead end stage" || t === "dead end") {
+      return groupLower === "dead end stage";
+    }
 
     if (t === "admission won" || t === "admission") {
       return canonicalLower === "admission";

@@ -90,10 +90,12 @@ import {
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   resolveLeadCanonicalStage,
+  resolveLeadStageGroup,
   toIstDateIso,
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_LOST_REASON_PRESETS,
+  WAYTONE_THREE_STAGE_GROUPS,
 } from "@/utils";
 
 export type CounsellorSection =
@@ -738,6 +740,36 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     });
   }, [data.toCallLeads, toCallSearch, toCallStatusFilters]);
 
+  const toCallStageGroupCounts = React.useMemo(() => {
+    const counts = {
+      "Not Started Stage": 0,
+      "Processing Stage": 0,
+      "Stuck Stage": 0,
+    };
+    for (const lead of data.toCallLeads) {
+      const grp = resolveLeadStageGroup(lead);
+      if (grp === "Not Started Stage" || grp === "Processing Stage" || grp === "Stuck Stage") {
+        counts[grp] += 1;
+      }
+    }
+    return counts;
+  }, [data.toCallLeads]);
+
+  const myLeadsStageGroupCounts = React.useMemo(() => {
+    const counts = {
+      "Not Started Stage": 0,
+      "Processing Stage": 0,
+      "Stuck Stage": 0,
+    };
+    for (const lead of data.myLeads) {
+      const grp = resolveLeadStageGroup(lead);
+      if (grp === "Not Started Stage" || grp === "Processing Stage" || grp === "Stuck Stage") {
+        counts[grp] += 1;
+      }
+    }
+    return counts;
+  }, [data.myLeads]);
+
   const sortedMyFollowups = React.useMemo(() => {
     return [...data.myFollowups].sort((a, b) => {
       if (a.status === "Scheduled" && b.status !== "Scheduled") return -1;
@@ -1102,8 +1134,12 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     id="my-leads-status-multi-filter"
                     value={data.statusFilters}
                     onChange={data.setStatusFilters}
-                    placeholder="All Statuses"
-                    options={LEAD_STATUS_CHOICES.map((s) => ({ value: s, label: s }))}
+                    placeholder="All Lead Statuses"
+                    options={[
+                      ...WAYTONE_THREE_STAGE_GROUPS.map((g) => ({ value: g, label: g })),
+                      { value: "Won Stage", label: "Won Stage (Admission)" },
+                      { value: "Dead End Stage", label: "Dead End Stage" },
+                    ]}
                   />
                   <SelectField
                     value={data.priorityFilter}
@@ -1128,6 +1164,43 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     onChange={(e) => data.setLeadDateFilter(e.target.value)}
                     className="h-8 text-xs"
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => data.setStatusFilters([])}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                      data.statusFilters.length === 0
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-secondary",
+                    )}
+                  >
+                    All ({data.myLeads.length})
+                  </button>
+                  {WAYTONE_THREE_STAGE_GROUPS.map((grp) => {
+                    const active = data.statusFilters.includes(grp);
+                    return (
+                      <button
+                        key={grp}
+                        type="button"
+                        onClick={() =>
+                          data.setStatusFilters(active ? [] : [grp])
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-background text-foreground hover:bg-secondary",
+                        )}
+                      >
+                        <span>{grp}</span>
+                        <span className="font-bold tabular-nums">
+                          ({myLeadsStageGroupCounts[grp]})
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
                 {data.statusFilters.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -1292,19 +1365,13 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       placeholder="Search name, phone..."
                       className="h-8 w-44 text-xs"
                     />
-                    <div className="w-44">
+                    <div className="w-48">
                       <MultiStatusFilter
                         id="to-call-status-multi-filter"
                         value={toCallStatusFilters}
                         onChange={setToCallStatusFilters}
                         placeholder="All Lead Statuses"
-                        options={LEAD_STATUS_CHOICES.filter(
-                          (s) =>
-                            s !== "Admission" &&
-                            s !== "Wrong Lead" &&
-                            s !== "Not Interested" &&
-                            s !== "Lost",
-                        ).map((s) => ({ value: s, label: s }))}
+                        options={WAYTONE_THREE_STAGE_GROUPS.map((g) => ({ value: g, label: g }))}
                       />
                     </div>
                     <div className="w-36">
@@ -1315,6 +1382,43 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       />
                     </div>
                   </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setToCallStatusFilters([])}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                      toCallStatusFilters.length === 0
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:bg-secondary",
+                    )}
+                  >
+                    All ({data.toCallLeads.length})
+                  </button>
+                  {WAYTONE_THREE_STAGE_GROUPS.map((grp) => {
+                    const active = toCallStatusFilters.includes(grp);
+                    return (
+                      <button
+                        key={grp}
+                        type="button"
+                        onClick={() =>
+                          setToCallStatusFilters(active ? [] : [grp])
+                        }
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                          active
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-background text-foreground hover:bg-secondary",
+                        )}
+                      >
+                        <span>{grp}</span>
+                        <span className="font-bold tabular-nums">
+                          ({toCallStageGroupCounts[grp]})
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
                 {toCallStatusFilters.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">

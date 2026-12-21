@@ -59,6 +59,7 @@ try {
     buildCounsellorTodayReportText,
     computeCounsellorDailyStats,
     resolveCompactCardAppearance,
+    resolveLeadStageGroup,
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
     computeCounsellorAdmissionLeaderboard,
@@ -1176,6 +1177,18 @@ try {
     assert.equal(dailyStats.processingStageCount, 2) // Follow-up (l3) + Demo Booked (l4)
     assert.equal(dailyStats.demoConvertedToday, 1)
     assert.equal(dailyStats.admissionsToday, 1)
+
+    // 3 Stage Groups filter matching
+    assert.equal(resolveLeadStageGroup({ stageName: "New Enquiry" }), "Not Started Stage")
+    assert.equal(resolveLeadStageGroup({ stageName: "Follow-up" }), "Processing Stage")
+    assert.equal(resolveLeadStageGroup({ stageName: "Demo Booked" }), "Processing Stage")
+    assert.equal(resolveLeadStageGroup({ stageName: "Interest" }), "Processing Stage")
+    assert.equal(resolveLeadStageGroup({ stageName: "Switch Off" }), "Stuck Stage")
+    assert.equal(resolveLeadStageGroup({ stageName: "Call Not Attending" }), "Stuck Stage")
+    assert.equal(matchesLeadStatusFilter({ stageName: "New Enquiry" }, ["Not Started Stage"]), true)
+    assert.equal(matchesLeadStatusFilter({ stageName: "Demo Booked" }, ["Processing Stage"]), true)
+    assert.equal(matchesLeadStatusFilter({ stageName: "Call Not Attending" }, ["Stuck Stage"]), true)
+    assert.equal(matchesLeadStatusFilter({ stageName: "Call Not Attending" }, ["Processing Stage"]), false)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

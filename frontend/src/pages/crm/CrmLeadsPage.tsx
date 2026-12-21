@@ -39,6 +39,7 @@ import {
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   WAYTONE_CALL_OUTCOME_STATUSES,
+  WAYTONE_THREE_STAGE_GROUPS,
 } from "@/utils";
 
 export type CrmLeadsPresetView = "all" | "mine" | "demo" | "converted" | "lost";
@@ -133,12 +134,19 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
   }, [presetView, workspace.currentUserId, workspace.leads, workspace.roleKey]);
 
   const stageFilterOptions = React.useMemo(() => {
+    const items: Array<{ value: string; label: string }> = [
+      ...WAYTONE_THREE_STAGE_GROUPS.map((g) => ({ value: `group:${g}`, label: g })),
+      { value: "group:Won Stage", label: "Won Stage (Admission)" },
+      { value: "group:Dead End Stage", label: "Dead End Stage" },
+    ];
     const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
     const sorted = [...workspace.stages]
       .filter((s) => canonicalLower.has(s.name.trim().toLowerCase()))
       .sort((a, b) => a.sortOrder - b.sortOrder);
     const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
-    const items = sorted.map((s) => ({ value: s.id, label: s.name }));
+    for (const s of sorted) {
+      items.push({ value: s.id, label: s.name });
+    }
     const seenLower = new Set(items.map((i) => i.label.trim().toLowerCase()));
     for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
       if (!byLower.has(canonical.toLowerCase()) && !seenLower.has(canonical.toLowerCase())) {
@@ -179,11 +187,13 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
       const matchesStage =
         stageFilters.length === 0 ||
         stageFilters.some((sf) =>
-          sf.startsWith("call_outcome:")
-            ? matchesLeadStatusFilter(lead, [sf.slice("call_outcome:".length)])
-            : sf.startsWith("name:")
-              ? lead.stageName.trim().toLowerCase() === sf.slice(5).trim().toLowerCase()
-              : lead.stageId === sf,
+          sf.startsWith("group:")
+            ? matchesLeadStatusFilter(lead, [sf.slice("group:".length)])
+            : sf.startsWith("call_outcome:")
+              ? matchesLeadStatusFilter(lead, [sf.slice("call_outcome:".length)])
+              : sf.startsWith("name:")
+                ? matchesLeadStatusFilter(lead, [sf.slice(5)])
+                : lead.stageId === sf,
         );
       const matchesSource =
         sourceFilter === "all" ||
