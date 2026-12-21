@@ -1,11 +1,16 @@
 export const WAYTONE_CRM_STAGE_NAMES = [
   "New Enquiry",
-  "Contacted",
-  "Interested",
+  "Follow-up",
   "Demo Booked",
   "Demo Completed",
-  "Follow-up",
+  "Interest",
+  "Switch Off",
+  "Busy",
+  "Call Not Responding",
+  "Call Not Attending",
   "Admission",
+  "Wrong Lead",
+  "Not Interested",
   "Lost",
 ] as const;
 

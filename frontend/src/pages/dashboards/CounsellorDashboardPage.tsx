@@ -65,16 +65,17 @@ import {
   submitCrmFaqQuestion,
   updateLeadPriorityValue,
 } from "@/services";
-import type {
-  CounsellorReportPeriod,
-  CrmAdmissionRecord,
-  CrmAvailableUnassignedLead,
-  CrmDemoBookingRecord,
-  CrmFaqQuestionRecord,
-  CrmFollowupItem,
-  CrmLeadPriority,
-  CrmLeadRecord,
-  CrmPointTransactionRecord,
+import {
+  WAYTONE_CRM_STAGE_NAMES,
+  type CounsellorReportPeriod,
+  type CrmAdmissionRecord,
+  type CrmAvailableUnassignedLead,
+  type CrmDemoBookingRecord,
+  type CrmFaqQuestionRecord,
+  type CrmFollowupItem,
+  type CrmLeadPriority,
+  type CrmLeadRecord,
+  type CrmPointTransactionRecord,
 } from "@/types";
 import {
   cn,
@@ -82,6 +83,7 @@ import {
   formatDate,
   formatDateTime,
   formatPhoneNumber,
+  isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   toIstDateIso,
@@ -111,18 +113,7 @@ export interface CounsellorDashboardPageProps {
   section?: CounsellorSection;
 }
 
-const LEAD_STATUS_CHOICES = [
-  "New Enquiry",
-  "Contacted",
-  "Interested",
-  "To Demo",
-  "Demo Scheduled",
-  "Demo Completed",
-  "Follow-up",
-  ...WAYTONE_CALL_OUTCOME_STATUSES,
-  "Admission Won",
-  "Lost",
-];
+const LEAD_STATUS_CHOICES: readonly string[] = WAYTONE_CRM_STAGE_NAMES;
 
 const PRIORITY_CHOICES: Array<{ value: CrmLeadPriority; label: string }> = [
   { value: "HOT", label: "Hot" },
@@ -278,18 +269,24 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     if (!data.workspace.companyId) return;
 
     if (
-      targetLabel === "To Demo" ||
+      targetLabel === "Demo Booked" ||
       targetLabel === "Demo Scheduled" ||
-      targetLabel === "Demo Booked"
+      targetLabel === "To Demo"
     ) {
       setDemoLeadTarget(lead);
       return;
     }
-    if (targetLabel === "Admission Won") {
+    if (targetLabel === "Admission" || targetLabel === "Admission Won") {
       setAdmissionLeadTarget(lead);
       return;
     }
     if (targetLabel === "Lost") {
+      if (!isLeadEligibleForLostStage(lead)) {
+        toast.error(
+          "Lost status is only allowed after the lead enters a Processing stage (Follow-up, Demo Booked, Demo Completed, or Interest).",
+        );
+        return;
+      }
       setLostReasonSelection("");
       setLostNotesInput("");
       setLostReasonError(null);
@@ -297,11 +294,16 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       return;
     }
 
+    const lowerTarget = targetLabel.toLowerCase();
     const stageMatch =
-      data.workspace.stages.find((s) => s.name.toLowerCase() === targetLabel.toLowerCase()) ??
-      (targetLabel === "Demo Scheduled"
-        ? data.workspace.stages.find((s) => s.name.toLowerCase() === "demo booked")
-        : undefined);
+      data.workspace.stages.find((s) => s.name.toLowerCase() === lowerTarget) ??
+      (lowerTarget === "interest"
+        ? data.workspace.stages.find((s) => s.name.toLowerCase() === "interested")
+        : lowerTarget === "switch off"
+          ? data.workspace.stages.find((s) => s.name.toLowerCase() === "switched off")
+          : lowerTarget === "wrong lead"
+            ? data.workspace.stages.find((s) => s.name.toLowerCase() === "wrong data")
+            : undefined);
 
     if (!stageMatch) {
       if (
@@ -427,25 +429,22 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       key: "status",
       header: "Status",
       cell: (row) => {
-        const outcomeLower = (row.latestCallOutcome ?? "").trim().toLowerCase();
         const displayStage =
-          row.status === "Converted" || row.stageName === "Admission"
-            ? "Admission Won"
-            : row.status === "Lost" || row.stageName === "Lost"
+          WAYTONE_CRM_STAGE_NAMES.find((canonical) => matchesLeadStatusFilter(row, [canonical])) ??
+          (row.status === "Converted"
+            ? "Admission"
+            : row.status === "Lost"
               ? "Lost"
-              : row.stageName === "Demo Booked"
-                ? "Demo Scheduled"
-                : outcomeLower === "busy"
-                  ? "Busy"
-                  : outcomeLower === "not connected" || outcomeLower === "call not connected"
-                    ? "Call Not Connected"
-                    : row.stageName;
+              : row.stageName || "New Enquiry");
+        const rowOptions = LEAD_STATUS_CHOICES.filter(
+          (s) => s !== "Lost" || isLeadEligibleForLostStage(row),
+        ).map((s) => ({ value: s, label: s }));
         return (
           <div className="w-36">
             <SelectField
               value={displayStage}
               onChange={(val) => void handleStageChange(row, val)}
-              options={LEAD_STATUS_CHOICES.map((s) => ({ value: s, label: s }))}
+              options={rowOptions}
             />
           </div>
         );
@@ -835,13 +834,13 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Contacted / Follow-up</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interested</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New Enquiry</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Lost</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Call Not Connected / Busy</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Dead End</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Stuck (Busy / Switch Off / Not Attending)</span>
                 </div>
 
                 {data.toCallTodayLeads.length === 0 ? (
@@ -1081,13 +1080,13 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 ) : (
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5 px-0.5 text-[10px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Contacted / Follow-up</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interested</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New Enquiry</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Lost</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Call Not Connected / Busy</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Dead End</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Stuck (Busy / Switch Off / Not Attending)</span>
                     </div>
                     <div className="grid gap-1.5 md:grid-cols-2">
                       {data.filteredMyLeads.map((lead) => (
@@ -1222,10 +1221,10 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                         placeholder="All Lead Statuses"
                         options={LEAD_STATUS_CHOICES.filter(
                           (s) =>
-                            s !== "Admission Won" &&
-                            s !== "Lost" &&
+                            s !== "Admission" &&
+                            s !== "Wrong Lead" &&
                             s !== "Not Interested" &&
-                            s !== "Wrong Data",
+                            s !== "Lost",
                         ).map((s) => ({ value: s, label: s }))}
                       />
                     </div>
@@ -1317,7 +1316,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   columns={demoColumns}
                   getRowKey={(r) => r.demoId}
                   emptyTitle="No Demo Bookings Scheduled"
-                  emptyDescription="Select To Demo on any lead to schedule a demo."
+                  emptyDescription="Select Demo Booked on any lead to schedule a demo."
                 />
               </CardContent>
             </Card>

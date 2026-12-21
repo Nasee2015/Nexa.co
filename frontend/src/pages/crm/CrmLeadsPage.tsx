@@ -35,6 +35,7 @@ import {
   formatDate,
   formatPhoneNumber,
   hasCrmPermission,
+  isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   WAYTONE_CALL_OUTCOME_STATUSES,
@@ -132,17 +133,23 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
   }, [presetView, workspace.currentUserId, workspace.leads, workspace.roleKey]);
 
   const stageFilterOptions = React.useMemo(() => {
-    const sorted = [...workspace.stages].sort((a, b) => a.sortOrder - b.sortOrder);
+    const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
+    const sorted = [...workspace.stages]
+      .filter((s) => canonicalLower.has(s.name.trim().toLowerCase()))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
     const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
     const items = sorted.map((s) => ({ value: s.id, label: s.name }));
+    const seenLower = new Set(items.map((i) => i.label.trim().toLowerCase()));
     for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
-      if (!byLower.has(canonical.toLowerCase())) {
+      if (!byLower.has(canonical.toLowerCase()) && !seenLower.has(canonical.toLowerCase())) {
         items.push({ value: `name:${canonical}`, label: canonical });
+        seenLower.add(canonical.toLowerCase());
       }
     }
     for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
-      if (!byLower.has(extra.toLowerCase())) {
+      if (!seenLower.has(extra.toLowerCase())) {
         items.push({ value: `call_outcome:${extra}`, label: extra });
+        seenLower.add(extra.toLowerCase());
       }
     }
     return items;
@@ -221,12 +228,22 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
     if (!workspace.companyId) return;
     const targetStage = workspace.stages.find((s) => s.id === toStageId);
     const targetLower = (targetStage?.name ?? "").trim().toLowerCase();
+    const targetLead = workspace.leads.find((l) => l.id === leadId) ?? null;
+    if (
+      (targetLower === "lost" || targetStage?.isLostStage) &&
+      targetLead &&
+      !isLeadEligibleForLostStage(targetLead)
+    ) {
+      toast.error(
+        "Lost status is only allowed after the lead enters a Processing stage (Follow-up, Demo Booked, Demo Completed, or Interest).",
+      );
+      return;
+    }
     if (
       targetLower === "demo booked" ||
       targetLower === "demo scheduled" ||
       targetLower === "to demo"
     ) {
-      const targetLead = workspace.leads.find((l) => l.id === leadId) ?? null;
       if (targetLead) {
         setDemoAssignTarget(targetLead);
         return;

@@ -9,18 +9,19 @@ import {
   fetchCrmScoreboard,
   fetchDemoReports,
 } from "@/services";
-import type {
-  CounsellorReportPeriod,
-  CrmAdmissionRecord,
-  CrmAvailableUnassignedLead,
-  CrmCallLogRecord,
-  CrmDemoReportRecord,
-  CrmFaqQuestionRecord,
-  CrmLeadRecord,
-  CrmPackageOption,
-  CrmPointTransactionRecord,
-  CrmScoreboardEntry,
-  CrmScoreboardPeriod,
+import {
+  WAYTONE_CRM_STAGE_NAMES,
+  type CounsellorReportPeriod,
+  type CrmAdmissionRecord,
+  type CrmAvailableUnassignedLead,
+  type CrmCallLogRecord,
+  type CrmDemoReportRecord,
+  type CrmFaqQuestionRecord,
+  type CrmLeadRecord,
+  type CrmPackageOption,
+  type CrmPointTransactionRecord,
+  type CrmScoreboardEntry,
+  type CrmScoreboardPeriod,
 } from "@/types";
 import {
   buildCsvDocument,
@@ -207,7 +208,7 @@ export function useCounsellorData() {
     const q = searchQuery.trim().toLowerCase();
     const includesClosedFilter = statusFilters.some((s) => {
       const t = s.trim().toLowerCase();
-      return t === "lost" || t === "not interested" || t === "wrong data";
+      return t === "lost" || t === "not interested" || t === "wrong lead" || t === "wrong data";
     });
     return myLeads.filter((l) => {
       const isLostLike = isLeadLostOrNotInterested(l);
@@ -459,27 +460,25 @@ export function useCounsellorData() {
   const stageSummary = useMemo(() => {
     const counts = new Map<string, number>();
     for (const l of myLeads) {
+      let matchedLabel: string | undefined;
+      for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
+        if (matchesLeadStatusFilter(l, [canonical])) {
+          matchedLabel = canonical;
+          break;
+        }
+      }
       const label =
-        l.status === "Converted"
+        matchedLabel ??
+        (l.status === "Converted"
           ? "Admission"
           : isLeadLostOrNotInterested(l)
             ? "Lost"
             : l.stageName === "Demo Scheduled"
               ? "Demo Booked"
-              : l.stageName;
+              : "New Enquiry");
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
-    const order = [
-      "New Enquiry",
-      "Contacted",
-      "Interested",
-      "Demo Booked",
-      "Demo Completed",
-      "Follow-up",
-      "Admission",
-      "Lost",
-    ];
-    return order.map((stageName) => ({
+    return WAYTONE_CRM_STAGE_NAMES.map((stageName) => ({
       stageName,
       count: counts.get(stageName) ?? 0,
     }));

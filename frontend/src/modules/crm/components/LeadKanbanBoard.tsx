@@ -13,6 +13,7 @@ import {
   Select,
   StatusBadge,
 } from "@/components";
+import { toast } from "@/hooks";
 import type {
   CrmEmployeeOption,
   CrmLeadRecord,
@@ -20,7 +21,7 @@ import type {
   CrmPipelineStage,
 } from "@/types";
 import { WAYTONE_CRM_STAGE_NAMES, WAYTONE_SUGGESTED_SOURCE_NAMES } from "@/types";
-import { cn, formatDate, formatPhoneNumber } from "@/utils";
+import { cn, formatDate, formatPhoneNumber, isLeadEligibleForLostStage } from "@/utils";
 
 export interface LeadKanbanBoardProps {
   leads: readonly CrmLeadRecord[];
@@ -48,8 +49,12 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
   const [movingLeadId, setMovingLeadId] = React.useState<string | null>(null);
 
   const resolvedStages = React.useMemo(() => {
-    if (stages.length > 0) {
-      return [...stages].sort((a, b) => a.sortOrder - b.sortOrder);
+    const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
+    const filteredDbStages = stages
+      .filter((s) => canonicalLower.has(s.name.trim().toLowerCase()))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    if (filteredDbStages.length > 0) {
+      return filteredDbStages;
     }
     return WAYTONE_CRM_STAGE_NAMES.map((name, idx) => ({
       id: `stage-${idx + 1}`,
@@ -120,6 +125,17 @@ export const LeadKanbanBoard: React.FC<LeadKanbanBoardProps> = ({
     const lead = leads.find((item) => item.id === draggedLeadId);
     setDraggedLeadId(null);
     if (!lead || lead.stageId === targetStageId) {
+      return;
+    }
+    const targetStage = resolvedStages.find((item) => item.id === targetStageId);
+    if (
+      targetStage &&
+      (targetStage.isLostStage || targetStage.name.trim().toLowerCase() === "lost") &&
+      !isLeadEligibleForLostStage(lead)
+    ) {
+      toast.error(
+        "Lost status is only allowed after the lead enters a Processing stage (Follow-up, Demo Booked, Demo Completed, or Interest).",
+      );
       return;
     }
     setMovingLeadId(lead.id);

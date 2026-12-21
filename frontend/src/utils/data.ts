@@ -125,7 +125,16 @@ export function resolveCompactCardAppearance(lead: {
     };
   }
 
-  if (statusLower === "lost" || stageLower === "lost") {
+  if (
+    statusLower === "lost" ||
+    stageLower === "lost" ||
+    stageLower === "wrong lead" ||
+    stageLower === "wrong data" ||
+    stageLower === "not interested" ||
+    outcomeLower === "wrong lead" ||
+    outcomeLower === "wrong data" ||
+    outcomeLower === "not interested"
+  ) {
     return {
       tone: "lost",
       containerClass: "border-red-700 bg-red-600 hover:bg-red-700",
@@ -146,7 +155,7 @@ export function resolveCompactCardAppearance(lead: {
     };
   }
 
-  if (stageLower === "interested") {
+  if (stageLower === "interest" || stageLower === "interested") {
     return {
       tone: "interested",
       containerClass: "border-emerald-300 bg-emerald-50 hover:bg-emerald-100/70",
@@ -156,15 +165,19 @@ export function resolveCompactCardAppearance(lead: {
 
   if (
     stageLower === "busy" ||
-    stageLower === "call not connected" ||
-    stageLower === "call not attending" ||
-    stageLower === "not connected" ||
+    stageLower === "switch off" ||
     stageLower === "switched off" ||
+    stageLower === "call not responding" ||
+    stageLower === "call not attending" ||
+    stageLower === "call not connected" ||
+    stageLower === "not connected" ||
     outcomeLower === "busy" ||
-    outcomeLower === "not connected" ||
-    outcomeLower === "call not connected" ||
+    outcomeLower === "switch off" ||
+    outcomeLower === "switched off" ||
+    outcomeLower === "call not responding" ||
     outcomeLower === "call not attending" ||
-    outcomeLower === "switched off"
+    outcomeLower === "not connected" ||
+    outcomeLower === "call not connected"
   ) {
     return {
       tone: stageLower === "busy" || outcomeLower === "busy" ? "busy" : "call_not_connected",
@@ -173,31 +186,10 @@ export function resolveCompactCardAppearance(lead: {
     };
   }
 
-  if (
-    stageLower === "wrong data" ||
-    stageLower === "not interested" ||
-    outcomeLower === "wrong data" ||
-    outcomeLower === "not interested"
-  ) {
-    return {
-      tone: "lost",
-      containerClass: "border-red-700 bg-red-600 hover:bg-red-700",
-      isDarkBg: true,
-    };
-  }
-
-  if (stageLower === "follow-up" || stageLower === "followup") {
+  if (stageLower === "follow-up" || stageLower === "follow up" || stageLower === "followup") {
     return {
       tone: "followup",
       containerClass: "border-blue-200 bg-blue-50 hover:bg-blue-100/70",
-      isDarkBg: false,
-    };
-  }
-
-  if (stageLower === "contacted") {
-    return {
-      tone: "contacted",
-      containerClass: "border-sky-200 bg-sky-50 hover:bg-sky-100/70",
       isDarkBg: false,
     };
   }
@@ -261,29 +253,37 @@ export function computeSourcePieBreakdown(
       admission += 1;
     } else if (
       outcomeLower === "not interested" ||
+      outcomeLower === "wrong lead" ||
       outcomeLower === "wrong data" ||
       lossLower.includes("not interested") ||
       lossLower.includes("wrong") ||
       statusLower === "lost" ||
-      stageLower === "lost"
+      stageLower === "lost" ||
+      stageLower === "wrong lead" ||
+      stageLower === "wrong data" ||
+      stageLower === "not interested"
     ) {
       notInterested += 1;
     } else if (
       outcomeLower === "not connected" ||
       outcomeLower === "call not connected" ||
       outcomeLower === "call not attending" ||
+      outcomeLower === "call not responding" ||
       outcomeLower === "busy" ||
+      outcomeLower === "switch off" ||
       outcomeLower === "switched off" ||
       outcomeLower === "no answer" ||
       stageLower === "call not connected" ||
       stageLower === "call not attending" ||
+      stageLower === "call not responding" ||
       stageLower === "not connected" ||
       stageLower === "busy" ||
+      stageLower === "switch off" ||
       stageLower === "switched off" ||
       lossLower.includes("unreachable")
     ) {
       notResponding += 1;
-    } else if (stageLower === "follow-up" || stageLower === "followup") {
+    } else if (stageLower === "follow-up" || stageLower === "follow up" || stageLower === "followup") {
       followup += 1;
     }
   }
@@ -547,6 +547,12 @@ export function matchesLeadStatusFilter(
     if (t === "to demo") {
       return stageLower === "to demo" || stageLower === "demo booked";
     }
+    if (t === "interest" || t === "interested") {
+      return stageLower === "interest" || stageLower === "interested";
+    }
+    if (t === "follow-up" || t === "follow up" || t === "followup") {
+      return stageLower === "follow-up" || stageLower === "follow up" || stageLower === "followup";
+    }
     if (
       t === "call not attending" ||
       t === "call not connected" ||
@@ -561,30 +567,77 @@ export function matchesLeadStatusFilter(
         outcomeLower === "call not connected"
       );
     }
+    if (t === "call not responding") {
+      return stageLower === "call not responding" || outcomeLower === "call not responding";
+    }
     if (t === "busy") {
       return stageLower === "busy" || outcomeLower === "busy";
     }
-    if (t === "switched off") {
-      return stageLower === "switched off" || outcomeLower === "switched off";
+    if (t === "switch off" || t === "switched off") {
+      return (
+        stageLower === "switch off" ||
+        stageLower === "switched off" ||
+        outcomeLower === "switch off" ||
+        outcomeLower === "switched off"
+      );
     }
-    if (t === "wrong data") {
-      return stageLower === "wrong data" || outcomeLower === "wrong data";
+    if (t === "wrong lead" || t === "wrong data") {
+      return (
+        stageLower === "wrong lead" ||
+        stageLower === "wrong data" ||
+        outcomeLower === "wrong lead" ||
+        outcomeLower === "wrong data"
+      );
     }
     if (t === "not interested") {
       return stageLower === "not interested" || outcomeLower === "not interested";
     }
     if (t === "lost") {
-      return statusLower === "lost" || stageLower === "lost";
+      return (
+        stageLower === "lost" ||
+        (statusLower === "lost" &&
+          stageLower !== "wrong lead" &&
+          stageLower !== "not interested")
+      );
     }
     return stageLower === t;
   });
 }
 
-export const WAYTONE_CALL_OUTCOME_STATUSES = [
-  "Call Not Attending",
+export const WAYTONE_NOT_STARTED_STAGES = ["New Enquiry"] as const;
+export const WAYTONE_PROCESSING_STAGES = [
+  "Follow-up",
+  "Demo Booked",
+  "Demo Completed",
+  "Interest",
+] as const;
+export const WAYTONE_STUCK_STAGES = [
+  "Switch Off",
   "Busy",
-  "Switched Off",
-  "Wrong Data",
+  "Call Not Responding",
+  "Call Not Attending",
+] as const;
+export const WAYTONE_WON_STAGES = ["Admission"] as const;
+export const WAYTONE_DEAD_END_STAGES = [
+  "Wrong Lead",
+  "Not Interested",
+  "Lost",
+] as const;
+
+export const WAYTONE_PIPELINE_STAGE_GROUPS = [
+  { key: "not_started", label: "Not Started", stages: WAYTONE_NOT_STARTED_STAGES },
+  { key: "processing", label: "Processing", stages: WAYTONE_PROCESSING_STAGES },
+  { key: "stuck", label: "Stuck", stages: WAYTONE_STUCK_STAGES },
+  { key: "won", label: "Won", stages: WAYTONE_WON_STAGES },
+  { key: "dead_end", label: "Dead End", stages: WAYTONE_DEAD_END_STAGES },
+] as const;
+
+export const WAYTONE_CALL_OUTCOME_STATUSES = [
+  "Switch Off",
+  "Busy",
+  "Call Not Responding",
+  "Call Not Attending",
+  "Wrong Lead",
   "Not Interested",
 ] as const;
 
@@ -592,12 +645,46 @@ export const WAYTONE_LOST_REASON_PRESETS = [
   "Not Interested",
   "Fee Issue",
   "Joined Another Institute",
-  "Wrong Data / Wrong Number",
-  "Switched Off / Unreachable",
+  "Wrong Lead / Wrong Number",
+  "Switch Off / Unreachable",
   "Call Not Attending",
   "Timing / Batch Issue",
   "Other",
 ] as const;
+
+const PROCESSING_STAGE_SET = new Set([
+  "follow-up",
+  "follow up",
+  "followup",
+  "demo booked",
+  "demo scheduled",
+  "to demo",
+  "demo completed",
+  "interest",
+  "interested",
+]);
+
+export function isLeadEligibleForLostStage(
+  lead: {
+    stageName?: string | null;
+    status?: string | null;
+  },
+  stageHistory?: ReadonlyArray<{ fromStageName?: string | null; toStageName?: string | null }>,
+): boolean {
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  if (stageLower === "lost" || statusLower === "lost" || PROCESSING_STAGE_SET.has(stageLower)) {
+    return true;
+  }
+  if (stageHistory && stageHistory.length > 0) {
+    return stageHistory.some(
+      (h) =>
+        PROCESSING_STAGE_SET.has((h.toStageName ?? "").trim().toLowerCase()) ||
+        PROCESSING_STAGE_SET.has((h.fromStageName ?? "").trim().toLowerCase()),
+    );
+  }
+  return false;
+}
 
 export function isLeadLostOrNotInterested(lead: {
   status?: string | null;
@@ -611,8 +698,10 @@ export function isLeadLostOrNotInterested(lead: {
     statusLower === "lost" ||
     stageLower === "lost" ||
     stageLower === "not interested" ||
+    stageLower === "wrong lead" ||
     stageLower === "wrong data" ||
     outcomeLower === "not interested" ||
+    outcomeLower === "wrong lead" ||
     outcomeLower === "wrong data"
   );
 }

@@ -39,8 +39,9 @@ import {
   computeCounsellorAdmissionLeaderboard,
   formatDateTime,
   getTodayIstIso,
-  resolveCompactCardAppearance,
+  matchesLeadStatusFilter,
   toIstDateIso,
+  WAYTONE_PIPELINE_STAGE_GROUPS,
 } from "@/utils";
 
 export type CeoDashboardSection =
@@ -178,40 +179,30 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
   );
 
   const leadStatusBreakdown = React.useMemo(() => {
-    const counts = {
-      new_enquiry: 0,
-      contacted: 0,
-      interested: 0,
-      demo: 0,
-      followup: 0,
-      call_not_connected_or_busy: 0,
-      admission: 0,
-      lost: 0,
-    };
+    const counts = new Map<string, number>();
+    for (const group of WAYTONE_PIPELINE_STAGE_GROUPS) {
+      for (const stage of group.stages) {
+        counts.set(stage, 0);
+      }
+    }
     for (const lead of workspace.leads) {
-      const { tone } = resolveCompactCardAppearance(lead);
-      if (tone === "followup") counts.followup += 1;
-      else if (tone === "lost") counts.lost += 1;
-      else if (tone === "admission") counts.admission += 1;
-      else if (tone === "demo") counts.demo += 1;
-      else if (tone === "call_not_connected" || tone === "busy") {
-        counts.call_not_connected_or_busy += 1;
-      } else if (tone === "interested") counts.interested += 1;
-      else if (tone === "contacted") counts.contacted += 1;
-      else counts.new_enquiry += 1;
+      let matchedStage = "New Enquiry";
+      for (const group of WAYTONE_PIPELINE_STAGE_GROUPS) {
+        for (const stage of group.stages) {
+          if (matchesLeadStatusFilter(lead, [stage])) {
+            matchedStage = stage;
+            break;
+          }
+        }
+      }
+      counts.set(matchedStage, (counts.get(matchedStage) ?? 0) + 1);
     }
     return counts;
   }, [workspace.leads]);
 
   const filteredBreakdownLeads = React.useMemo(() => {
     if (selectedStatusTone === "all") return workspace.leads;
-    return workspace.leads.filter((lead) => {
-      const { tone } = resolveCompactCardAppearance(lead);
-      if (selectedStatusTone === "call_not_connected_or_busy") {
-        return tone === "call_not_connected" || tone === "busy";
-      }
-      return tone === selectedStatusTone;
-    });
+    return workspace.leads.filter((lead) => matchesLeadStatusFilter(lead, [selectedStatusTone]));
   }, [workspace.leads, selectedStatusTone]);
 
   const pointColumns: DataTableColumn<CrmPointTransactionRecord>[] = [
@@ -444,46 +435,53 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
                 Click any status card below to filter the lead list. 1 lead = 1 active status.
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-9">
-              {[
-                { key: "all", label: "All Leads", value: workspace.leads.length },
-                { key: "new_enquiry", label: "New Enquiry", value: leadStatusBreakdown.new_enquiry },
-                { key: "contacted", label: "Contacted", value: leadStatusBreakdown.contacted },
-                { key: "interested", label: "Interested", value: leadStatusBreakdown.interested },
-                { key: "demo", label: "Demo", value: leadStatusBreakdown.demo },
-                { key: "followup", label: "Follow-up", value: leadStatusBreakdown.followup },
-                {
-                  key: "call_not_connected_or_busy",
-                  label: "Not Connected / Busy",
-                  value: leadStatusBreakdown.call_not_connected_or_busy,
-                },
-                { key: "admission", label: "Admission", value: leadStatusBreakdown.admission },
-                { key: "lost", label: "Lost", value: leadStatusBreakdown.lost },
-              ].map((b) => {
-                const isSelected = selectedStatusTone === b.key;
-                return (
-                  <button
-                    key={b.key}
-                    type="button"
-                    onClick={() => setSelectedStatusTone(b.key)}
-                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-                      isSelected
-                        ? "border-primary bg-blue-50"
-                        : "border-border bg-secondary/40 hover:bg-secondary/70"
-                    }`}
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedStatusTone("all")}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    selectedStatusTone === "all"
+                      ? "border-primary bg-blue-50 text-primary"
+                      : "border-border bg-secondary/40 text-foreground hover:bg-secondary/70"
+                  }`}
+                >
+                  All Leads ({workspace.leads.length})
+                </button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+                {WAYTONE_PIPELINE_STAGE_GROUPS.map((group) => (
+                  <div
+                    key={group.key}
+                    className="space-y-1.5 rounded-lg border border-border bg-secondary/30 p-2.5"
                   >
-                    <p
-                      className="truncate text-[11px] font-medium text-muted-foreground"
-                      title={b.label}
-                    >
-                      {b.label}
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                      {group.label} Stage
                     </p>
-                    <p className="mt-0.5 text-lg font-bold text-foreground tabular-nums">
-                      {b.value}
-                    </p>
-                  </button>
-                );
-              })}
+                    <div className="space-y-1.5">
+                      {group.stages.map((stageName) => {
+                        const isSelected = selectedStatusTone === stageName;
+                        const count = leadStatusBreakdown.get(stageName) ?? 0;
+                        return (
+                          <button
+                            key={stageName}
+                            type="button"
+                            onClick={() => setSelectedStatusTone(stageName)}
+                            className={`flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              isSelected
+                                ? "border-primary bg-blue-50 font-semibold text-primary"
+                                : "border-border bg-white text-foreground hover:bg-secondary/50"
+                            }`}
+                          >
+                            <span className="truncate">{stageName}</span>
+                            <span className="ml-2 font-bold tabular-nums">{count}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </CardContent>
           </Card>
 

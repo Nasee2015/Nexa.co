@@ -61,11 +61,13 @@ try {
     computeSourcePieBreakdown,
     computeCounsellorAdmissionLeaderboard,
     isLeadClosedForCalling,
+    isLeadEligibleForLostStage,
     isLeadLostOrNotInterested,
     matchesLeadStatusFilter,
     summarizeDemoStudentOutcomes,
     WAYTONE_CALL_OUTCOME_STATUSES,
     WAYTONE_LOST_REASON_PRESETS,
+    WAYTONE_PIPELINE_STAGE_GROUPS,
   } = await vite.ssrLoadModule("/frontend/src/utils/index.ts")
   const { resolveCounsellorReportBounds } = await vite.ssrLoadModule(
     "/frontend/src/hooks/use-counsellor.ts"
@@ -296,7 +298,7 @@ try {
   await test("Step 15.6 CRM CSV/Excel parser, mapping, validation, duplicates, metrics, and RBAC checks", async () => {
     const emptyCrm = createEmptyCrmWorkspaceSnapshot("Test empty")
     assert.equal(emptyCrm.metrics.totalLeads, 0)
-    assert.equal(emptyCrm.metrics.pipelineOverview.length, 8)
+    assert.equal(emptyCrm.metrics.pipelineOverview.length, 13)
 
     // Verify RBAC boundaries
     assert.equal(resolveCrmPermissions("crm_employee").import_leads, false)
@@ -907,14 +909,13 @@ try {
 
     assert.equal(resolveCompactCardAppearance({ stageName: "New Enquiry" }).tone, "new_enquiry")
     assert.ok(resolveCompactCardAppearance({ stageName: "New Enquiry" }).containerClass.includes("bg-white"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "Contacted" }).containerClass.includes("bg-sky-50"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "Interested" }).containerClass.includes("bg-emerald-50"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "Demo Booked" }).containerClass.includes("bg-yellow-50"))
     assert.ok(resolveCompactCardAppearance({ stageName: "Follow-up" }).containerClass.includes("bg-blue-50"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Interest" }).containerClass.includes("bg-emerald-50"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Demo Booked" }).containerClass.includes("bg-yellow-50"))
     assert.ok(resolveCompactCardAppearance({ stageName: "Admission", status: "Converted" }).containerClass.includes("bg-emerald-600"))
     assert.ok(resolveCompactCardAppearance({ stageName: "Lost", status: "Lost" }).containerClass.includes("bg-red-600"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "New Enquiry", latestCallOutcome: "Not Connected" }).containerClass.includes("bg-slate-900"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "Contacted", latestCallOutcome: "Busy" }).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Call Not Attending", latestCallOutcome: "Call Not Attending" }).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Busy", latestCallOutcome: "Busy" }).containerClass.includes("bg-slate-900"))
   })
 
   await test("CEO Source Pie Chart breakdown and Counsellor-only 10pt admission leaderboard calculate accurately", () => {
@@ -1049,45 +1050,59 @@ try {
 
     // Multi-status tick filter matching (2 or more statuses at a time)
     const leadNew = { stageName: "New Enquiry", status: "Open", latestCallOutcome: "" }
-    const leadNotConn = { stageName: "Contacted", status: "Open", latestCallOutcome: "Not Connected" }
-    const leadBusy = { stageName: "Contacted", status: "Open", latestCallOutcome: "Busy" }
+    const leadNotResp = { stageName: "Call Not Responding", status: "Open", latestCallOutcome: "Call Not Responding" }
+    const leadBusy = { stageName: "Busy", status: "Open", latestCallOutcome: "Busy" }
     const leadFollow = { stageName: "Follow-up", status: "Open", latestCallOutcome: "Connected" }
     const leadAdm = { stageName: "Admission", status: "Converted", latestCallOutcome: "Connected" }
     assert.equal(matchesLeadStatusFilter(leadNew, []), true)
-    assert.equal(matchesLeadStatusFilter(leadNew, ["New Enquiry", "Call Not Connected"]), true)
-    assert.equal(matchesLeadStatusFilter(leadNotConn, ["New Enquiry", "Call Not Connected"]), true)
-    assert.equal(matchesLeadStatusFilter(leadFollow, ["New Enquiry", "Call Not Connected"]), false)
+    assert.equal(matchesLeadStatusFilter(leadNew, ["New Enquiry", "Call Not Responding"]), true)
+    assert.equal(matchesLeadStatusFilter(leadNotResp, ["New Enquiry", "Call Not Responding"]), true)
+    assert.equal(matchesLeadStatusFilter(leadFollow, ["New Enquiry", "Call Not Responding"]), false)
     assert.equal(matchesLeadStatusFilter(leadBusy, ["Busy", "Follow-up"]), true)
     assert.equal(matchesLeadStatusFilter(leadFollow, ["Busy", "Follow-up"]), true)
-    assert.equal(matchesLeadStatusFilter(leadAdm, ["Admission Won"]), true)
+    assert.equal(matchesLeadStatusFilter(leadAdm, ["Admission"]), true)
 
-    // 5 extended call-status options & Lost Reason presets
+    // 13-stage, 5-group canonical pipeline & extended Stuck/Dead End call outcomes
+    assert.equal(WAYTONE_PIPELINE_STAGE_GROUPS.length, 5)
     assert.deepEqual([...WAYTONE_CALL_OUTCOME_STATUSES], [
-      "Call Not Attending",
+      "Switch Off",
       "Busy",
-      "Switched Off",
-      "Wrong Data",
+      "Call Not Responding",
+      "Call Not Attending",
+      "Wrong Lead",
       "Not Interested",
     ])
     assert.ok(WAYTONE_LOST_REASON_PRESETS.length >= 6)
-    const leadSwitchedOff = { stageName: "Contacted", status: "Open", latestCallOutcome: "Switched Off" }
-    const leadWrongData = { stageName: "Contacted", status: "Open", latestCallOutcome: "Wrong Data" }
-    const leadCallNotAttending = { stageName: "Contacted", status: "Open", latestCallOutcome: "Call Not Attending" }
-    const leadNotInterested = { stageName: "Contacted", status: "Open", latestCallOutcome: "Not Interested" }
-    assert.equal(matchesLeadStatusFilter(leadSwitchedOff, ["Switched Off", "Busy"]), true)
-    assert.equal(matchesLeadStatusFilter(leadWrongData, ["Wrong Data", "Not Interested"]), true)
+    const leadSwitchOff = { stageName: "Switch Off", status: "Open", latestCallOutcome: "Switch Off" }
+    const leadWrongLead = { stageName: "Wrong Lead", status: "Open", latestCallOutcome: "Wrong Lead" }
+    const leadCallNotAttending = { stageName: "Call Not Attending", status: "Open", latestCallOutcome: "Call Not Attending" }
+    const leadNotInterested = { stageName: "Not Interested", status: "Open", latestCallOutcome: "Not Interested" }
+    assert.equal(matchesLeadStatusFilter(leadSwitchOff, ["Switch Off", "Busy"]), true)
+    assert.equal(matchesLeadStatusFilter(leadWrongLead, ["Wrong Lead", "Not Interested"]), true)
     assert.equal(matchesLeadStatusFilter(leadCallNotAttending, ["Call Not Attending"]), true)
-    assert.ok(resolveCompactCardAppearance(leadSwitchedOff).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance(leadSwitchOff).containerClass.includes("bg-slate-900"))
     assert.ok(resolveCompactCardAppearance(leadCallNotAttending).containerClass.includes("bg-slate-900"))
-    assert.ok(resolveCompactCardAppearance(leadWrongData).containerClass.includes("bg-red-600"))
+    assert.ok(resolveCompactCardAppearance(leadWrongLead).containerClass.includes("bg-red-600"))
     assert.ok(resolveCompactCardAppearance(leadNotInterested).containerClass.includes("bg-red-600"))
 
-    // Not Interested & Wrong Data treated like Lost and hidden from To Call Queue
+    // Lost stage gating: only allowed after entering a Processing stage
+    assert.equal(isLeadEligibleForLostStage(leadNew), false)
+    assert.equal(isLeadEligibleForLostStage(leadBusy), false)
+    assert.equal(isLeadEligibleForLostStage(leadFollow), true)
+    assert.equal(isLeadEligibleForLostStage({ stageName: "Interest" }), true)
+    assert.equal(isLeadEligibleForLostStage({ stageName: "Demo Booked" }), true)
+    assert.equal(
+      isLeadEligibleForLostStage(leadBusy, [{ toStageName: "Follow-up" }]),
+      true,
+    )
+
+    // Dead End stages (Wrong Lead, Not Interested, Lost) & Admission hidden from To Call Queue
     assert.equal(isLeadLostOrNotInterested(leadNotInterested), true)
-    assert.equal(isLeadLostOrNotInterested(leadWrongData), true)
+    assert.equal(isLeadLostOrNotInterested(leadWrongLead), true)
     assert.equal(isLeadClosedForCalling(leadNotInterested), true)
-    assert.equal(isLeadClosedForCalling(leadWrongData), true)
+    assert.equal(isLeadClosedForCalling(leadWrongLead), true)
     assert.equal(isLeadClosedForCalling({ stageName: "Lost", status: "Lost", latestCallOutcome: "" }), true)
+    assert.equal(isLeadClosedForCalling(leadAdm), true)
     assert.equal(isLeadClosedForCalling(leadFollow), false)
     assert.equal(isLeadClosedForCalling(leadBusy), false)
   })

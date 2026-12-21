@@ -90,18 +90,25 @@ export function computeCrmDashboardMetrics(
     leads.filter((lead) => lead.stageName.toLowerCase() === targetStage.toLowerCase()).length;
 
   const newEnquiries = countByStage("New Enquiry");
-  const contacted = countByStage("Contacted");
-  const interested = countByStage("Interested");
-  const demoBooked = countByStage("Demo Booked");
+  const contacted = 0;
+  const interested = leads.filter((lead) => {
+    const s = lead.stageName.toLowerCase();
+    return s === "interest" || s === "interested";
+  }).length;
+  const demoBooked = leads.filter((lead) => {
+    const s = lead.stageName.toLowerCase();
+    return s === "demo booked" || s === "demo completed";
+  }).length;
   const admissionsConverted = leads.filter(
     (lead) =>
       lead.status === "Converted" ||
       lead.status === "Won" ||
       lead.stageName.toLowerCase() === "admission",
   ).length;
-  const lostLeads = leads.filter(
-    (lead) => lead.status === "Lost" || lead.stageName.toLowerCase() === "lost",
-  ).length;
+  const lostLeads = leads.filter((lead) => {
+    const s = lead.stageName.toLowerCase();
+    return lead.status === "Lost" || s === "lost" || s === "wrong lead" || s === "not interested";
+  }).length;
 
   const seenTodayFollowupLeadIds = new Set<string>();
   const todaysFollowups = followups.filter((f) => {

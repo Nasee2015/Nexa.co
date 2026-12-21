@@ -23,7 +23,7 @@ import { CrmHeaderBar } from "@/modules/crm";
 import { toggleWaytoneLeadSource, upsertWaytoneLeadSource } from "@/services";
 import type { CrmLeadSource } from "@/types";
 import { WAYTONE_CRM_STAGE_NAMES } from "@/types";
-import { CRM_ROLE_LABELS, hasCrmPermission, normalizeErrorMessage } from "@/utils";
+import { CRM_ROLE_LABELS, WAYTONE_PIPELINE_STAGE_GROUPS, hasCrmPermission, normalizeErrorMessage } from "@/utils";
 
 export const CrmSettingsPage: React.FC = () => {
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
@@ -170,19 +170,25 @@ export const CrmSettingsPage: React.FC = () => {
           <div className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Waytone 8-Stage Pipeline</CardTitle>
+                <CardTitle className="text-base">Waytone 13-Stage Pipeline (5 Groups)</CardTitle>
                 <CardDescription>
-                  Configured in pipeline_stages (not hardcoded as static business constraints).
+                  {WAYTONE_CRM_STAGE_NAMES.length} canonical stages: Not Started · Processing · Stuck · Won · Dead End (Lost is unlocked after any Processing stage).
                 </CardDescription>
               </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                {(workspace.stages.length > 0
-                  ? workspace.stages.map((s) => s.name)
-                  : [...WAYTONE_CRM_STAGE_NAMES]
-                ).map((stageName, index) => (
-                  <Badge key={stageName} variant="secondary">
-                    {index + 1}. {stageName}
-                  </Badge>
+              <CardContent className="space-y-2.5">
+                {WAYTONE_PIPELINE_STAGE_GROUPS.map((group) => (
+                  <div key={group.key} className="space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      {group.label} Stage
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.stages.map((stageName) => (
+                        <Badge key={stageName} variant="secondary">
+                          {stageName}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </CardContent>
             </Card>

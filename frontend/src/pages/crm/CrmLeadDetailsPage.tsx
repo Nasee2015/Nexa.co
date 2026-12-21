@@ -52,12 +52,13 @@ import {
   reassignWaytoneLead,
   upsertAdmissionLeadCost,
 } from "@/services";
-import type {
-  CrmAssignmentHistoryItem,
-  CrmInteractionItem,
-  CrmLeadAcquisitionCostRecord,
-  CrmLeadCostAuditRecord,
-  CrmStageHistoryItem,
+import {
+  WAYTONE_CRM_STAGE_NAMES,
+  type CrmAssignmentHistoryItem,
+  type CrmInteractionItem,
+  type CrmLeadAcquisitionCostRecord,
+  type CrmLeadCostAuditRecord,
+  type CrmStageHistoryItem,
 } from "@/types";
 import {
   formatCurrencyINR,
@@ -66,6 +67,7 @@ import {
   formatPhoneNumber,
   getTodayIstIso,
   hasCrmPermission,
+  isLeadEligibleForLostStage,
   normalizeErrorMessage,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_LOST_REASON_PRESETS,
@@ -228,7 +230,15 @@ export const CrmLeadDetailsPage: React.FC = () => {
   };
 
   const stageStatusOptions = React.useMemo(() => {
+    const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
+    const canMarkLost = lead ? isLeadEligibleForLostStage(lead, stageHistory) : false;
     const base = [...workspace.stages]
+      .filter((s) => {
+        const lower = s.name.trim().toLowerCase();
+        if (!canonicalLower.has(lower)) return false;
+        if ((lower === "lost" || s.isLostStage) && !canMarkLost) return false;
+        return true;
+      })
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((s) => ({ value: s.id, label: s.name }));
     const existingLower = new Set(base.map((o) => o.label.trim().toLowerCase()));
@@ -238,7 +248,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
       }
     }
     return base;
-  }, [workspace.stages]);
+  }, [lead, stageHistory, workspace.stages]);
 
   const currentStatusSelectValue = React.useMemo(() => {
     if (!lead) return "";
@@ -333,6 +343,12 @@ export const CrmLeadDetailsPage: React.FC = () => {
     }
 
     if (lostStage && selectedValue === lostStage.id) {
+      if (!isLeadEligibleForLostStage(lead, stageHistory)) {
+        toast.error(
+          "Lost status is only allowed after the lead enters a Processing stage (Follow-up, Demo Booked, Demo Completed, or Interest).",
+        );
+        return;
+      }
       setLossError(null);
       setIsLostOpen(true);
       return;
@@ -399,7 +415,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
                 Convert to Admission
               </Button>
             ) : null}
-            {lostStage && lead.status !== "Lost" ? (
+            {lostStage && lead.status !== "Lost" && isLeadEligibleForLostStage(lead, stageHistory) ? (
               <Button
                 type="button"
                 variant="destructive"

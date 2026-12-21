@@ -33,15 +33,16 @@ import {
   updateLeadPriorityValue,
 } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
-import type {
-  CrmAdmissionPaymentMode,
-  CrmAvailableUnassignedLead,
-  CrmLeadPriority,
-  CrmLeadRecord,
-  CrmLeadSource,
-  CrmPackageOption,
-  CrmPipelineStage,
-  StaffAccountRecord,
+import {
+  WAYTONE_CRM_STAGE_NAMES,
+  type CrmAdmissionPaymentMode,
+  type CrmAvailableUnassignedLead,
+  type CrmLeadPriority,
+  type CrmLeadRecord,
+  type CrmLeadSource,
+  type CrmPackageOption,
+  type CrmPipelineStage,
+  type StaffAccountRecord,
 } from "@/types";
 import {
   formatCurrencyINR,
@@ -49,6 +50,7 @@ import {
   formatPhoneNumber,
   getIstDateOffsetIso,
   getTodayIstIso,
+  isLeadEligibleForLostStage,
   normalizeErrorMessage,
   resolveDefaultDirectContactSourceValue,
   toTelHref,
@@ -409,16 +411,25 @@ const CallReportFormBody: React.FC<{
   onClose,
   onSaved,
 }) => {
-  const sortedStages = React.useMemo(
-    () => [...stages].sort((a, b) => a.sortOrder - b.sortOrder),
-    [stages],
-  );
+  const sortedStages = React.useMemo(() => {
+    const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
+    return [...stages]
+      .filter((s) => {
+        const lower = s.name.trim().toLowerCase();
+        if (!canonicalLower.has(lower)) return false;
+        if (lower === "lost" || s.isLostStage) {
+          return isLeadEligibleForLostStage(lead);
+        }
+        return true;
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [lead, stages]);
   const statusOptions = React.useMemo(() => {
     const opts =
       sortedStages.length > 0
         ? sortedStages.map((s) => ({
             value: s.id,
-            label: s.isWonStage ? "Admission Won" : s.name,
+            label: s.isWonStage ? "Admission" : s.name,
           }))
         : [{ value: lead.stageId, label: lead.stageName || "New Enquiry" }];
     const lowerSet = new Set(opts.map((o) => o.label.toLowerCase()));
@@ -522,7 +533,7 @@ const CallReportFormBody: React.FC<{
       : "";
     const derivedCallResult = outcomeValue
       ? outcomeValue
-      : chosenNameLower === "interested"
+      : chosenNameLower === "interest" || chosenNameLower === "interested"
         ? "Interested"
         : chosenNameLower === "lost"
           ? "Not Interested"
@@ -937,7 +948,7 @@ const ScheduleDemoFormBody: React.FC<{
         priority,
         notes: notes.trim(),
       });
-      toast.success("Demo booked, mentor assigned, and status moved to Demo Scheduled.");
+      toast.success("Demo booked, mentor assigned, and status moved to Demo Booked.");
       onClose();
       onScheduled();
     } catch (err) {
@@ -957,7 +968,7 @@ const ScheduleDemoFormBody: React.FC<{
       }}
       mode="edit"
       title={`Schedule Demo — ${lead.studentName || lead.leadName}`}
-      description="Select suitable time slot and an available Demo Mentor. Status becomes Demo Scheduled."
+      description="Select suitable time slot and an available Demo Mentor. Status becomes Demo Booked."
       submitLabel="Confirm Demo Booking"
       isSubmitting={isSubmitting}
       errorMessage={error}

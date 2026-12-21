@@ -38,12 +38,11 @@ export const CrmDashboardPage: React.FC = () => {
   const kpis = [
     { label: "Total Leads", value: m.totalLeads, icon: Users },
     { label: "New Enquiries", value: m.newEnquiries, icon: Layers },
-    { label: "Contacted", value: m.contacted, icon: Users },
-    { label: "Interested", value: m.interested, icon: TrendingUp },
+    { label: "Interest", value: m.interested, icon: TrendingUp },
     { label: "Follow-ups Due", value: m.followupsDue, icon: Calendar },
     { label: "Demo Booked", value: m.demoBooked, icon: Calendar },
-    { label: "Admissions Converted", value: m.admissionsConverted, icon: CheckCircle2 },
-    { label: "Lost Leads", value: m.lostLeads, icon: XCircle },
+    { label: "Admissions", value: m.admissionsConverted, icon: CheckCircle2 },
+    { label: "Dead End / Lost", value: m.lostLeads, icon: XCircle },
   ];
 
   const handleMoveStage = async (leadId: string, toStageId: string) => {

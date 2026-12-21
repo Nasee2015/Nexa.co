@@ -30,6 +30,7 @@ import {
 import {
   findDuplicateLeadsInMemory,
   getTodayIstIso,
+  isLeadEligibleForLostStage,
   normalizeErrorMessage,
   resolveDefaultDirectContactSourceValue,
   validateEmail,
@@ -120,19 +121,29 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   const { session } = useAuth();
 
   const stageOptions = React.useMemo(() => {
-    const sorted = [...stages].sort((a, b) => a.sortOrder - b.sortOrder);
+    const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
+    const allowLost = mode === "edit" && Boolean(initialLead) && isLeadEligibleForLostStage(initialLead ?? {});
+    const sorted = [...stages]
+      .filter((s) => {
+        const lower = s.name.trim().toLowerCase();
+        if (!canonicalLower.has(lower)) return false;
+        if ((lower === "lost" || s.isLostStage) && !allowLost) return false;
+        return true;
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder);
     const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
     const items: Array<{ value: string; label: string }> = sorted.map((s) => ({
       value: s.id,
       label: s.name,
     }));
     for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
+      if (canonical === "Lost" && !allowLost) continue;
       if (!byLower.has(canonical.toLowerCase())) {
         items.push({ value: `name:${canonical}`, label: canonical });
       }
     }
     return items;
-  }, [stages]);
+  }, [initialLead, mode, stages]);
 
   const employeeOptions = React.useMemo(() => {
     const seen = new Set<string>();

@@ -26,10 +26,9 @@ export const DashboardSectionsGrid: React.FC<DashboardSectionsGridProps> = ({
         actionPath="/crm"
         metrics={[
           { label: "New Enquiries", value: admissions.newEnquiries },
-          { label: "Contacted", value: admissions.contacted },
-          { label: "Interested", value: admissions.interested },
+          { label: "Interest", value: admissions.interested },
           { label: "Demo Booked", value: admissions.demoBooked },
-          { label: "Converted Leads", value: admissions.admissionCompleted },
+          { label: "Admissions", value: admissions.admissionCompleted },
         ]}
       />
 
