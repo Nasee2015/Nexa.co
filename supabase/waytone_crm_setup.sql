@@ -2277,6 +2277,7 @@ CREATE TABLE IF NOT EXISTS public.crm_marketing_campaigns (
   objective text NOT NULL DEFAULT '',
   aim text NOT NULL DEFAULT '',
   aim_type text NOT NULL DEFAULT 'Admissions',
+  additional_aims jsonb NOT NULL DEFAULT '[]'::jsonb,
   responsible_user_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   responsible_name text NOT NULL DEFAULT '',
   amount_spent numeric(12, 2) NOT NULL DEFAULT 0 CHECK (amount_spent >= 0),
@@ -2308,6 +2309,7 @@ CREATE TABLE IF NOT EXISTS public.crm_marketing_campaign_reports (
   revenue_generated numeric(12, 2) NOT NULL DEFAULT 0 CHECK (revenue_generated >= 0),
   roi numeric(10, 2) NOT NULL DEFAULT 0,
   notes text NOT NULL DEFAULT '',
+  aim_updates jsonb NOT NULL DEFAULT '[]'::jsonb,
   recorded_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT timezone('utc', now())
 );

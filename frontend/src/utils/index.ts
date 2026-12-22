@@ -28,6 +28,7 @@ export {
   type CeoOverviewMetrics,
   type CeoPeriodPreset,
   type CeoStaffComparisonRow,
+  type ComputedCampaignAimProgress,
   type ComputedMarketingCampaignRow,
   type CounsellorOverallScoreboardRow,
   type CounsellorRankingCriterion,

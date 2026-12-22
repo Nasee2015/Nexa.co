@@ -32,6 +32,8 @@ import type {
   CrmWorkAssignmentRecord,
   DemoLeaderboardPeriod,
   DemoSessionStatus,
+  MarketingCampaignAimItem,
+  MarketingCampaignAimReportUpdate,
   MarketingCampaignStatus,
   StaffAccountAuditRecord,
   StaffAccountRecord,
@@ -1831,34 +1833,83 @@ export async function ceoPermanentlyDeleteLead(input: {
 /* Marketing Campaign Report & Tracking CRUD                                  */
 /* -------------------------------------------------------------------------- */
 
+function parseAdditionalAimsJson(raw: unknown): MarketingCampaignAimItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: MarketingCampaignAimItem[] = [];
+  raw.forEach((entry, idx) => {
+    if (!entry || typeof entry !== "object") return;
+    const obj = entry as Record<string, unknown>;
+    const id = typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : `aim-${idx + 2}`;
+    const aimType = typeof obj.aimType === "string" && obj.aimType.trim() ? obj.aimType.trim() : "Count";
+    const aim = typeof obj.aim === "string" ? obj.aim.trim() : "";
+    items.push({ id, aimType, aim });
+  });
+  return items;
+}
+
+function parseAimUpdatesJson(raw: unknown): MarketingCampaignAimReportUpdate[] {
+  if (!Array.isArray(raw)) return [];
+  const items: MarketingCampaignAimReportUpdate[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const obj = entry as Record<string, unknown>;
+    const aimId = typeof obj.aimId === "string" ? obj.aimId.trim() : "";
+    if (!aimId) continue;
+    items.push({
+      aimId,
+      aimType: typeof obj.aimType === "string" ? obj.aimType.trim() : "",
+      count: Math.max(0, Math.round(Number(obj.count ?? 0) || 0)),
+    });
+  }
+  return items;
+}
+
 export async function fetchMarketingCampaigns(
   companyId: string,
 ): Promise<CrmMarketingCampaignRecord[]> {
   if (!supabase) return [];
 
-  const { data, error } = await supabase
+  const res = await supabase
     .from("crm_marketing_campaigns")
     .select(
-      "id, company_id, campaign_name, campaign_type, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, aim_type, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
+      "id, company_id, campaign_name, campaign_type, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, aim_type, additional_aims, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
     )
     .eq("company_id", companyId)
     .order("starting_date", { ascending: false })
     .order("created_at", { ascending: false });
 
-  if (error || !data) {
+  let rawRows: Array<Record<string, unknown>> | null = res.data as Array<Record<string, unknown>> | null;
+
+  // Safe fallback if migration 202612220007_marketing_campaign_multiple_aims has not been run yet
+  if (res.error && (res.error.code === "42703" || res.error.message.includes("additional_aims"))) {
+    const legacy = await supabase
+      .from("crm_marketing_campaigns")
+      .select(
+        "id, company_id, campaign_name, campaign_type, source_id, source_name, status, starting_date, ending_date, budget, spending_limit, numerical_goal, target_roi, objective, aim, aim_type, responsible_user_id, responsible_name, amount_spent, data_collected_manual, revenue_generated, created_by, created_at, updated_at",
+      )
+      .eq("company_id", companyId)
+      .order("starting_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (legacy.error || !legacy.data) return [];
+    rawRows = legacy.data.map((r) => ({ ...r, additional_aims: [] }));
+  } else if (res.error) {
     return [];
   }
 
-  return data.map((row) => ({
-    id: row.id,
-    companyId: row.company_id,
-    campaignName: row.campaign_name,
-    campaignType: row.campaign_type || "Lead / Admission",
-    sourceId: row.source_id ?? null,
-    sourceName: row.source_name ?? "",
+  if (!rawRows) {
+    return [];
+  }
+
+  return rawRows.map((row) => ({
+    id: String(row.id),
+    companyId: String(row.company_id),
+    campaignName: String(row.campaign_name ?? ""),
+    campaignType: String(row.campaign_type ?? "") || "Lead / Admission",
+    sourceId: (row.source_id as string | null) ?? null,
+    sourceName: String(row.source_name ?? ""),
     status: row.status === "Inactive" ? "Inactive" : "Active",
-    startingDate: row.starting_date,
-    endingDate: row.ending_date ?? null,
+    startingDate: String(row.starting_date ?? ""),
+    endingDate: (row.ending_date as string | null) ?? null,
     budget: Number(row.budget ?? 0),
     spendingLimit:
       row.spending_limit === null || row.spending_limit === undefined
@@ -1869,17 +1920,18 @@ export async function fetchMarketingCampaigns(
         ? null
         : Number(row.numerical_goal),
     targetRoi: Number(row.target_roi ?? 0),
-    objective: row.objective ?? "",
-    aim: row.aim ?? "",
-    aimType: row.aim_type || "Admissions",
-    responsibleUserId: row.responsible_user_id ?? null,
-    responsibleName: row.responsible_name ?? "",
+    objective: String(row.objective ?? ""),
+    aim: String(row.aim ?? ""),
+    aimType: String(row.aim_type ?? "") || "Admissions",
+    additionalAims: parseAdditionalAimsJson(row.additional_aims),
+    responsibleUserId: (row.responsible_user_id as string | null) ?? null,
+    responsibleName: String(row.responsible_name ?? ""),
     amountSpent: Number(row.amount_spent ?? 0),
     dataCollectedManual: Number(row.data_collected_manual ?? 0),
     revenueGenerated: Number(row.revenue_generated ?? 0),
-    createdBy: row.created_by ?? null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdBy: (row.created_by as string | null) ?? null,
+    createdAt: String(row.created_at ?? ""),
+    updatedAt: String(row.updated_at ?? ""),
   }));
 }
 
@@ -1889,35 +1941,54 @@ export async function fetchMarketingCampaignReports(
 ): Promise<CrmMarketingCampaignReportRecord[]> {
   if (!supabase) return [];
 
-  const { data, error } = await supabase
+  const res = await supabase
     .from("crm_marketing_campaign_reports")
     .select(
-      "id, company_id, campaign_id, report_date, data_collected, amount_spent, revenue_generated, roi, notes, recorded_by, created_at",
+      "id, company_id, campaign_id, report_date, data_collected, amount_spent, revenue_generated, roi, notes, aim_updates, recorded_by, created_at",
     )
     .eq("company_id", companyId)
     .order("report_date", { ascending: true })
     .order("created_at", { ascending: true });
 
-  if (error || !data) {
+  let rawRows: Array<Record<string, unknown>> | null = res.data as Array<Record<string, unknown>> | null;
+
+  if (res.error && (res.error.code === "42703" || res.error.message.includes("aim_updates"))) {
+    const legacy = await supabase
+      .from("crm_marketing_campaign_reports")
+      .select(
+        "id, company_id, campaign_id, report_date, data_collected, amount_spent, revenue_generated, roi, notes, recorded_by, created_at",
+      )
+      .eq("company_id", companyId)
+      .order("report_date", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (legacy.error || !legacy.data) return [];
+    rawRows = legacy.data.map((r) => ({ ...r, aim_updates: [] }));
+  } else if (res.error) {
+    return [];
+  }
+
+  if (!rawRows) {
     return [];
   }
 
   const nameByUser = new Map(employees.map((e) => [e.userId, e.fullName]));
 
-  return data.map((row) => ({
-    id: row.id,
-    companyId: row.company_id,
-    campaignId: row.campaign_id,
-    reportDate: row.report_date,
+  return rawRows.map((row) => ({
+    id: String(row.id),
+    companyId: String(row.company_id),
+    campaignId: String(row.campaign_id),
+    reportDate: String(row.report_date ?? ""),
     dataCollected: Number(row.data_collected ?? 0),
     amountSpent: Number(row.amount_spent ?? 0),
     revenueGenerated: Number(row.revenue_generated ?? 0),
     roi: Number(row.roi ?? 0),
-    notes: row.notes ?? "",
-    recordedBy: row.recorded_by ?? null,
+    notes: String(row.notes ?? ""),
+    aimUpdates: parseAimUpdatesJson(row.aim_updates),
+    recordedBy: (row.recorded_by as string | null) ?? null,
     recordedByName:
-      (row.recorded_by ? nameByUser.get(row.recorded_by) : undefined) ?? "Marketing Head",
-    createdAt: row.created_at,
+      (typeof row.recorded_by === "string" ? nameByUser.get(row.recorded_by) : undefined) ??
+      "Marketing Head",
+    createdAt: String(row.created_at ?? ""),
   }));
 }
 
@@ -1937,6 +2008,7 @@ export interface CreateMarketingCampaignInput {
   objective: string;
   aim: string;
   aimType: string;
+  additionalAims?: readonly MarketingCampaignAimItem[];
   responsibleUserId?: string | null;
   responsibleName: string;
 }
@@ -1976,6 +2048,7 @@ export async function createMarketingCampaign(
       objective: input.objective.trim(),
       aim: input.aim.trim(),
       aim_type: input.aimType.trim() || "Admissions",
+      additional_aims: input.additionalAims ?? [],
       responsible_user_id: input.responsibleUserId || null,
       responsible_name: input.responsibleName.trim(),
       created_by: uid,
@@ -2026,6 +2099,7 @@ export async function updateMarketingCampaign(
       objective: input.objective.trim(),
       aim: input.aim.trim(),
       aim_type: input.aimType.trim() || "Admissions",
+      additional_aims: input.additionalAims ?? [],
       responsible_user_id: input.responsibleUserId || null,
       responsible_name: input.responsibleName.trim(),
       updated_by: uid,
@@ -2073,6 +2147,7 @@ export interface RecordCampaignReportUpdateInput {
   status?: MarketingCampaignStatus;
   endingDate?: string | null;
   notes?: string;
+  aimUpdates?: readonly MarketingCampaignAimReportUpdate[];
 }
 
 export async function recordMarketingCampaignReportUpdate(
@@ -2093,6 +2168,7 @@ export async function recordMarketingCampaignReportUpdate(
     revenue_generated: Math.max(0, Number(input.revenueGenerated) || 0),
     roi: Number(input.roi) || 0,
     notes: input.notes?.trim() ?? "",
+    aim_updates: input.aimUpdates ?? [],
     recorded_by: uid,
   });
 

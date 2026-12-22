@@ -372,6 +372,18 @@ export type MarketingCampaignTypePreset =
   | "Branding"
   | string;
 
+export interface MarketingCampaignAimItem {
+  readonly id: string;
+  readonly aimType: string;
+  readonly aim: string;
+}
+
+export interface MarketingCampaignAimReportUpdate {
+  readonly aimId: string;
+  readonly aimType: string;
+  readonly count: number;
+}
+
 export interface CrmMarketingCampaignRecord {
   readonly id: string;
   readonly companyId: string;
@@ -389,6 +401,7 @@ export interface CrmMarketingCampaignRecord {
   readonly objective: string;
   readonly aim: string;
   readonly aimType: string;
+  readonly additionalAims: readonly MarketingCampaignAimItem[];
   readonly responsibleUserId: string | null;
   readonly responsibleName: string;
   readonly amountSpent: number;
@@ -409,6 +422,7 @@ export interface CrmMarketingCampaignReportRecord {
   readonly revenueGenerated: number;
   readonly roi: number;
   readonly notes: string;
+  readonly aimUpdates: readonly MarketingCampaignAimReportUpdate[];
   readonly recordedBy: string | null;
   readonly recordedByName: string;
   readonly createdAt: string;

@@ -431,6 +431,31 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                       </div>
                     </div>
 
+                    {row.allAims.length > 1 ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {row.allAims.slice(1).map((extra, idx) => (
+                          <div
+                            key={extra.id}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/30 px-2 py-1 text-[10px]"
+                          >
+                            <span className="font-semibold text-foreground">
+                              AIM #{idx + 2} ({extra.aimDisplay.cardMetricLabel}):
+                            </span>
+                            <span className="font-bold text-primary tabular-nums">
+                              {extra.achieved}
+                            </span>
+                            {extra.pending !== null ? (
+                              <span className="text-amber-700 tabular-nums">
+                                ({extra.pending} pending)
+                              </span>
+                            ) : extra.aim ? (
+                              <span className="text-muted-foreground">· {extra.aim}</span>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+
                     {/* Single Compact Footer Line + View Detailed Report */}
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">

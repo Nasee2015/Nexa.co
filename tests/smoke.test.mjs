@@ -1391,6 +1391,7 @@ try {
         objective: "Lead Generation",
         aim: "50",
         aimType: "Lead",
+        additionalAims: [{ id: "aim-2", aimType: "Admissions", aim: "10" }],
         responsibleUserId: "u1",
         responsibleName: "Anshida",
         amountSpent: 2000,
@@ -1417,6 +1418,7 @@ try {
         objective: "Followers Increase",
         aim: "1000",
         aimType: "Count: Followers",
+        additionalAims: [],
         responsibleUserId: "u1",
         responsibleName: "Anshida",
         amountSpent: 1500,
@@ -1438,6 +1440,7 @@ try {
         revenueGenerated: 10000,
         roi: 300,
         notes: "Strong reels CPL",
+        aimUpdates: [{ aimId: "aim-2", aimType: "Admissions", count: 4 }],
         recordedBy: "u1",
         recordedByName: "Anshida",
         createdAt: "2026-12-21T10:00:00Z",
@@ -1461,6 +1464,9 @@ try {
     assert.equal(resolveAimTypeDisplay("Lead").cardMetricLabel, "Lead Collected")
     assert.equal(resolveAimTypeDisplay("Data").cardMetricLabel, "Data Collected")
     assert.equal(resolveAimTypeDisplay("Admissions").cardMetricLabel, "Admission Completed")
+    assert.equal(trackedCampaigns[0].allAims.length, 2)
+    assert.equal(trackedCampaigns[0].allAims[1].achieved, 4)
+    assert.equal(trackedCampaigns[0].allAims[1].pending, 6) // 10 - 4
     const campGraphPts = buildMarketingCampaignGraphPoints({
       rows: trackedCampaigns,
       selectedCampaignId: "camp-1",

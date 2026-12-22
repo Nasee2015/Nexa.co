@@ -1381,9 +1381,20 @@ export function resolveAimTypeDisplay(
   };
 }
 
+export interface ComputedCampaignAimProgress {
+  readonly id: string;
+  readonly aimType: string;
+  readonly aim: string;
+  readonly aimDisplay: ResolvedAimTypeDisplay;
+  readonly achieved: number;
+  readonly target: number | null;
+  readonly pending: number | null;
+}
+
 export interface ComputedMarketingCampaignRow {
   readonly campaign: CrmMarketingCampaignRecord;
   readonly aimDisplay: ResolvedAimTypeDisplay;
+  readonly allAims: readonly ComputedCampaignAimProgress[];
   readonly matchedLeadsCount: number;
   readonly reportedDataCollected: number;
   readonly totalDataCollected: number;
@@ -1500,10 +1511,55 @@ export function computeMarketingCampaignTracking(params: {
 
     const aimNumberMatch = campaign.aim.match(/\d+/);
     const aimTarget = aimNumberMatch ? Number(aimNumberMatch[0]) : null;
+    const primaryAchieved = aimDisplay.isAdmissionMetric
+      ? matchedAdmissions
+      : totalDataCollected;
     const pendingToAim =
-      aimTarget !== null
-        ? Math.max(0, aimTarget - (aimDisplay.isAdmissionMetric ? matchedAdmissions : totalDataCollected))
-        : null;
+      aimTarget !== null ? Math.max(0, aimTarget - primaryAchieved) : null;
+
+    const extraSumByAimId = new Map<string, number>();
+    for (const rep of campaignReports) {
+      for (const u of rep.aimUpdates ?? []) {
+        extraSumByAimId.set(u.aimId, (extraSumByAimId.get(u.aimId) ?? 0) + u.count);
+      }
+    }
+
+    const additionalProgress: ComputedCampaignAimProgress[] = (
+      campaign.additionalAims ?? []
+    ).map((extra) => {
+      const extraDisplay = resolveAimTypeDisplay(extra.aimType);
+      const loggedExtra = extraSumByAimId.get(extra.id) ?? 0;
+      const achieved = extraDisplay.isAdmissionMetric
+        ? Math.max(loggedExtra, matchedAdmissionsFromLeads)
+        : extraDisplay.baseType === "Lead" || extraDisplay.baseType === "Data"
+          ? Math.max(loggedExtra, matchedLeads.length)
+          : loggedExtra;
+      const targetMatch = extra.aim.match(/\d+/);
+      const target = targetMatch ? Number(targetMatch[0]) : null;
+      const pending = target !== null ? Math.max(0, target - achieved) : null;
+      return {
+        id: extra.id,
+        aimType: extra.aimType,
+        aim: extra.aim,
+        aimDisplay: extraDisplay,
+        achieved,
+        target,
+        pending,
+      };
+    });
+
+    const allAims: ComputedCampaignAimProgress[] = [
+      {
+        id: "primary",
+        aimType: campaign.aimType || "Admissions",
+        aim: campaign.aim,
+        aimDisplay,
+        achieved: primaryAchieved,
+        target: aimTarget,
+        pending: pendingToAim,
+      },
+      ...additionalProgress,
+    ];
 
     const leadCost =
       totalSpent > 0 && totalDataCollected > 0
@@ -1519,6 +1575,7 @@ export function computeMarketingCampaignTracking(params: {
     return {
       campaign,
       aimDisplay,
+      allAims,
       matchedLeadsCount: matchedLeads.length,
       reportedDataCollected: reportedCount,
       totalDataCollected,

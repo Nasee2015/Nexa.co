@@ -30,6 +30,8 @@ export type {
   CrmWorkAssignmentRecord,
   DemoLeaderboardPeriod,
   DemoSessionStatus,
+  MarketingCampaignAimItem,
+  MarketingCampaignAimReportUpdate,
   MarketingCampaignStatus,
   MarketingCampaignTypePreset,
   MarketingDateFilterPreset,

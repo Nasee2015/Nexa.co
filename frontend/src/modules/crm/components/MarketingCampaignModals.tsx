@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BarChart3, TrendingUp } from "lucide-react";
+import { BarChart3, Plus, Trash2, TrendingUp } from "lucide-react";
 import {
   Badge,
   Button,
@@ -30,6 +30,8 @@ import type {
   CrmLeadRecord,
   CrmLeadSource,
   CrmMarketingCampaignRecord,
+  MarketingCampaignAimItem,
+  MarketingCampaignAimReportUpdate,
   MarketingCampaignStatus,
   StaffAccountRecord,
 } from "@/types";
@@ -74,6 +76,36 @@ const AIM_TYPE_OPTIONS = [
   { key: "__custom__", label: "Other" },
 ] as const;
 
+interface EditableAimDraft {
+  id: string;
+  aimTypeOption: string;
+  countSubLabel: string;
+  customAimType: string;
+  aim: string;
+}
+
+function toEditableAimDraft(id: string, aimType: string | null | undefined, aim: string): EditableAimDraft {
+  const parsed = resolveAimTypeDisplay(aimType);
+  const aimTypeOption = parsed.baseType === "Other" ? "__custom__" : parsed.baseType;
+  return {
+    id,
+    aimTypeOption,
+    countSubLabel: parsed.baseType === "Count" ? parsed.subLabel : "",
+    customAimType: aimTypeOption === "__custom__" ? (aimType ?? "").trim() : "",
+    aim,
+  };
+}
+
+function resolveEditableAimTypeValue(draft: EditableAimDraft): string {
+  if (draft.aimTypeOption === "__custom__") {
+    return draft.customAimType.trim() || "Custom";
+  }
+  if (draft.aimTypeOption === "Count") {
+    return draft.countSubLabel.trim() ? `Count: ${draft.countSubLabel.trim()}` : "Count";
+  }
+  return draft.aimTypeOption;
+}
+
 const OBJECTIVE_SUGGESTIONS = [
   "Lead Generation",
   "Followers Increase",
@@ -110,16 +142,14 @@ const AddCampaignFormBody: React.FC<{
   const initialCustomType =
     editingCampaign && initialPresetType === "__custom__" ? editingCampaign.campaignType : "";
 
-  const initialAimParsed = resolveAimTypeDisplay(editingCampaign?.aimType);
-  const initialPresetAimType = editingCampaign
-    ? initialAimParsed.baseType === "Other"
-      ? "__custom__"
-      : initialAimParsed.baseType
-    : "Admissions";
-  const initialCountSubLabel =
-    editingCampaign && initialAimParsed.baseType === "Count" ? initialAimParsed.subLabel : "";
-  const initialCustomAimType =
-    editingCampaign && initialPresetAimType === "__custom__" ? editingCampaign.aimType : "";
+  const initialAimList: EditableAimDraft[] = editingCampaign
+    ? [
+        toEditableAimDraft("primary", editingCampaign.aimType, editingCampaign.aim),
+        ...(editingCampaign.additionalAims ?? []).map((extra) =>
+          toEditableAimDraft(extra.id, extra.aimType, extra.aim),
+        ),
+      ]
+    : [toEditableAimDraft("primary", "Admissions", "")];
 
   const [campaignTypeOption, setCampaignTypeOption] = React.useState<string>(initialPresetType);
   const [customCampaignType, setCustomCampaignType] = React.useState(initialCustomType);
@@ -150,10 +180,7 @@ const AddCampaignFormBody: React.FC<{
   const [objective, setObjective] = React.useState(
     editingCampaign?.objective ?? "Lead Generation",
   );
-  const [aimTypeOption, setAimTypeOption] = React.useState<string>(initialPresetAimType);
-  const [countSubLabel, setCountSubLabel] = React.useState(initialCountSubLabel);
-  const [customAimType, setCustomAimType] = React.useState(initialCustomAimType);
-  const [aim, setAim] = React.useState(editingCampaign?.aim ?? "");
+  const [aimDrafts, setAimDrafts] = React.useState<EditableAimDraft[]>(initialAimList);
   const [responsibleUserId, setResponsibleUserId] = React.useState(
     editingCampaign?.responsibleUserId ?? defaultResponsibleUserId ?? "",
   );
@@ -171,17 +198,30 @@ const AddCampaignFormBody: React.FC<{
       ? customCampaignType.trim() || "Custom Campaign"
       : campaignTypeOption;
 
-  const resolvedAimType =
-    aimTypeOption === "__custom__"
-      ? customAimType.trim() || "Custom"
-      : aimTypeOption === "Count"
-        ? countSubLabel.trim()
-          ? `Count: ${countSubLabel.trim()}`
-          : "Count"
-        : aimTypeOption;
-
   const isFollowersType = resolvedCampaignType.toLowerCase().includes("follower");
   const isBrandingType = resolvedCampaignType.toLowerCase().includes("brand");
+
+  const updateAimDraft = (idx: number, patch: Partial<EditableAimDraft>) => {
+    setAimDrafts((prev) => prev.map((d, i) => (i === idx ? { ...d, ...patch } : d)));
+  };
+
+  const handleAddExtraAim = () => {
+    setAimDrafts((prev) => [
+      ...prev,
+      {
+        id: `aim-${Date.now()}-${prev.length + 1}`,
+        aimTypeOption: "Count",
+        countSubLabel: "",
+        customAimType: "",
+        aim: "",
+      },
+    ]);
+  };
+
+  const handleRemoveExtraAim = (idx: number) => {
+    if (idx === 0) return;
+    setAimDrafts((prev) => prev.filter((_, i) => i !== idx));
+  };
 
   const staffOptions = React.useMemo(() => {
     const active = staffDirectory.filter((s) => s.accountStatus === "active");
@@ -237,6 +277,16 @@ const AddCampaignFormBody: React.FC<{
             ? normalizeLeadSourceName(sourceId.slice(5))
             : "");
 
+      const primaryAimDraft = aimDrafts[0] ?? toEditableAimDraft("primary", "Admissions", "");
+      const extraAimsPayload: MarketingCampaignAimItem[] = aimDrafts
+        .slice(1)
+        .filter((d) => d.aim.trim() || d.countSubLabel.trim() || d.customAimType.trim() || d.aimTypeOption)
+        .map((d) => ({
+          id: d.id,
+          aimType: resolveEditableAimTypeValue(d),
+          aim: d.aim.trim(),
+        }));
+
       const payload = {
         companyId,
         campaignName: campaignName.trim(),
@@ -251,8 +301,9 @@ const AddCampaignFormBody: React.FC<{
         numericalGoal: numericalGoal.trim() ? Math.round(Number(numericalGoal)) : null,
         targetRoi: Number(targetRoi) || 0,
         objective: objective.trim(),
-        aim: aim.trim(),
-        aimType: resolvedAimType,
+        aim: primaryAimDraft.aim.trim(),
+        aimType: resolveEditableAimTypeValue(primaryAimDraft),
+        additionalAims: extraAimsPayload,
         responsibleUserId: responsibleUserId || null,
         responsibleName: responsibleName.trim() || "Marketing Head",
       };
@@ -284,7 +335,7 @@ const AddCampaignFormBody: React.FC<{
                 onClick={() => {
                   setCampaignTypeOption(opt.key);
                   setObjective(opt.defaultObjective);
-                  setAimTypeOption(opt.defaultAimType);
+                  updateAimDraft(0, { aimTypeOption: opt.defaultAimType });
                 }}
                 className={cn(
                   "rounded-lg border px-2.5 py-2 text-[11px] font-semibold transition-colors",
@@ -397,82 +448,119 @@ const AddCampaignFormBody: React.FC<{
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>Objective</Label>
-          <input
-            type="text"
-            list="waytone-campaign-objectives"
-            value={objective}
-            onChange={(e) => setObjective(e.target.value)}
-            placeholder="Lead Generation / Followers / Branding"
-            className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus:border-primary focus:outline-none"
-          />
-          <datalist id="waytone-campaign-objectives">
-            {OBJECTIVE_SUGGESTIONS.map((item) => (
-              <option key={item} value={item} />
-            ))}
-          </datalist>
+      <div className="space-y-1.5">
+        <Label>Objective</Label>
+        <input
+          type="text"
+          list="waytone-campaign-objectives"
+          value={objective}
+          onChange={(e) => setObjective(e.target.value)}
+          placeholder="Lead Generation / Followers / Branding"
+          className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground focus:border-primary focus:outline-none"
+        />
+        <datalist id="waytone-campaign-objectives">
+          {OBJECTIVE_SUGGESTIONS.map((item) => (
+            <option key={item} value={item} />
+          ))}
+        </datalist>
+      </div>
+
+      {/* Multi-AIM Section (AIM #1 + "+ ADD AIM" for 2+ AIMs) */}
+      <div className="space-y-2.5 rounded-xl border border-border bg-secondary/20 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Label>Campaign AIMs ({aimDrafts.length})</Label>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleAddExtraAim}
+            className="h-7 gap-1 border-primary/40 bg-white px-2.5 text-[11px] font-semibold text-primary hover:bg-blue-50"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            ADD AIM
+          </Button>
         </div>
 
-        <div className="space-y-2">
-          <div className="space-y-1.5">
-            <Label>AIM Type</Label>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-              {AIM_TYPE_OPTIONS.map((opt) => {
-                const active = aimTypeOption === opt.key;
-                return (
+        <div className="space-y-2.5">
+          {aimDrafts.map((draft, idx) => (
+            <div
+              key={draft.id}
+              className="space-y-2 rounded-lg border border-border bg-white p-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-foreground">
+                  {idx === 0 ? "Primary AIM (#1)" : `Additional AIM (#${idx + 1})`}
+                </span>
+                {idx > 0 ? (
                   <button
-                    key={opt.key}
                     type="button"
-                    onClick={() => setAimTypeOption(opt.key)}
-                    className={cn(
-                      "rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors",
-                      active
-                        ? "border-primary bg-primary text-white"
-                        : "border-border bg-white text-foreground hover:bg-secondary",
-                    )}
+                    onClick={() => handleRemoveExtraAim(idx)}
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/10"
                   >
-                    {opt.label}
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                    Remove
                   </button>
-                );
-              })}
-            </div>
-            {aimTypeOption === "Count" ? (
-              <TextInputField
-                label="Count Sub (What to Count)"
-                placeholder="e.g. Followers, Subscribers, Brand Reach, Views"
-                value={countSubLabel}
-                onChange={setCountSubLabel}
-              />
-            ) : null}
-            {aimTypeOption === "__custom__" ? (
-              <TextInputField
-                label="Custom AIM Type"
-                required
-                placeholder="e.g. Demo Bookings / Registrations / Shares"
-                value={customAimType}
-                onChange={setCustomAimType}
-              />
-            ) : null}
-          </div>
+                ) : null}
+              </div>
 
-          <TextInputField
-            label="AIM Target / Goal"
-            placeholder={
-              aimTypeOption === "Lead"
-                ? "e.g. 200 leads"
-                : aimTypeOption === "Data"
-                  ? "e.g. 300 data entries"
-                  : aimTypeOption === "Count"
-                    ? `e.g. 1000 ${countSubLabel.trim() || (isFollowersType ? "followers" : "count")}`
-                    : aimTypeOption === "__custom__"
-                      ? `e.g. 50 ${customAimType.trim() || "target"}`
-                      : "e.g. 15 admissions"
-            }
-            value={aim}
-            onChange={setAim}
-          />
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                {AIM_TYPE_OPTIONS.map((opt) => {
+                  const active = draft.aimTypeOption === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => updateAimDraft(idx, { aimTypeOption: opt.key })}
+                      className={cn(
+                        "rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition-colors",
+                        active
+                          ? "border-primary bg-primary text-white"
+                          : "border-border bg-white text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {draft.aimTypeOption === "Count" ? (
+                <TextInputField
+                  label="Count Sub (What to Count)"
+                  placeholder="e.g. Followers, Subscribers, Brand Reach, Views"
+                  value={draft.countSubLabel}
+                  onChange={(val) => updateAimDraft(idx, { countSubLabel: val })}
+                />
+              ) : null}
+
+              {draft.aimTypeOption === "__custom__" ? (
+                <TextInputField
+                  label="Custom AIM Type"
+                  required
+                  placeholder="e.g. Demo Bookings / Registrations / Shares"
+                  value={draft.customAimType}
+                  onChange={(val) => updateAimDraft(idx, { customAimType: val })}
+                />
+              ) : null}
+
+              <TextInputField
+                label="AIM Target / Goal"
+                placeholder={
+                  draft.aimTypeOption === "Lead"
+                    ? "e.g. 200 leads"
+                    : draft.aimTypeOption === "Data"
+                      ? "e.g. 300 data entries"
+                      : draft.aimTypeOption === "Count"
+                        ? `e.g. 1000 ${draft.countSubLabel.trim() || (isFollowersType ? "followers" : "count")}`
+                        : draft.aimTypeOption === "__custom__"
+                          ? `e.g. 50 ${draft.customAimType.trim() || "target"}`
+                          : "e.g. 15 admissions"
+                }
+                value={draft.aim}
+                onChange={(val) => updateAimDraft(idx, { aim: val })}
+              />
+            </div>
+          ))}
         </div>
       </div>
 
@@ -602,6 +690,7 @@ const UpdateCampaignReportBody: React.FC<{
     selectedCampaign?.status ?? "Active",
   );
   const [notes, setNotes] = React.useState("");
+  const [extraAimCounts, setExtraAimCounts] = React.useState<Record<string, string>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -611,6 +700,7 @@ const UpdateCampaignReportBody: React.FC<{
     if (next) {
       setRoi(String(next.targetRoi));
       setStatus(next.status);
+      setExtraAimCounts({});
     }
   };
 
@@ -621,6 +711,16 @@ const UpdateCampaignReportBody: React.FC<{
       setError("Report Date is required.");
       return;
     }
+
+    const aimUpdates: MarketingCampaignAimReportUpdate[] = (
+      selectedCampaign?.additionalAims ?? []
+    )
+      .map((extra) => ({
+        aimId: extra.id,
+        aimType: extra.aimType,
+        count: Math.max(0, Math.round(Number(extraAimCounts[extra.id] ?? 0) || 0)),
+      }))
+      .filter((item) => item.count > 0);
 
     setIsSubmitting(true);
     setError(null);
@@ -635,6 +735,7 @@ const UpdateCampaignReportBody: React.FC<{
         roi: Number(roi) || 0,
         status,
         notes: notes.trim(),
+        aimUpdates,
       });
       onClose();
       onSuccess();
@@ -734,6 +835,32 @@ const UpdateCampaignReportBody: React.FC<{
           onChange={setRoi}
         />
       </div>
+
+      {(selectedCampaign?.additionalAims?.length ?? 0) > 0 ? (
+        <div className="space-y-2 rounded-lg border border-border bg-secondary/20 p-2.5">
+          <p className="text-[11px] font-semibold text-foreground">
+            Additional AIM Updates
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {selectedCampaign!.additionalAims.map((extra, idx) => {
+              const disp = resolveAimTypeDisplay(extra.aimType);
+              return (
+                <NumberInputField
+                  key={extra.id}
+                  label={`AIM #${idx + 2}: ${disp.cardMetricLabel}`}
+                  min={0}
+                  step={1}
+                  placeholder={extra.aim ? `Target: ${extra.aim}` : "0"}
+                  value={extraAimCounts[extra.id] ?? ""}
+                  onChange={(val) =>
+                    setExtraAimCounts((prev) => ({ ...prev, [extra.id]: val }))
+                  }
+                />
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <TextareaField
         label="Report Notes (Optional)"
@@ -944,6 +1071,39 @@ export const CampaignDetailedReportModal: React.FC<CampaignDetailedReportModalPr
               </strong>
             </div>
           </div>
+
+          {row.allAims.length > 1 ? (
+            <div className="space-y-1.5 rounded-lg border border-border bg-secondary/20 p-3">
+              <p className="text-xs font-semibold text-foreground">
+                All Campaign AIMs ({row.allAims.length})
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {row.allAims.map((a, idx) => (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between gap-2 rounded-md border border-border bg-white px-2.5 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">
+                        AIM #{idx + 1}: {a.aimDisplay.cardMetricLabel}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Target: {a.aim || "Not set"}
+                      </p>
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <p className="font-bold text-primary">{a.achieved}</p>
+                      {a.pending !== null ? (
+                        <p className="text-[10px] font-medium text-amber-700">
+                          {a.pending} pending
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {/* Day-by-Day Update Graph */}
           <div className="space-y-2.5 rounded-xl border border-border bg-secondary/20 p-3">
