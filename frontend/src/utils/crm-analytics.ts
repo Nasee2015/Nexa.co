@@ -1974,3 +1974,181 @@ export function buildMarketingCampaignPeriodChartSeries(params: {
 
   return { chartType, startIso, endIso, points };
 }
+
+export interface MarketingOverviewMetrics {
+  readonly totalLeads: number;
+  readonly unassignedLeadsCount: number;
+  readonly isLowUnassignedLeads: boolean;
+  readonly newLeads: number;
+  readonly assignedLeads: number;
+  readonly totalCalls: number;
+  readonly connectedCalls: number;
+  readonly pendingFollowups: number;
+  readonly demoBookings: number;
+  readonly admissions: number;
+  readonly lostLeads: number;
+  readonly activeCampaigns: number;
+  readonly conversionRate: number;
+  readonly followupCompletionRate: number;
+  readonly demoConversionRate: number;
+}
+
+const NON_CONNECTED_CALL_OUTCOMES = new Set([
+  "busy",
+  "switch off",
+  "call not responding",
+  "call not attending",
+  "call not connected",
+  "not connected",
+  "no answer",
+  "unreachable",
+  "failed",
+  "not_connected",
+]);
+
+export function isConnectedMarketingCallLog(
+  call: CrmCallLogRecord,
+  lead?: CrmLeadRecord,
+): boolean {
+  const outcomeLower = call.outcome.trim().toLowerCase();
+  if (outcomeLower === "connected") return true;
+  if (NON_CONNECTED_CALL_OUTCOMES.has(outcomeLower)) return false;
+  if (outcomeLower.length > 0) return true;
+  if (!lead) return false;
+  const canonical = resolveLeadCanonicalStage(lead);
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+  return canonical !== "New Enquiry" && !stuckSet.has(canonical);
+}
+
+export function computeMarketingOverviewMetrics(params: {
+  staffScopedLeads: readonly CrmLeadRecord[];
+  allLeads?: readonly CrmLeadRecord[];
+  unassignedLeadsCount: number;
+  filteredCalls: readonly CrmCallLogRecord[];
+  filteredFollowups: readonly CrmFollowupItem[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+  campaigns: readonly CrmMarketingCampaignRecord[];
+  startIso: string;
+  endIso: string;
+  selectedStaffId: string;
+}): MarketingOverviewMetrics {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+  const inRange = (value: string | null | undefined) => {
+    const day = toIsoDay(value);
+    return Boolean(day) && day >= start && day <= end;
+  };
+
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
+  const scopedLeadMap = new Map(params.staffScopedLeads.map((l) => [l.id, l]));
+  const lookupLeadMap = new Map((params.allLeads ?? params.staffScopedLeads).map((l) => [l.id, l]));
+
+  const totalLeads = params.staffScopedLeads.length;
+  const newLeads = params.staffScopedLeads.filter(
+    (l) => resolveLeadCanonicalStage(l) === "New Enquiry",
+  ).length;
+  const assignedLeads = params.staffScopedLeads.filter((l) => Boolean(l.assignedTo)).length;
+  const totalCalls = params.filteredCalls.length;
+  const connectedCalls = params.filteredCalls.filter((c) =>
+    isConnectedMarketingCallLog(c, lookupLeadMap.get(c.leadId)),
+  ).length;
+
+  // Pending Follow-ups = Processing Stage count (Follow-up, Demo Booked, Demo Completed, Interest)
+  const pendingFollowups = params.staffScopedLeads.filter((l) =>
+    processingSet.has(resolveLeadCanonicalStage(l)),
+  ).length;
+
+  // Demo Bookings = Pending For Demo class (Demo Booked stage or active Scheduled/In Progress/Rescheduled demo)
+  const pendingDemoLeadIds = new Set<string>();
+  for (const l of params.staffScopedLeads) {
+    if (resolveLeadCanonicalStage(l) === "Demo Booked") {
+      pendingDemoLeadIds.add(l.id);
+    }
+  }
+  for (const d of params.demos) {
+    if (
+      d.status !== "Scheduled" &&
+      d.status !== "In Progress" &&
+      d.status !== "Rescheduled"
+    ) {
+      continue;
+    }
+    const belongsToStaff =
+      params.selectedStaffId === "all"
+        ? scopedLeadMap.has(d.leadId) || !d.leadId
+        : scopedLeadMap.has(d.leadId) || d.counsellorId === params.selectedStaffId;
+    if (!belongsToStaff) continue;
+    const lead = lookupLeadMap.get(d.leadId);
+    if (lead) {
+      const canonical = resolveLeadCanonicalStage(lead);
+      if (canonical === "Admission" || deadSet.has(canonical)) continue;
+    }
+    pendingDemoLeadIds.add(d.leadId);
+  }
+  const demoBookings = pendingDemoLeadIds.size;
+
+  // Admissions in period & staff scope
+  const admissionLeadIds = new Set<string>();
+  for (const a of params.admissions) {
+    if (!inRange(a.confirmedAt || a.paymentDate)) continue;
+    if (
+      params.selectedStaffId === "all" ||
+      scopedLeadMap.has(a.leadId) ||
+      a.counsellorId === params.selectedStaffId
+    ) {
+      admissionLeadIds.add(a.leadId);
+    }
+  }
+  for (const l of params.staffScopedLeads) {
+    if (
+      resolveLeadCanonicalStage(l) === "Admission" &&
+      inRange(l.updatedAt || l.enquiryDate || l.createdAt)
+    ) {
+      admissionLeadIds.add(l.id);
+    }
+  }
+  const admissions = admissionLeadIds.size;
+
+  // Lost Leads = Dead End Stage (Wrong Lead, Not Interested, Lost) in period & staff scope
+  const calledLeadIds = new Set(params.filteredCalls.map((c) => c.leadId));
+  const lostLeads = params.staffScopedLeads.filter((l) => {
+    const canonical = resolveLeadCanonicalStage(l);
+    const isDead = deadSet.has(canonical) || l.status === "Lost";
+    if (!isDead) return false;
+    return (
+      inRange(l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt) ||
+      calledLeadIds.has(l.id)
+    );
+  }).length;
+
+  const activeCampaigns = params.campaigns.filter((c) => c.status === "Active").length;
+
+  const completedFollowupLeads = new Set(
+    params.filteredFollowups.filter((f) => f.status === "Completed").map((f) => f.leadId),
+  ).size;
+  const uniqueFollowupLeads = new Set(params.filteredFollowups.map((f) => f.leadId)).size;
+
+  return {
+    totalLeads,
+    unassignedLeadsCount: params.unassignedLeadsCount,
+    isLowUnassignedLeads: params.unassignedLeadsCount < 200,
+    newLeads,
+    assignedLeads,
+    totalCalls,
+    connectedCalls,
+    pendingFollowups,
+    demoBookings,
+    admissions,
+    lostLeads,
+    activeCampaigns,
+    conversionRate: totalLeads > 0 ? Math.min(100, Math.round((admissions / totalLeads) * 100)) : 0,
+    followupCompletionRate:
+      uniqueFollowupLeads > 0
+        ? Math.round((completedFollowupLeads / uniqueFollowupLeads) * 100)
+        : 0,
+    demoConversionRate:
+      demoBookings > 0 ? Math.min(100, Math.round((admissions / demoBookings) * 100)) : 0,
+  };
+}

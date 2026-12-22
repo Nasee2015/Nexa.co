@@ -6,10 +6,10 @@ import {
   BookOpen,
   Calendar,
   CalendarCheck,
-  CheckCircle2,
   ClipboardList,
   Clock,
   Layers,
+  Megaphone,
   PhoneCall,
   Plus,
   RefreshCw,
@@ -36,6 +36,7 @@ import {
   LoadingState,
   PageHeader,
   PriorityBadge,
+  SelectField,
   StatusBadge,
   type DataTableColumn,
 } from "@/components";
@@ -221,15 +222,61 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
     }
   };
 
-  const overviewCards = [
-    { label: "Total Leads", value: data.overview.totalLeads, icon: Users },
-    { label: "Unassigned Leads", value: data.unassignedLeads.length, icon: UserPlus },
-    { label: "Total Calls", value: data.overview.totalCalls, icon: PhoneCall },
-    { label: "Connected Calls", value: data.overview.connectedCalls, icon: CheckCircle2 },
-    { label: "Pending Follow-ups", value: data.overview.pendingFollowups, icon: Clock },
-    { label: "Demo Bookings", value: data.overview.demoBookings, icon: CalendarCheck },
-    { label: "Admissions", value: data.overview.admissions, icon: Award },
-    { label: "Lost Leads", value: data.overview.lostLeads, icon: XCircle },
+  const overviewCards: Array<{
+    readonly label: string;
+    readonly subtitle?: string;
+    readonly value: number;
+    readonly icon: React.ComponentType<{ className?: string }>;
+    readonly isAlert?: boolean;
+    readonly alertLabel?: string;
+  }> = [
+    {
+      label: "Total Leads",
+      subtitle: "Full Lead Count",
+      value: data.overview.totalLeads,
+      icon: Users,
+    },
+    {
+      label: "Unassigned Leads",
+      subtitle: data.overview.isLowUnassignedLeads ? "Under 200 threshold" : "Ready to assign",
+      value: data.overview.unassignedLeadsCount,
+      icon: UserPlus,
+      isAlert: data.overview.isLowUnassignedLeads,
+      alertLabel: data.overview.isLowUnassignedLeads ? "Low Lead" : undefined,
+    },
+    {
+      label: "Total Connected Calls",
+      value: data.overview.connectedCalls,
+      icon: PhoneCall,
+    },
+    {
+      label: "Pending Follow-ups",
+      subtitle: "Processing stage",
+      value: data.overview.pendingFollowups,
+      icon: Clock,
+    },
+    {
+      label: "Demo Bookings",
+      subtitle: "Pending for demo class",
+      value: data.overview.demoBookings,
+      icon: CalendarCheck,
+    },
+    {
+      label: "Admissions",
+      value: data.overview.admissions,
+      icon: Award,
+    },
+    {
+      label: "Lost Leads",
+      subtitle: "Dead lead stage",
+      value: data.overview.lostLeads,
+      icon: XCircle,
+    },
+    {
+      label: "Active Marketing Campaigns",
+      value: data.overview.activeCampaigns,
+      icon: Megaphone,
+    },
   ];
 
   const comparisonColumns: DataTableColumn<StaffComparisonRow>[] = [
@@ -684,29 +731,42 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
               ))}
             </div>
 
-            {data.datePreset === "custom" ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <Input
-                  type="date"
-                  aria-label="Custom start date"
-                  value={data.customStartDate}
-                  onChange={(e) => data.setCustomStartDate(e.target.value)}
-                  className="h-8 w-36"
-                />
-                <span className="text-muted-foreground">to</span>
-                <Input
-                  type="date"
-                  aria-label="Custom end date"
-                  value={data.customEndDate}
-                  onChange={(e) => data.setCustomEndDate(e.target.value)}
-                  className="h-8 w-36"
-                />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-foreground">Select Staff:</span>
+                <div className="w-44">
+                  <SelectField
+                    value={data.selectedStaffId}
+                    onChange={data.setSelectedStaffId}
+                    options={data.staffFilterOptions}
+                  />
+                </div>
               </div>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
-              </span>
-            )}
+
+              {data.datePreset === "custom" ? (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Input
+                    type="date"
+                    aria-label="Custom start date"
+                    value={data.customStartDate}
+                    onChange={(e) => data.setCustomStartDate(e.target.value)}
+                    className="h-8 w-36"
+                  />
+                  <span className="text-muted-foreground">to</span>
+                  <Input
+                    type="date"
+                    aria-label="Custom end date"
+                    value={data.customEndDate}
+                    onChange={(e) => data.setCustomEndDate(e.target.value)}
+                    className="h-8 w-36"
+                  />
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  {formatDate(data.dateBounds.startIso)} – {formatDate(data.dateBounds.endIso)}
+                </span>
+              )}
+            </div>
           </CardContent>
         </Card>
       ) : null}
@@ -724,19 +784,66 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
               >
                 {overviewCards.map((item) => {
                   const Icon = item.icon;
+                  const isAlert = Boolean(item.isAlert);
                   return (
-                    <Card key={item.label} className="border-border bg-white shadow-2xs">
+                    <Card
+                      key={item.label}
+                      className={
+                        isAlert
+                          ? "border-red-300 bg-red-50/90 shadow-2xs"
+                          : "border-border bg-white shadow-2xs"
+                      }
+                    >
                       <CardContent className="px-3.5 py-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-[11px] font-medium text-muted-foreground">
-                              {item.label}
-                            </p>
-                            <p className="text-xl font-bold leading-tight text-foreground tabular-nums">
+                            <div className="flex items-center gap-1.5">
+                              <p
+                                className={
+                                  isAlert
+                                    ? "truncate text-[11px] font-semibold text-red-700"
+                                    : "truncate text-[11px] font-medium text-muted-foreground"
+                                }
+                              >
+                                {item.label}
+                              </p>
+                              {item.alertLabel ? (
+                                <Badge
+                                  variant="destructive"
+                                  className="px-1.5 py-0 text-[10px] leading-4"
+                                >
+                                  {item.alertLabel}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p
+                              className={
+                                isAlert
+                                  ? "text-xl font-bold leading-tight text-red-700 tabular-nums"
+                                  : "text-xl font-bold leading-tight text-foreground tabular-nums"
+                              }
+                            >
                               {item.value}
                             </p>
+                            {item.subtitle ? (
+                              <p
+                                className={
+                                  isAlert
+                                    ? "truncate text-[10px] font-medium text-red-600"
+                                    : "truncate text-[10px] text-muted-foreground"
+                                }
+                              >
+                                {item.subtitle}
+                              </p>
+                            ) : null}
                           </div>
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary">
+                          <span
+                            className={
+                              isAlert
+                                ? "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-red-200 bg-red-100 text-red-700"
+                                : "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-secondary text-primary"
+                            }
+                          >
                             <Icon className="h-4 w-4" aria-hidden="true" />
                           </span>
                         </div>

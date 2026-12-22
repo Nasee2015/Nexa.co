@@ -16,7 +16,15 @@ import type {
   MarketingDateFilterPreset,
   StaffAccountRecord,
 } from "@/types";
-import { getTodayIstIso, normalizeErrorMessage, toIstDateIso } from "@/utils";
+import {
+  computeMarketingOverviewMetrics,
+  getTodayIstIso,
+  isConnectedMarketingCallLog,
+  normalizeErrorMessage,
+  resolveLeadCanonicalStage,
+  toIstDateIso,
+  WAYTONE_DEAD_END_STAGES,
+} from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
 import { useCrmWorkspace } from "./use-crm";
@@ -97,6 +105,7 @@ export function useMarketingHeadData() {
   const [datePreset, setDatePreset] = useState<MarketingDateFilterPreset>("this_month");
   const [customStartDate, setCustomStartDate] = useState<string>(todayIso);
   const [customEndDate, setCustomEndDate] = useState<string>(todayIso);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>("all");
 
   const [teamMembers, setTeamMembers] = useState<CrmTeamMemberRecord[]>([]);
   const [leadCounsellors, setLeadCounsellors] = useState<CrmLeadCounsellorRecord[]>([]);
@@ -237,99 +246,159 @@ export function useMarketingHeadData() {
     });
   }, [currentRole, currentUserId, leadCounsellorsMap, teamMembers.length, teamUserIds, workspace.leads]);
 
-  const unassignedLeads: CrmLeadRecord[] = useMemo(
-    () =>
-      workspace.leads.filter(
-        (lead) =>
-          !lead.assignedTo &&
-          lead.status !== "Lost" &&
-          lead.status !== "Converted" &&
-          lead.status !== "Archived",
-      ),
+  const staffFilterOptions = useMemo(
+    () => [
+      { value: "all", label: "All Staff" },
+      ...assignableCounsellors.map((s) => ({
+        value: s.userId,
+        label: s.fullName,
+      })),
+    ],
+    [assignableCounsellors],
+  );
+
+  const isLeadOwnedByStaff = useCallback(
+    (lead: CrmLeadRecord, uid: string) =>
+      lead.assignedTo === uid ||
+      (leadCounsellorsMap.get(lead.id) ?? []).some((m) => m.counsellorUserId === uid),
+    [leadCounsellorsMap],
+  );
+
+  const unassignedLeads: CrmLeadRecord[] = useMemo(() => {
+    const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
+    return workspace.leads.filter((lead) => {
+      if (
+        lead.assignedTo ||
+        lead.status === "Lost" ||
+        lead.status === "Converted" ||
+        lead.status === "Archived"
+      ) {
+        return false;
+      }
+      const canonical = resolveLeadCanonicalStage(lead);
+      return !deadSet.has(canonical) && canonical !== "Admission";
+    });
+  }, [workspace.leads]);
+
+  const staffScopedLeads: CrmLeadRecord[] = useMemo(() => {
+    if (selectedStaffId === "all") return teamLeads;
+    return teamLeads.filter((l) => isLeadOwnedByStaff(l, selectedStaffId));
+  }, [isLeadOwnedByStaff, selectedStaffId, teamLeads]);
+
+  const leadMapAll = useMemo(
+    () => new Map(workspace.leads.map((l) => [l.id, l])),
     [workspace.leads],
   );
 
   const filteredLeads = useMemo(
     () =>
-      teamLeads.filter((l) =>
+      staffScopedLeads.filter((l) =>
         isIsoWithinRange(l.enquiryDate || l.createdAt, dateBounds.startIso, dateBounds.endIso),
       ),
-    [dateBounds.endIso, dateBounds.startIso, teamLeads],
+    [dateBounds.endIso, dateBounds.startIso, staffScopedLeads],
   );
 
   const filteredCalls = useMemo(
     () =>
-      roleOps.callLogs.filter(
-        (c) =>
-          isIsoWithinRange(c.interactionDate, dateBounds.startIso, dateBounds.endIso) &&
-          (currentRole !== "marketing_manager" || !c.employeeId || teamUserIds.has(c.employeeId)),
-      ),
-    [currentRole, dateBounds.endIso, dateBounds.startIso, roleOps.callLogs, teamUserIds],
+      roleOps.callLogs.filter((c) => {
+        if (!isIsoWithinRange(c.interactionDate, dateBounds.startIso, dateBounds.endIso)) {
+          return false;
+        }
+        if (
+          currentRole === "marketing_manager" &&
+          c.employeeId &&
+          !teamUserIds.has(c.employeeId)
+        ) {
+          return false;
+        }
+        if (selectedStaffId === "all") return true;
+        if (c.employeeId === selectedStaffId) return true;
+        const lead = leadMapAll.get(c.leadId);
+        return Boolean(lead && isLeadOwnedByStaff(lead, selectedStaffId));
+      }),
+    [
+      currentRole,
+      dateBounds.endIso,
+      dateBounds.startIso,
+      isLeadOwnedByStaff,
+      leadMapAll,
+      roleOps.callLogs,
+      selectedStaffId,
+      teamUserIds,
+    ],
   );
 
   const filteredFollowups = useMemo(
     () =>
-      workspace.followups.filter((f) =>
-        isIsoWithinRange(f.followupDate, dateBounds.startIso, dateBounds.endIso),
-      ),
-    [dateBounds.endIso, dateBounds.startIso, workspace.followups],
+      workspace.followups.filter((f) => {
+        if (!isIsoWithinRange(f.followupDate, dateBounds.startIso, dateBounds.endIso)) {
+          return false;
+        }
+        if (selectedStaffId === "all") return true;
+        if (f.assignedTo === selectedStaffId) return true;
+        const lead = leadMapAll.get(f.leadId);
+        return Boolean(lead && isLeadOwnedByStaff(lead, selectedStaffId));
+      }),
+    [
+      dateBounds.endIso,
+      dateBounds.startIso,
+      isLeadOwnedByStaff,
+      leadMapAll,
+      selectedStaffId,
+      workspace.followups,
+    ],
   );
 
   const filteredDemos = useMemo(
     () =>
-      roleOps.demos.filter((d) =>
-        isIsoWithinRange(d.scheduledDate, dateBounds.startIso, dateBounds.endIso),
-      ),
-    [dateBounds.endIso, dateBounds.startIso, roleOps.demos],
+      roleOps.demos.filter((d) => {
+        if (!isIsoWithinRange(d.scheduledDate, dateBounds.startIso, dateBounds.endIso)) {
+          return false;
+        }
+        if (selectedStaffId === "all") return true;
+        if (d.counsellorId === selectedStaffId) return true;
+        const lead = leadMapAll.get(d.leadId);
+        return Boolean(lead && isLeadOwnedByStaff(lead, selectedStaffId));
+      }),
+    [
+      dateBounds.endIso,
+      dateBounds.startIso,
+      isLeadOwnedByStaff,
+      leadMapAll,
+      roleOps.demos,
+      selectedStaffId,
+    ],
   );
 
-  const overview = useMemo(() => {
-    const newLeads = filteredLeads.filter((l) => l.stageName === "New Enquiry").length;
-    const assignedLeads = filteredLeads.filter((l) => Boolean(l.assignedTo)).length;
-    const totalCalls = filteredCalls.length;
-    const connectedCalls = filteredCalls.filter(
-      (c) => c.outcome.trim().toLowerCase() === "connected",
-    ).length;
-    const pendingFollowups = new Set(
-      filteredFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
-    ).size;
-    const completedFollowupLeads = new Set(
-      filteredFollowups.filter((f) => f.status === "Completed").map((f) => f.leadId),
-    ).size;
-    const uniqueFollowupLeads = new Set(filteredFollowups.map((f) => f.leadId)).size;
-    const demoBookings = new Set([
-      ...filteredDemos.map((d) => d.leadId),
-      ...filteredLeads
-        .filter((l) => l.stageName === "Demo Booked" || l.stageName === "Demo Completed")
-        .map((l) => l.id),
-    ]).size;
-    const admissions = filteredLeads.filter(
-      (l) => l.status === "Converted" || l.stageName === "Admission",
-    ).length;
-    const lostLeads = filteredLeads.filter(
-      (l) => l.status === "Lost" || l.stageName === "Lost",
-    ).length;
-
-    return {
-      totalLeads: filteredLeads.length,
-      newLeads,
-      assignedLeads,
-      totalCalls,
-      connectedCalls,
-      pendingFollowups,
-      demoBookings,
-      admissions,
-      lostLeads,
-      conversionRate:
-        filteredLeads.length > 0 ? Math.round((admissions / filteredLeads.length) * 100) : 0,
-      followupCompletionRate:
-        uniqueFollowupLeads > 0
-          ? Math.round((completedFollowupLeads / uniqueFollowupLeads) * 100)
-          : 0,
-      demoConversionRate:
-        demoBookings > 0 ? Math.min(100, Math.round((admissions / demoBookings) * 100)) : 0,
-    };
-  }, [filteredCalls, filteredDemos, filteredFollowups, filteredLeads]);
+  const overview = useMemo(
+    () =>
+      computeMarketingOverviewMetrics({
+        staffScopedLeads,
+        allLeads: workspace.leads,
+        unassignedLeadsCount: unassignedLeads.length,
+        filteredCalls,
+        filteredFollowups,
+        demos: roleOps.demos,
+        admissions: roleOps.admissions,
+        campaigns,
+        startIso: dateBounds.startIso,
+        endIso: dateBounds.endIso,
+        selectedStaffId,
+      }),
+    [
+      campaigns,
+      dateBounds.endIso,
+      dateBounds.startIso,
+      filteredCalls,
+      filteredFollowups,
+      roleOps.admissions,
+      roleOps.demos,
+      selectedStaffId,
+      staffScopedLeads,
+      unassignedLeads.length,
+      workspace.leads,
+    ],
+  );
 
   const staffComparison: StaffComparisonRow[] = useMemo(() => {
     const pointsMap = new Map(roleOps.leaderboard.map((e) => [e.userId, e.totalPoints]));
@@ -342,8 +411,8 @@ export function useMarketingHeadData() {
           return (leadCounsellorsMap.get(l.id) ?? []).some((m) => m.counsellorUserId === uid);
         });
         const memberCalls = filteredCalls.filter((c) => c.employeeId === uid);
-        const connectedCalls = memberCalls.filter(
-          (c) => c.outcome.trim().toLowerCase() === "connected",
+        const connectedCalls = memberCalls.filter((c) =>
+          isConnectedMarketingCallLog(c, leadMapAll.get(c.leadId)),
         ).length;
         const memberFollowups = filteredFollowups.filter((f) => f.assignedTo === uid);
         const pendingFollowups = new Set(
@@ -378,6 +447,7 @@ export function useMarketingHeadData() {
     filteredFollowups,
     filteredLeads,
     leadCounsellorsMap,
+    leadMapAll,
     roleOps.leaderboard,
   ]);
 
@@ -441,9 +511,13 @@ export function useMarketingHeadData() {
     customEndDate,
     setCustomEndDate,
     dateBounds,
+    selectedStaffId,
+    setSelectedStaffId,
+    staffFilterOptions,
     authorizedCounsellors,
     assignableCounsellors,
     teamLeads,
+    staffScopedLeads,
     unassignedLeads,
     filteredLeads,
     filteredCalls,

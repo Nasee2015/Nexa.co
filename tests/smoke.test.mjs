@@ -58,6 +58,7 @@ try {
     buildWhatsAppFollowupUrl,
     buildCounsellorTodayReportText,
     buildCounsellorReportSeries,
+    computeMarketingOverviewMetrics,
     buildMarketingCampaignGraphPoints,
     buildMarketingCampaignPeriodChartSeries,
     computeMarketingCampaignTracking,
@@ -1502,6 +1503,71 @@ try {
     assert.equal(campGraphPts.length, 1)
     assert.equal(campGraphPts[0].leadCost, 100)
     assert.equal(campGraphPts[0].roas, 4)
+  })
+
+  await test("Marketing Head overview KPIs, staff filter, Low Lead alert (<200), Processing Follow-ups, Pending Demo Bookings & Dead Stage", async () => {
+    const sampleLeads = [
+      { id: "m1", parentName: "P1", studentName: "S1", primaryPhone: "9876500001", stageName: "Follow-up", status: "Active", assignedTo: "u1", enquiryDate: "2026-12-10", updatedAt: "2026-12-22T05:00:00Z", createdAt: "2026-12-10T05:00:00Z" },
+      { id: "m2", parentName: "P2", studentName: "S2", primaryPhone: "9876500002", stageName: "Demo Booked", status: "Active", assignedTo: "u1", enquiryDate: "2026-12-11", updatedAt: "2026-12-22T06:00:00Z", createdAt: "2026-12-11T05:00:00Z" },
+      { id: "m3", parentName: "P3", studentName: "S3", primaryPhone: "9876500003", stageName: "Demo Completed", status: "Active", assignedTo: "u2", enquiryDate: "2026-12-12", updatedAt: "2026-12-22T07:00:00Z", createdAt: "2026-12-12T05:00:00Z" },
+      { id: "m4", parentName: "P4", studentName: "S4", primaryPhone: "9876500004", stageName: "Admission", status: "Converted", assignedTo: "u1", enquiryDate: "2026-12-08", updatedAt: "2026-12-22T08:00:00Z", createdAt: "2026-12-08T05:00:00Z" },
+      { id: "m5", parentName: "P5", studentName: "S5", primaryPhone: "9876500005", stageName: "Not Interested", status: "Lost", assignedTo: "u2", enquiryDate: "2026-12-09", updatedAt: "2026-12-22T09:00:00Z", createdAt: "2026-12-09T05:00:00Z" },
+    ]
+    const calls = [
+      { id: "c1", leadId: "m1", employeeId: "u1", interactionDate: "2026-12-22T05:30:00Z", outcome: "Follow-up" },
+      { id: "c2", leadId: "m2", employeeId: "u1", interactionDate: "2026-12-22T06:30:00Z", outcome: "Connected" },
+      { id: "c3", leadId: "m3", employeeId: "u2", interactionDate: "2026-12-22T07:30:00Z", outcome: "Busy" },
+    ]
+    const allStaff = computeMarketingOverviewMetrics({
+      staffScopedLeads: sampleLeads,
+      allLeads: sampleLeads,
+      unassignedLeadsCount: 150,
+      filteredCalls: calls,
+      filteredFollowups: [],
+      demos: [
+        { id: "d1", leadId: "m2", counsellorId: "u1", status: "Scheduled", scheduledDate: "2026-12-23" },
+        { id: "d2", leadId: "m3", counsellorId: "u2", status: "Completed", scheduledDate: "2026-12-21" },
+      ],
+      admissions: [
+        { id: "a1", leadId: "m4", counsellorId: "u1", confirmedAt: "2026-12-22", paymentDate: "2026-12-22", paidAmount: 5000, packageAmount: 5000 },
+      ],
+      campaigns: [
+        { id: "mc1", status: "Active" },
+        { id: "mc2", status: "Inactive" },
+      ],
+      startIso: "2026-12-22",
+      endIso: "2026-12-22",
+      selectedStaffId: "all",
+    })
+    assert.equal(allStaff.totalLeads, 5)
+    assert.equal(allStaff.isLowUnassignedLeads, true)
+    assert.equal(allStaff.connectedCalls, 2) // Follow-up + Connected; Busy excluded
+    assert.equal(allStaff.pendingFollowups, 3) // Follow-up + Demo Booked + Demo Completed (Processing Stage)
+    assert.equal(allStaff.demoBookings, 1) // Only m2 Pending For Demo class (m3 already Completed)
+    assert.equal(allStaff.admissions, 1)
+    assert.equal(allStaff.lostLeads, 1) // Not Interested (Dead lead stage)
+    assert.equal(allStaff.activeCampaigns, 1)
+
+    const highPool = computeMarketingOverviewMetrics({
+      staffScopedLeads: sampleLeads.filter((l) => l.assignedTo === "u2"),
+      allLeads: sampleLeads,
+      unassignedLeadsCount: 250,
+      filteredCalls: calls.filter((c) => c.employeeId === "u2"),
+      filteredFollowups: [],
+      demos: [],
+      admissions: [],
+      campaigns: [{ id: "mc1", status: "Active" }],
+      startIso: "2026-12-22",
+      endIso: "2026-12-22",
+      selectedStaffId: "u2",
+    })
+    assert.equal(highPool.totalLeads, 2)
+    assert.equal(highPool.isLowUnassignedLeads, false)
+    assert.equal(highPool.connectedCalls, 0)
+    assert.equal(highPool.pendingFollowups, 1)
+    assert.equal(highPool.demoBookings, 0)
+    assert.equal(highPool.admissions, 0)
+    assert.equal(highPool.lostLeads, 1)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)
