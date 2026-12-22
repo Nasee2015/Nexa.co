@@ -19,9 +19,12 @@ import {
 } from "@/components";
 import {
   createMarketingCampaign,
+  normalizeLeadSourceName,
   recordMarketingCampaignReportUpdate,
+  resolveSourceSelectionToId,
   updateMarketingCampaign,
 } from "@/services";
+import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import type {
   CrmAdmissionRecord,
   CrmLeadRecord,
@@ -158,6 +161,8 @@ const AddCampaignFormBody: React.FC<{
     editingCampaign?.responsibleName ?? defaultResponsibleName,
   );
   const [sourceId, setSourceId] = React.useState(editingCampaign?.sourceId ?? "");
+  const [customSourceName, setCustomSourceName] = React.useState("");
+  const [localCreatedSources, setLocalCreatedSources] = React.useState<CrmLeadSource[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -186,14 +191,6 @@ const AddCampaignFormBody: React.FC<{
     ];
   }, [staffDirectory]);
 
-  const sourceOptions = React.useMemo(
-    () => [
-      { value: "", label: "Auto-match by Campaign Name / Manual Only" },
-      ...sources.map((s) => ({ value: s.id, label: s.name })),
-    ],
-    [sources],
-  );
-
   const handleStaffChange = (uid: string) => {
     setResponsibleUserId(uid);
     const matched = staffDirectory.find((s) => s.userId === uid);
@@ -217,18 +214,35 @@ const AddCampaignFormBody: React.FC<{
       setError("Ending Date cannot be before Starting Date.");
       return;
     }
-
-    const matchedSource = sources.find((s) => s.id === sourceId);
+    if (sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
+      setError("Please enter the custom Lead Source name.");
+      return;
+    }
 
     setIsSubmitting(true);
     setError(null);
     try {
+      const resolvedSourceId = sourceId
+        ? await resolveSourceSelectionToId(companyId, sourceId, customSourceName)
+        : null;
+      const allSources = [...sources, ...localCreatedSources];
+      const matchedSource = resolvedSourceId
+        ? allSources.find((s) => s.id === resolvedSourceId)
+        : undefined;
+      const resolvedSourceName =
+        matchedSource?.name ??
+        (sourceId === CUSTOM_SOURCE_VALUE
+          ? normalizeLeadSourceName(customSourceName)
+          : sourceId.startsWith("name:")
+            ? normalizeLeadSourceName(sourceId.slice(5))
+            : "");
+
       const payload = {
         companyId,
         campaignName: campaignName.trim(),
         campaignType: resolvedCampaignType,
-        sourceId: sourceId || null,
-        sourceName: matchedSource?.name ?? "",
+        sourceId: resolvedSourceId || null,
+        sourceName: resolvedSourceName,
         status,
         startingDate,
         endingDate: endingDate || null,
@@ -477,11 +491,22 @@ const AddCampaignFormBody: React.FC<{
         />
       </div>
 
-      <SelectField
+      <LeadSourceSelectField
+        id="campaign-lead-source"
         label="Link CRM Lead Source (Optional)"
+        companyId={companyId}
+        allowEmptyOption
+        emptyOptionLabel="Auto-match by Campaign Name / Manual Only"
         value={sourceId}
-        onChange={setSourceId}
-        options={sourceOptions}
+        customSourceName={customSourceName}
+        sources={sources}
+        onSourceChange={setSourceId}
+        onCustomSourceNameChange={setCustomSourceName}
+        onSourceCreated={(created) =>
+          setLocalCreatedSources((prev) =>
+            prev.some((s) => s.id === created.id) ? prev : [...prev, created],
+          )
+        }
       />
 
       {error ? <ErrorMessage message={error} /> : null}

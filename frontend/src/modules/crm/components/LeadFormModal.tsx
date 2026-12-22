@@ -401,6 +401,7 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
         <LeadSourceSelectField
           id="crm-source"
           label="Lead Source"
+          companyId={companyId}
           value={resolvedSourceValue}
           customSourceName={customSourceName}
           sources={sources}

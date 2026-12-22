@@ -754,6 +754,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                     <LeadSourceSelectField
                       id="bulk-import-default-source"
                       label="Default Lead Source for Imported Batch (Optional)"
+                      companyId={companyId}
                       value={effectiveDefaultSourceId}
                       customSourceName={defaultCustomSourceName}
                       sources={sources}

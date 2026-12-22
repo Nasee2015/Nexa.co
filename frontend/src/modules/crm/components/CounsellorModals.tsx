@@ -356,6 +356,7 @@ export const CounsellorAddLeadModal: React.FC<CounsellorAddLeadModalProps> = ({
         <LeadSourceSelectField
           id="counsellor-add-lead-source"
           label="Lead Source"
+          companyId={companyId}
           value={effectiveSourceId}
           customSourceName={customSourceName}
           sources={sources}
