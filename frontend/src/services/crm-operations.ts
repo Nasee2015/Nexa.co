@@ -304,14 +304,15 @@ export async function fetchRoleScopedDemos(
 
   return rpcRows.map((row) => {
     const meta = metaMap.get(row.demo_id);
-    const mentorId = String(row.mentor_id ?? meta?.mentor_id ?? session.userId);
+    const rawMentorId = (row.mentor_id ?? meta?.mentor_id ?? null) as string | null;
+    const mentorId = rawMentorId ? String(rawMentorId) : "";
     const counsellorId = (row.counsellor_id ?? meta?.counsellor_id ?? null) as string | null;
     return {
       demoId: row.demo_id,
       leadId: row.lead_id,
       studentId: row.student_id ?? null,
       mentorId,
-      mentorName: empMap.get(mentorId) ?? "Mentor",
+      mentorName: rawMentorId ? empMap.get(String(rawMentorId)) ?? "Mentor" : "Unassigned",
       counsellorId,
       counsellorName: counsellorId ? empMap.get(counsellorId) ?? "Counsellor" : "—",
       studentName: row.student_name ?? "",
@@ -440,7 +441,7 @@ export async function scheduleCrmDemoBooking(params: {
   companyId: string;
   leadId: string;
   studentId: string | null;
-  mentorId: string;
+  mentorId?: string | null;
   counsellorId: string | null;
   scheduledDate: string;
   scheduledTime: string;
@@ -453,7 +454,7 @@ export async function scheduleCrmDemoBooking(params: {
     company_id: params.companyId,
     lead_id: params.leadId,
     student_id: params.studentId,
-    mentor_id: params.mentorId,
+    mentor_id: params.mentorId?.trim() || null,
     counsellor_id: params.counsellorId,
     scheduled_date: params.scheduledDate,
     scheduled_time: params.scheduledTime.trim(),
@@ -1148,7 +1149,7 @@ export async function scheduleCounsellorDemoBooking(input: {
   scheduledDate: string;
   scheduledTime: string;
   preferredTimeSlot: string;
-  mentorId: string;
+  mentorId?: string | null;
   priority: CrmLeadPriority;
   notes?: string;
 }): Promise<string> {
@@ -1162,7 +1163,7 @@ export async function scheduleCounsellorDemoBooking(input: {
     p_scheduled_date: input.scheduledDate,
     p_scheduled_time: input.scheduledTime,
     p_preferred_time_slot: input.preferredTimeSlot,
-    p_mentor_id: input.mentorId,
+    p_mentor_id: input.mentorId?.trim() || null,
     p_priority: input.priority,
     p_notes: input.notes ?? "",
   });

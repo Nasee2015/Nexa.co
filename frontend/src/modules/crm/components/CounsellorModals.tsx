@@ -908,7 +908,7 @@ const ScheduleDemoFormBody: React.FC<{
   const [demoDate, setDemoDate] = React.useState(() => getTodayIstIso());
   const [demoTime, setDemoTime] = React.useState("10:30 AM");
   const [preferredSlot, setPreferredSlot] = React.useState("Morning (9 AM - 12 PM)");
-  const [mentorId, setMentorId] = React.useState(mentors[0]?.userId ?? "");
+  const [mentorId, setMentorId] = React.useState("");
   const [priority, setPriority] = React.useState<CrmLeadPriority>(
     (["HOT", "WARM", "NORMAL", "COLD"].includes(lead.priority.toUpperCase())
       ? lead.priority.toUpperCase()
@@ -926,8 +926,7 @@ const ScheduleDemoFormBody: React.FC<{
       validateRequired("Student Name")(studentName) ||
       validateRequired("Parent Name")(parentName) ||
       validateRequired("Preferred Demo Date")(demoDate) ||
-      validateRequired("Suitable Demo Time")(demoTime) ||
-      validateRequired("Demo Mentor")(mentorId);
+      validateRequired("Suitable Demo Time")(demoTime);
 
     if (reqErr) {
       setError(reqErr);
@@ -945,11 +944,15 @@ const ScheduleDemoFormBody: React.FC<{
         scheduledDate: demoDate,
         scheduledTime: demoTime.trim(),
         preferredTimeSlot: preferredSlot,
-        mentorId,
+        mentorId: mentorId.trim() || null,
         priority,
         notes: notes.trim(),
       });
-      toast.success("Demo booked, mentor assigned, and status moved to Demo Booked.");
+      toast.success(
+        mentorId.trim()
+          ? "Demo booked, mentor assigned, and status moved to Demo Booked."
+          : "Demo booked and status moved to Demo Booked (open for Demo Mentor pickup).",
+      );
       onClose();
       onScheduled();
     } catch (err) {
@@ -969,7 +972,7 @@ const ScheduleDemoFormBody: React.FC<{
       }}
       mode="edit"
       title={`Schedule Demo — ${lead.studentName || lead.leadName}`}
-      description="Select suitable time slot and an available Demo Mentor. Status becomes Demo Booked."
+      description="Select suitable time slot. Assigning a Demo Mentor is optional — unassigned bookings stay available for Demo Mentor pickup."
       submitLabel="Confirm Demo Booking"
       isSubmitting={isSubmitting}
       errorMessage={error}
@@ -1000,12 +1003,14 @@ const ScheduleDemoFormBody: React.FC<{
           ]}
         />
         <SelectField
-          label="Demo Mentor"
-          required
+          label="Demo Mentor (Optional)"
           value={mentorId}
           onChange={setMentorId}
-          placeholder="Choose Demo Mentor"
-          options={mentors.map((m) => ({ value: m.userId, label: m.fullName }))}
+          placeholder="Unassigned — Open for Demo Mentor Grab"
+          options={[
+            { value: "", label: "Unassigned — Open for Demo Mentor Grab" },
+            ...mentors.map((m) => ({ value: m.userId, label: m.fullName })),
+          ]}
         />
         <SelectField
           label="Priority"
@@ -1021,7 +1026,7 @@ const ScheduleDemoFormBody: React.FC<{
         />
       </FormSection>
       <TextareaField
-        label="Notes for Demo Mentor"
+        label="Notes for Demo (Optional)"
         rows={2}
         value={notes}
         onChange={setNotes}
