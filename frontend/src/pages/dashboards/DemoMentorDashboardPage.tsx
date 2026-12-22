@@ -780,20 +780,136 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
 
               <Card className="border-border bg-white shadow-2xs">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">Today&apos;s Assigned Demo Sessions</CardTitle>
-                  <CardDescription className="text-xs">
-                    Start your session, update live status, and submit your 10-field demo report once done.
-                  </CardDescription>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-base">
+                        Today&apos;s Assigned Demo Sessions ({data.scheduleBuckets.today.length})
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Update status directly, start/complete sessions, or view & submit demo reports.
+                      </CardDescription>
+                    </div>
+                  </div>
                 </CardHeader>
-                <CardContent>
-                  <DataTable
-                    data={data.scheduleBuckets.today}
-                    columns={studentDemoColumns}
-                    getRowKey={(r) => r.demoId}
-                    searchable={false}
-                    emptyTitle="No Demos Scheduled Today"
-                    emptyDescription="Demos assigned to you for today appear here."
-                  />
+                <CardContent className="pt-1">
+                  {data.scheduleBuckets.today.length === 0 ? (
+                    <EmptyState
+                      title="No Demos Scheduled Today"
+                      description="Demos assigned to you for today appear here."
+                      className="py-6"
+                    />
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {data.scheduleBuckets.today.map((row) => (
+                        <div
+                          key={row.demoId}
+                          className="rounded-lg border border-border bg-secondary/25 px-3 py-2.5 transition-colors hover:bg-secondary/40"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setDetailDemo(row)}
+                              className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <p className="truncate text-sm font-semibold leading-tight text-foreground">
+                                {row.studentName || "Demo Student"}
+                              </p>
+                              <p className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums">
+                                {formatPhoneNumber(row.primaryPhone)}
+                                {row.courseInterested ? ` · ${row.courseInterested}` : ""}
+                              </p>
+                              <p className="mt-0.5 truncate text-[11px] font-medium text-primary">
+                                {formatDate(row.scheduledDate)}
+                                {row.scheduledTime ? ` · ${row.scheduledTime}` : ""}
+                              </p>
+                            </button>
+
+                            <div className="flex shrink-0 flex-col items-end gap-1">
+                              <StatusBadge status={row.status} />
+                              <Badge
+                                variant={
+                                  row.admissionStatus === "Confirmed"
+                                    ? "success"
+                                    : row.admissionStatus === "Lost"
+                                      ? "destructive"
+                                      : "secondary"
+                                }
+                                className="px-1.5 py-0 text-[10px]"
+                              >
+                                {row.admissionStatus}
+                              </Badge>
+                            </div>
+                          </div>
+
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-border/70 pt-2">
+                            <div className="w-36">
+                              <SelectField
+                                value={row.status}
+                                disabled={updatingDemoId === row.demoId}
+                                onChange={(val) => {
+                                  if (val && val !== row.status) {
+                                    void handleStatusUpdate(row, val as DemoSessionStatus);
+                                  }
+                                }}
+                                options={DEMO_STATUS_OPTIONS}
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setDetailDemo(row)}
+                                className="h-8 px-2 text-xs"
+                              >
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                Details
+                              </Button>
+                              {row.status === "Not Started" ||
+                              row.status === "Scheduled" ||
+                              row.status === "Rescheduled" ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={updatingDemoId === row.demoId}
+                                  onClick={() => void handleStatusUpdate(row, "In Progress")}
+                                  className="h-8 px-2 text-xs"
+                                >
+                                  <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Start
+                                </Button>
+                              ) : null}
+                              {row.status !== "Completed" && row.status !== "Attended" ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={updatingDemoId === row.demoId}
+                                  onClick={() => void handleStatusUpdate(row, "Completed")}
+                                  className="h-8 px-2 text-xs"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Complete
+                                </Button>
+                              ) : null}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={row.hasReport ? "outline" : "default"}
+                                onClick={() => setSelectedReportDemo(row)}
+                                className="h-8 px-2.5 text-xs"
+                              >
+                                <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                {row.hasReport ? "View Report" : "Submit Report"}
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </>
