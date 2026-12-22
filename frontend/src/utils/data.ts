@@ -560,9 +560,11 @@ export function summarizeDemoStudentOutcomes<
           : "Demo completed — demo report or admission decision pending."
         : statusLower === "rescheduled"
           ? "Demo rescheduled — awaiting session."
-          : statusLower === "in progress"
-            ? "Demo session currently in progress."
-            : "Demo scheduled — awaiting demo completion.";
+          : statusLower === "not started"
+            ? "Demo not started yet — awaiting session start."
+            : statusLower === "in progress"
+              ? "Demo session currently in progress."
+              : "Demo scheduled — awaiting demo completion.";
 
     return {
       demo,

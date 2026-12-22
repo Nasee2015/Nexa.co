@@ -171,7 +171,7 @@ export function useDemoMentorData() {
       upcoming: myDemos.filter(
         (d) =>
           d.scheduledDate > todayIso &&
-          (d.status === "Scheduled" || d.status === "Rescheduled"),
+          (d.status === "Not Started" || d.status === "Scheduled" || d.status === "Rescheduled"),
       ),
       completed: myDemos.filter((d) => d.status === "Completed" || d.status === "Attended"),
       rescheduled: myDemos.filter((d) => d.status === "Rescheduled"),

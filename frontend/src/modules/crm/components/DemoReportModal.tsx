@@ -54,7 +54,9 @@ const DemoReportFormBody: React.FC<{
     demoDate: existingReport?.demoDate ?? demo.scheduledDate,
     demoStatus:
       existingReport?.demoStatus ??
-      (demo.status === "Scheduled" || demo.status === "In Progress" ? "Completed" : demo.status),
+      (demo.status === "Not Started" || demo.status === "Scheduled" || demo.status === "In Progress"
+        ? "Completed"
+        : demo.status),
     studentParticipation: existingReport?.studentParticipation ?? "",
     learningLevel: existingReport?.learningLevel ?? "",
     speakingConfidence: existingReport?.speakingConfidence ?? "",
@@ -336,6 +338,7 @@ const DemoReportFormBody: React.FC<{
           value={form.demoStatus}
           onChange={(val) => setForm((p) => ({ ...p, demoStatus: val as DemoSessionStatus }))}
           options={[
+            { value: "Not Started", label: "Not Started" },
             { value: "Scheduled", label: "Scheduled" },
             { value: "In Progress", label: "In Progress" },
             { value: "Completed", label: "Completed" },

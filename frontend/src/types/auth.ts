@@ -56,6 +56,7 @@ export interface CrmFaqRecord {
 }
 
 export type DemoSessionStatus =
+  | "Not Started"
   | "Scheduled"
   | "In Progress"
   | "Completed"

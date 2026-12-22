@@ -96,6 +96,7 @@ const DATE_PRESETS: Array<{ key: MarketingDateFilterPreset; label: string }> = [
 ];
 
 const DEMO_STATUS_OPTIONS: Array<{ value: DemoSessionStatus; label: string }> = [
+  { value: "Not Started", label: "Not Started" },
   { value: "Scheduled", label: "Scheduled" },
   { value: "In Progress", label: "In Progress" },
   { value: "Completed", label: "Completed" },
@@ -298,7 +299,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             Details
           </Button>
-          {row.status === "Scheduled" || row.status === "Rescheduled" ? (
+          {row.status === "Not Started" || row.status === "Scheduled" || row.status === "Rescheduled" ? (
             <Button
               type="button"
               size="sm"
