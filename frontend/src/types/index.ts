@@ -8,6 +8,7 @@ export type {
   CrmCallLogRecord,
   CrmDemoBookingRecord,
   CrmDemoMentorLeaderboardEntry,
+  CrmDemoReportHistoryRecord,
   CrmDemoReportInput,
   CrmDemoReportRecord,
   CrmDemoStatusHistoryRecord,

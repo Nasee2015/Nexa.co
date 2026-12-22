@@ -1,21 +1,32 @@
 import * as React from "react";
+import { ClipboardCheck, Edit3, History } from "lucide-react";
 import {
+  Badge,
+  Button,
   DatePickerField,
   FormSection,
+  Modal,
+  ModalContent,
+  ModalDescription,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
   RecordFormModal,
   SelectField,
+  StatusBadge,
   TextareaField,
   TextInputField,
 } from "@/components";
 import { toast } from "@/hooks";
-import { submitDemoMentorReport } from "@/services";
+import { fetchDemoReportHistory, submitDemoMentorReport } from "@/services";
 import type {
   CrmDemoBookingRecord,
+  CrmDemoReportHistoryRecord,
   CrmDemoReportInput,
   CrmDemoReportRecord,
   DemoSessionStatus,
 } from "@/types";
-import { formatDateTime, normalizeErrorMessage, validateRequired } from "@/utils";
+import { formatDate, formatDateTime, normalizeErrorMessage, validateRequired } from "@/utils";
 
 export interface DemoReportModalProps {
   demo: CrmDemoBookingRecord | null;
@@ -32,6 +43,10 @@ const DemoReportFormBody: React.FC<{
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
 }> = ({ demo, existingReport, companyId, onOpenChange, onSaved }) => {
+  const [isEditMode, setIsEditMode] = React.useState(!existingReport);
+  const [showRevisionList, setShowRevisionList] = React.useState(false);
+  const [history, setHistory] = React.useState<CrmDemoReportHistoryRecord[]>([]);
+
   const [form, setForm] = React.useState<CrmDemoReportInput>({
     demoId: demo.demoId,
     studentName: demo.studentName,
@@ -52,9 +67,44 @@ const DemoReportFormBody: React.FC<{
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
+  React.useEffect(() => {
+    if (!companyId || !demo.demoId) return;
+    let cancelled = false;
+    fetchDemoReportHistory(companyId, demo.demoId)
+      .then((rows) => {
+        if (!cancelled) setHistory(rows);
+      })
+      .catch(() => {
+        // Non-blocking: primary report view still works even if history table has 0 rows
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, demo.demoId, existingReport?.updatedAt]);
+
+  const hasFormChanges = existingReport
+    ? form.demoDate !== existingReport.demoDate ||
+      form.demoStatus !== existingReport.demoStatus ||
+      form.studentParticipation !== existingReport.studentParticipation ||
+      form.learningLevel !== existingReport.learningLevel ||
+      form.speakingConfidence !== existingReport.speakingConfidence ||
+      form.studentResponse !== existingReport.studentResponse ||
+      form.parentFeedback !== existingReport.parentFeedback ||
+      form.mentorRemarks !== existingReport.mentorRemarks ||
+      form.admissionRecommendation !== existingReport.admissionRecommendation ||
+      form.nextFollowupRequirement !== existingReport.nextFollowupRequirement
+    : true;
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSubmitting) return;
+
+    // When a previous report exists and nothing was modified, leave cleanly without overwriting
+    if (existingReport && !hasFormChanges) {
+      onOpenChange(false);
+      return;
+    }
+
     const reqErr =
       validateRequired("Student Name")(form.studentName) ||
       validateRequired("Demo Date")(form.demoDate) ||
@@ -85,6 +135,140 @@ const DemoReportFormBody: React.FC<{
     }
   };
 
+  if (!isEditMode && existingReport) {
+    const readRows: Array<{ label: string; value: string }> = [
+      { label: "Student Name", value: existingReport.studentName || demo.studentName || "—" },
+      { label: "Parent Name", value: existingReport.parentName || demo.parentName || "—" },
+      { label: "Demo Date", value: formatDate(existingReport.demoDate) },
+      { label: "Student Participation", value: existingReport.studentParticipation || "—" },
+      { label: "Learning Level", value: existingReport.learningLevel || "—" },
+      { label: "Speaking Confidence", value: existingReport.speakingConfidence || "—" },
+      { label: "Student Response", value: existingReport.studentResponse || "—" },
+      {
+        label: "Admission Recommendation",
+        value: existingReport.admissionRecommendation || "—",
+      },
+      {
+        label: "Follow-up Requirement",
+        value: existingReport.nextFollowupRequirement || "—",
+      },
+    ];
+
+    return (
+      <Modal open onOpenChange={onOpenChange}>
+        <ModalContent className="sm:max-w-2xl md:max-w-3xl">
+          <ModalHeader>
+            <ModalTitle className="flex items-center gap-2">
+              <ClipboardCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+              Previous Demo Report — {demo.studentName}
+            </ModalTitle>
+            <ModalDescription>
+              Submitted: {formatDateTime(existingReport.createdAt)} · Last Updated:{" "}
+              {formatDateTime(existingReport.updatedAt)}
+            </ModalDescription>
+          </ModalHeader>
+
+          <div className="space-y-3 py-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-muted-foreground">Recorded Demo Status:</span>
+                <StatusBadge status={existingReport.demoStatus} />
+              </div>
+              {history.length > 0 ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 gap-1 px-2 text-xs"
+                  onClick={() => setShowRevisionList((p) => !p)}
+                >
+                  <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  {showRevisionList ? "Hide" : "View"} Revisions ({history.length})
+                </Button>
+              ) : null}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              {readRows.map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-lg border border-border bg-white px-3 py-2 text-xs"
+                >
+                  <p className="text-[11px] font-medium text-muted-foreground">{item.label}</p>
+                  <p className="mt-0.5 font-medium text-foreground">{item.value}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-border bg-white px-3 py-2 text-xs">
+                <p className="text-[11px] font-medium text-muted-foreground">Parent Feedback</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-foreground">
+                  {existingReport.parentFeedback || "—"}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border bg-white px-3 py-2 text-xs">
+                <p className="text-[11px] font-medium text-muted-foreground">Mentor Remarks</p>
+                <p className="mt-0.5 whitespace-pre-wrap text-foreground">
+                  {existingReport.mentorRemarks || "—"}
+                </p>
+              </div>
+            </div>
+
+            {showRevisionList && history.length > 0 ? (
+              <div className="space-y-2 rounded-lg border border-border bg-secondary/30 p-3">
+                <p className="text-xs font-semibold text-foreground">
+                  Previous Report History ({history.length})
+                </p>
+                <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                  {history.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="rounded-md border border-border bg-white px-3 py-2 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="outline">v{rev.versionNumber}</Badge>
+                          <StatusBadge status={rev.snapshot.demoStatus || "Completed"} />
+                        </div>
+                        <span className="text-[11px] text-muted-foreground">
+                          {formatDateTime(rev.recordedAt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-foreground">
+                        {rev.snapshot.mentorRemarks || "No remarks"}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        Participation: {rev.snapshot.studentParticipation || "—"} · Recommendation:{" "}
+                        {rev.snapshot.admissionRecommendation || "—"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <ModalFooter className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setIsEditMode(true)}
+            >
+              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit Report
+            </Button>
+            <Button type="button" size="sm" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    );
+  }
+
   return (
     <RecordFormModal
       open
@@ -96,12 +280,32 @@ const DemoReportFormBody: React.FC<{
           ? `Submitted: ${formatDateTime(existingReport.createdAt)} · Last Updated: ${formatDateTime(existingReport.updatedAt)}`
           : "Record structured demo evaluation with automatic version history preservation."
       }
-      submitLabel={existingReport ? "Update Demo Report" : "Submit Demo Report"}
+      submitLabel={existingReport && !hasFormChanges ? "Done" : "Submit Demo Report"}
+      cancelLabel={existingReport ? "Back / Close" : "Cancel"}
       isSubmitting={isSubmitting}
       errorMessage={error}
       onSubmit={handleSubmit}
       sizeClassName="sm:max-w-2xl md:max-w-3xl"
     >
+      {existingReport ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs">
+          <span className="text-foreground">
+            Viewing/updating previous report from{" "}
+            <strong>{formatDateTime(existingReport.updatedAt)}</strong>. Leave anytime without
+            edits via Back / Close.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            onClick={() => setIsEditMode(false)}
+          >
+            View Previous Report
+          </Button>
+        </div>
+      ) : null}
+
       <FormSection title="Session Details" columns={2}>
         <TextInputField
           id="demo-rep-student"

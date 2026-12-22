@@ -165,6 +165,9 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
     setUpdatingDemoId(demo.demoId);
     try {
       await updateDemoBookingStatus(data.workspace.companyId, demo.demoId, nextStatus);
+      setDetailDemo((prev) =>
+        prev && prev.demoId === demo.demoId ? { ...prev, status: nextStatus } : prev,
+      );
       toast.success(`Demo status updated to ${nextStatus}`);
       data.refreshAll();
     } catch (err) {
@@ -250,7 +253,25 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
       header: "Demo Date",
       cell: (r) => `${formatDate(r.scheduledDate)} ${r.scheduledTime}`.trim(),
     },
-    { key: "status", header: "Demo Status", cell: (r) => <StatusBadge status={r.status} /> },
+    {
+      key: "status",
+      header: "Demo Status",
+      cell: (row) => (
+        <div className="min-w-36 space-y-1">
+          <StatusBadge status={row.status} />
+          <SelectField
+            value={row.status}
+            disabled={updatingDemoId === row.demoId}
+            onChange={(val) => {
+              if (val && val !== row.status) {
+                void handleStatusUpdate(row, val as DemoSessionStatus);
+              }
+            }}
+            options={DEMO_STATUS_OPTIONS}
+          />
+        </div>
+      ),
+    },
     {
       key: "admissionStatus",
       header: "Admission",
@@ -308,7 +329,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
             onClick={() => setSelectedReportDemo(row)}
           >
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            {row.hasReport ? "Edit Report" : "Submit Report"}
+            {row.hasReport ? "View Report" : "Submit Report"}
           </Button>
         </div>
       ),
@@ -391,10 +412,10 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
           <Button
             type="button"
             size="sm"
-            variant={row.demo.hasReport ? "ghost" : "default"}
+            variant={row.demo.hasReport ? "outline" : "default"}
             onClick={() => setSelectedReportDemo(row.demo)}
           >
-            {row.demo.hasReport ? "Report" : "Add Report"}
+            {row.demo.hasReport ? "View Report" : "Submit Report"}
           </Button>
         </div>
       ),
@@ -465,7 +486,7 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
               if (linkedDemo) setSelectedReportDemo(linkedDemo);
             }}
           >
-            Edit Report
+            View Report
           </Button>
         );
       },
@@ -1191,9 +1212,23 @@ export const DemoMentorDashboardPage: React.FC<DemoMentorDashboardPageProps> = (
                   {formatDate(detailDemo.scheduledDate)} {detailDemo.scheduledTime}
                 </span>
               </div>
-              <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-secondary/50 px-3 py-2">
                 <span className="text-muted-foreground">Demo Status</span>
-                <StatusBadge status={detailDemo.status} />
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={detailDemo.status} />
+                  <div className="w-36">
+                    <SelectField
+                      value={detailDemo.status}
+                      disabled={updatingDemoId === detailDemo.demoId}
+                      onChange={(val) => {
+                        if (val && val !== detailDemo.status) {
+                          void handleStatusUpdate(detailDemo, val as DemoSessionStatus);
+                        }
+                      }}
+                      options={DEMO_STATUS_OPTIONS}
+                    />
+                  </div>
+                </div>
               </div>
               <div className="flex justify-between rounded bg-secondary/50 px-3 py-2">
                 <span className="text-muted-foreground">Admission Status</span>

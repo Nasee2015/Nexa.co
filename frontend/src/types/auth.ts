@@ -110,6 +110,27 @@ export interface CrmDemoReportRecord extends CrmDemoReportInput {
   readonly updatedAt: string;
 }
 
+export interface CrmDemoReportHistoryRecord {
+  readonly id: string;
+  readonly reportId: string;
+  readonly demoId: string;
+  readonly versionNumber: number;
+  readonly snapshot: {
+    readonly demoDate: string;
+    readonly demoStatus: string;
+    readonly studentParticipation: string;
+    readonly learningLevel: string;
+    readonly speakingConfidence: string;
+    readonly studentResponse: string;
+    readonly parentFeedback: string;
+    readonly mentorRemarks: string;
+    readonly admissionRecommendation: string;
+    readonly nextFollowupRequirement: string;
+  };
+  readonly editedBy: string | null;
+  readonly recordedAt: string;
+}
+
 export interface CrmDemoStatusHistoryRecord {
   readonly id: string;
   readonly demoId: string;

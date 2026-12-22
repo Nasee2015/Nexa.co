@@ -56,6 +56,7 @@ export {
   fetchCrmStaffDirectory,
   fetchCrmWorkAssignments,
   fetchDemoMentorLeaderboard,
+  fetchDemoReportHistory,
   fetchDemoReports,
   fetchDemoStatusHistory,
   fetchLeadAcquisitionCosts,

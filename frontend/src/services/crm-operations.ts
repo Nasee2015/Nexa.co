@@ -7,6 +7,7 @@ import type {
   CrmCallLogRecord,
   CrmDemoBookingRecord,
   CrmDemoMentorLeaderboardEntry,
+  CrmDemoReportHistoryRecord,
   CrmDemoReportInput,
   CrmDemoReportRecord,
   CrmDemoStatusHistoryRecord,
@@ -387,6 +388,47 @@ export async function fetchDemoReports(companyId: string): Promise<CrmDemoReport
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   }));
+}
+
+export async function fetchDemoReportHistory(
+  companyId: string,
+  demoId: string,
+): Promise<CrmDemoReportHistoryRecord[]> {
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("crm_demo_report_history")
+    .select("id, report_id, demo_id, version_number, snapshot, edited_by, recorded_at")
+    .eq("company_id", companyId)
+    .eq("demo_id", demoId)
+    .order("version_number", { ascending: false })
+    .limit(20);
+
+  if (error || !data) return [];
+
+  return data.map((row) => {
+    const snap = (row.snapshot ?? {}) as Record<string, unknown>;
+    return {
+      id: String(row.id),
+      reportId: String(row.report_id),
+      demoId: String(row.demo_id),
+      versionNumber: Number(row.version_number ?? 1),
+      snapshot: {
+        demoDate: String(snap.demo_date ?? ""),
+        demoStatus: String(snap.demo_status ?? ""),
+        studentParticipation: String(snap.student_participation ?? ""),
+        learningLevel: String(snap.learning_level ?? ""),
+        speakingConfidence: String(snap.speaking_confidence ?? ""),
+        studentResponse: String(snap.student_response ?? ""),
+        parentFeedback: String(snap.parent_feedback ?? ""),
+        mentorRemarks: String(snap.mentor_remarks ?? ""),
+        admissionRecommendation: String(snap.admission_recommendation ?? ""),
+        nextFollowupRequirement: String(snap.next_followup_requirement ?? ""),
+      },
+      editedBy: row.edited_by ? String(row.edited_by) : null,
+      recordedAt: String(row.recorded_at ?? ""),
+    };
+  });
 }
 
 export async function fetchDemoStatusHistory(
