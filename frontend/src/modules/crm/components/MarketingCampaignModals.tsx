@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BarChart3, Plus, Trash2, TrendingUp } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import {
   Badge,
   Button,
@@ -25,6 +25,7 @@ import {
   updateMarketingCampaign,
 } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
+import { MarketingCampaignChartPanel } from "./MarketingCampaignChartPanel";
 import type {
   CrmAdmissionRecord,
   CrmLeadRecord,
@@ -36,7 +37,6 @@ import type {
   StaffAccountRecord,
 } from "@/types";
 import {
-  buildMarketingCampaignGraphPoints,
   cn,
   formatCurrencyINR,
   formatDate,
@@ -82,9 +82,16 @@ interface EditableAimDraft {
   countSubLabel: string;
   customAimType: string;
   aim: string;
+  sourceId: string;
+  customSourceName: string;
 }
 
-function toEditableAimDraft(id: string, aimType: string | null | undefined, aim: string): EditableAimDraft {
+function toEditableAimDraft(
+  id: string,
+  aimType: string | null | undefined,
+  aim: string,
+  sourceId: string | null | undefined = "",
+): EditableAimDraft {
   const parsed = resolveAimTypeDisplay(aimType);
   const aimTypeOption = parsed.baseType === "Other" ? "__custom__" : parsed.baseType;
   return {
@@ -93,6 +100,8 @@ function toEditableAimDraft(id: string, aimType: string | null | undefined, aim:
     countSubLabel: parsed.baseType === "Count" ? parsed.subLabel : "",
     customAimType: aimTypeOption === "__custom__" ? (aimType ?? "").trim() : "",
     aim,
+    sourceId: sourceId ?? "",
+    customSourceName: "",
   };
 }
 
@@ -144,12 +153,12 @@ const AddCampaignFormBody: React.FC<{
 
   const initialAimList: EditableAimDraft[] = editingCampaign
     ? [
-        toEditableAimDraft("primary", editingCampaign.aimType, editingCampaign.aim),
+        toEditableAimDraft("primary", editingCampaign.aimType, editingCampaign.aim, editingCampaign.sourceId),
         ...(editingCampaign.additionalAims ?? []).map((extra) =>
-          toEditableAimDraft(extra.id, extra.aimType, extra.aim),
+          toEditableAimDraft(extra.id, extra.aimType, extra.aim, extra.sourceId),
         ),
       ]
-    : [toEditableAimDraft("primary", "Admissions", "")];
+    : [toEditableAimDraft("primary", "Admissions", "", "")];
 
   const [campaignTypeOption, setCampaignTypeOption] = React.useState<string>(initialPresetType);
   const [customCampaignType, setCustomCampaignType] = React.useState(initialCustomType);
@@ -214,6 +223,8 @@ const AddCampaignFormBody: React.FC<{
         countSubLabel: "",
         customAimType: "",
         aim: "",
+        sourceId: "",
+        customSourceName: "",
       },
     ]);
   };
@@ -254,45 +265,72 @@ const AddCampaignFormBody: React.FC<{
       setError("Ending Date cannot be before Starting Date.");
       return;
     }
-    if (sourceId === CUSTOM_SOURCE_VALUE && !customSourceName.trim()) {
+    const primaryAimDraft = aimDrafts[0] ?? toEditableAimDraft("primary", "Admissions", "", "");
+    const primaryEffectiveSourceValue =
+      primaryAimDraft.aimTypeOption === "Lead" && primaryAimDraft.sourceId
+        ? primaryAimDraft.sourceId
+        : sourceId;
+    const primaryEffectiveCustomName =
+      primaryAimDraft.aimTypeOption === "Lead" && primaryAimDraft.sourceId === CUSTOM_SOURCE_VALUE
+        ? primaryAimDraft.customSourceName
+        : customSourceName;
+
+    if (primaryEffectiveSourceValue === CUSTOM_SOURCE_VALUE && !primaryEffectiveCustomName.trim()) {
       setError("Please enter the custom Lead Source name.");
       return;
+    }
+
+    for (const extraDraft of aimDrafts.slice(1)) {
+      if (extraDraft.sourceId === CUSTOM_SOURCE_VALUE && !extraDraft.customSourceName.trim()) {
+        setError("Please enter the custom Lead Source name for additional AIM.");
+        return;
+      }
     }
 
     setIsSubmitting(true);
     setError(null);
     try {
-      const resolvedSourceId = sourceId
-        ? await resolveSourceSelectionToId(companyId, sourceId, customSourceName)
-        : null;
-      const allSources = [...sources, ...localCreatedSources];
-      const matchedSource = resolvedSourceId
-        ? allSources.find((s) => s.id === resolvedSourceId)
-        : undefined;
-      const resolvedSourceName =
-        matchedSource?.name ??
-        (sourceId === CUSTOM_SOURCE_VALUE
-          ? normalizeLeadSourceName(customSourceName)
-          : sourceId.startsWith("name:")
-            ? normalizeLeadSourceName(sourceId.slice(5))
-            : "");
+      const resolveDraftSource = async (selVal: string, customVal: string) => {
+        if (!selVal) return { id: null as string | null, name: "" };
+        const id = await resolveSourceSelectionToId(companyId, selVal, customVal);
+        const allSources = [...sources, ...localCreatedSources];
+        const matched = allSources.find((s) => s.id === id);
+        const name =
+          matched?.name ??
+          (selVal === CUSTOM_SOURCE_VALUE
+            ? normalizeLeadSourceName(customVal)
+            : selVal.startsWith("name:")
+              ? normalizeLeadSourceName(selVal.slice(5))
+              : "");
+        return { id, name };
+      };
 
-      const primaryAimDraft = aimDrafts[0] ?? toEditableAimDraft("primary", "Admissions", "");
-      const extraAimsPayload: MarketingCampaignAimItem[] = aimDrafts
-        .slice(1)
-        .filter((d) => d.aim.trim() || d.countSubLabel.trim() || d.customAimType.trim() || d.aimTypeOption)
-        .map((d) => ({
+      const primarySrc = await resolveDraftSource(
+        primaryEffectiveSourceValue,
+        primaryEffectiveCustomName,
+      );
+
+      const extraAimsPayload: MarketingCampaignAimItem[] = [];
+      for (const d of aimDrafts.slice(1)) {
+        if (!d.aim.trim() && !d.countSubLabel.trim() && !d.customAimType.trim() && !d.aimTypeOption) {
+          continue;
+        }
+        const extraSrc = await resolveDraftSource(d.sourceId, d.customSourceName);
+        extraAimsPayload.push({
           id: d.id,
           aimType: resolveEditableAimTypeValue(d),
           aim: d.aim.trim(),
-        }));
+          sourceId: extraSrc.id,
+          sourceName: extraSrc.name,
+        });
+      }
 
       const payload = {
         companyId,
         campaignName: campaignName.trim(),
         campaignType: resolvedCampaignType,
-        sourceId: resolvedSourceId || null,
-        sourceName: resolvedSourceName,
+        sourceId: primarySrc.id,
+        sourceName: primarySrc.name,
         status,
         startingDate,
         endingDate: endingDate || null,
@@ -559,6 +597,32 @@ const AddCampaignFormBody: React.FC<{
                 value={draft.aim}
                 onChange={(val) => updateAimDraft(idx, { aim: val })}
               />
+
+              {draft.aimTypeOption === "Lead" ? (
+                <LeadSourceSelectField
+                  id={`campaign-aim-${idx}-lead-source`}
+                  label="Lead Source (Auto-Track Leads)"
+                  companyId={companyId}
+                  allowEmptyOption
+                  emptyOptionLabel="Select Lead Source to auto-track..."
+                  value={draft.sourceId}
+                  customSourceName={draft.customSourceName}
+                  sources={[...sources, ...localCreatedSources]}
+                  onSourceChange={(val) => {
+                    updateAimDraft(idx, { sourceId: val });
+                    if (idx === 0) setSourceId(val);
+                  }}
+                  onCustomSourceNameChange={(val) => {
+                    updateAimDraft(idx, { customSourceName: val });
+                    if (idx === 0) setCustomSourceName(val);
+                  }}
+                  onSourceCreated={(created) =>
+                    setLocalCreatedSources((prev) =>
+                      prev.some((s) => s.id === created.id) ? prev : [...prev, created],
+                    )
+                  }
+                />
+              ) : null}
             </div>
           ))}
         </div>
@@ -924,8 +988,6 @@ export interface CampaignDetailedReportModalProps {
   readonly onRequestDayUpdate: (campaignId: string) => void;
 }
 
-type DetailGraphMetric = "dataCollected" | "amountSpent" | "leadCost" | "roas";
-
 export const CampaignDetailedReportModal: React.FC<CampaignDetailedReportModalProps> = ({
   open,
   onOpenChange,
@@ -934,18 +996,6 @@ export const CampaignDetailedReportModal: React.FC<CampaignDetailedReportModalPr
   admissions,
   onRequestDayUpdate,
 }) => {
-  const [graphMetric, setGraphMetric] = React.useState<DetailGraphMetric>("dataCollected");
-
-  const dailyPoints = React.useMemo(() => {
-    if (!row) return [];
-    return buildMarketingCampaignGraphPoints({
-      rows: [row],
-      selectedCampaignId: row.campaign.id,
-      leads,
-      admissions,
-    });
-  }, [admissions, leads, row]);
-
   if (!row) return null;
 
   const c = row.campaign;
@@ -953,44 +1003,6 @@ export const CampaignDetailedReportModal: React.FC<CampaignDetailedReportModalPr
   const primaryValue = aimDisplay.isAdmissionMetric
     ? row.matchedAdmissions
     : row.totalDataCollected;
-
-  const metricTabs: Array<{
-    key: DetailGraphMetric;
-    label: string;
-    color: string;
-    formatVal: (v: number) => string;
-  }> = [
-    {
-      key: "dataCollected",
-      label: aimDisplay.cardMetricLabel,
-      color: "#2563EB",
-      formatVal: (v) => String(Math.round(v)),
-    },
-    {
-      key: "amountSpent",
-      label: "Amount Spent (₹)",
-      color: "#0EA5E9",
-      formatVal: (v) => formatCurrencyINR(v),
-    },
-    {
-      key: "leadCost",
-      label: "Cost / Unit (₹)",
-      color: "#D97706",
-      formatVal: (v) => (v > 0 ? formatCurrencyINR(v) : "₹0"),
-    },
-    {
-      key: "roas",
-      label: "ROAS (x)",
-      color: "#16A34A",
-      formatVal: (v) => `${v.toFixed(2)}x`,
-    },
-  ];
-
-  const activeMetric = metricTabs.find((m) => m.key === graphMetric) ?? metricTabs[0];
-  let maxVal = 1;
-  for (const pt of dailyPoints) {
-    if (pt[graphMetric] > maxVal) maxVal = pt[graphMetric];
-  }
 
   return (
     <Modal open={open} onOpenChange={onOpenChange}>
@@ -1105,77 +1117,13 @@ export const CampaignDetailedReportModal: React.FC<CampaignDetailedReportModalPr
             </div>
           ) : null}
 
-          {/* Day-by-Day Update Graph */}
-          <div className="space-y-2.5 rounded-xl border border-border bg-secondary/20 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                <BarChart3 className="h-4 w-4 text-primary" aria-hidden="true" />
-                Day-by-Day Campaign Update Graph
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {metricTabs.map((m) => (
-                  <button
-                    key={m.key}
-                    type="button"
-                    onClick={() => setGraphMetric(m.key)}
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
-                      graphMetric === m.key
-                        ? "border-primary bg-primary text-white"
-                        : "border-border bg-white text-foreground hover:bg-secondary",
-                    )}
-                  >
-                    <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {dailyPoints.length === 0 ? (
-              <p className="py-5 text-center text-xs text-muted-foreground">
-                No day-by-day updates logged yet. Click &quot;+ Log Day Update&quot; to add today&apos;s update.
-              </p>
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-border bg-white p-3">
-                <div
-                  className="flex min-w-[340px] items-end gap-3 pt-6 pb-2"
-                  style={{ height: 184 }}
-                >
-                  {dailyPoints.map((pt) => {
-                    const val = pt[graphMetric];
-                    const heightPct =
-                      maxVal > 0 ? Math.max(4, Math.round((val / maxVal) * 100)) : 4;
-                    return (
-                      <div
-                        key={pt.key}
-                        className="flex flex-1 flex-col items-center justify-end gap-1.5"
-                        style={{ height: "100%" }}
-                      >
-                        <span className="text-[10px] font-bold text-foreground tabular-nums">
-                          {activeMetric.formatVal(val)}
-                        </span>
-                        <div className="flex w-full max-w-[44px] flex-1 items-end justify-center">
-                          <div
-                            className="w-full rounded-t-md transition-all"
-                            style={{
-                              height: `${val > 0 ? heightPct : 3}%`,
-                              backgroundColor: val > 0 ? activeMetric.color : "#E2E8F0",
-                              minHeight: 4,
-                            }}
-                            title={`${pt.label}: ${activeMetric.formatVal(val)}`}
-                          />
-                        </div>
-                        <span className="text-center text-[10px] font-medium text-muted-foreground whitespace-nowrap">
-                          {pt.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+          <MarketingCampaignChartPanel
+            rows={[row]}
+            selectedCampaignId={c.id}
+            leads={leads}
+            admissions={admissions}
+            title="Campaign Report Graph (Today Bar · Week/Month/All Time Curved Line)"
+          />
 
           {/* Day-by-Day Update Log Table */}
           <div className="space-y-1.5">

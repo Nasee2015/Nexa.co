@@ -1842,7 +1842,9 @@ function parseAdditionalAimsJson(raw: unknown): MarketingCampaignAimItem[] {
     const id = typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : `aim-${idx + 2}`;
     const aimType = typeof obj.aimType === "string" && obj.aimType.trim() ? obj.aimType.trim() : "Count";
     const aim = typeof obj.aim === "string" ? obj.aim.trim() : "";
-    items.push({ id, aimType, aim });
+    const sourceId = typeof obj.sourceId === "string" && obj.sourceId.trim() ? obj.sourceId.trim() : null;
+    const sourceName = typeof obj.sourceName === "string" ? obj.sourceName.trim() : "";
+    items.push({ id, aimType, aim, sourceId, sourceName });
   });
   return items;
 }

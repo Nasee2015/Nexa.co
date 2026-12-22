@@ -59,6 +59,7 @@ try {
     buildCounsellorTodayReportText,
     buildCounsellorReportSeries,
     buildMarketingCampaignGraphPoints,
+    buildMarketingCampaignPeriodChartSeries,
     computeMarketingCampaignTracking,
     resolveAimTypeDisplay,
     computeCeoOverviewMetrics,
@@ -1467,6 +1468,31 @@ try {
     assert.equal(trackedCampaigns[0].allAims.length, 2)
     assert.equal(trackedCampaigns[0].allAims[1].achieved, 4)
     assert.equal(trackedCampaigns[0].allAims[1].pending, 6) // 10 - 4
+
+    const todayCampChart = buildMarketingCampaignPeriodChartSeries({
+      rows: trackedCampaigns,
+      selectedCampaignId: "camp-1",
+      selectedAimId: "primary",
+      period: "today",
+      todayIso: "2026-12-21",
+      leads: [],
+      admissions: [],
+    })
+    assert.equal(todayCampChart.chartType, "bar")
+    assert.equal(todayCampChart.points[0].dataCollected, 25)
+
+    const weekCampChart = buildMarketingCampaignPeriodChartSeries({
+      rows: trackedCampaigns,
+      selectedCampaignId: "camp-1",
+      selectedAimId: "aim-2",
+      period: "week",
+      todayIso: "2026-12-21",
+      leads: [],
+      admissions: [],
+    })
+    assert.equal(weekCampChart.chartType, "line")
+    assert.equal(weekCampChart.points.length, 7)
+    assert.equal(weekCampChart.points[6].dataCollected, 4)
     const campGraphPts = buildMarketingCampaignGraphPoints({
       rows: trackedCampaigns,
       selectedCampaignId: "camp-1",

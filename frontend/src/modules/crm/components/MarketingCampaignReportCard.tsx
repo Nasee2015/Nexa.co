@@ -4,7 +4,6 @@ import {
   Megaphone,
   Plus,
   RefreshCw,
-  TrendingUp,
 } from "lucide-react";
 import {
   Badge,
@@ -27,13 +26,12 @@ import type {
   StaffAccountRecord,
 } from "@/types";
 import {
-  buildMarketingCampaignGraphPoints,
-  cn,
   computeMarketingCampaignTracking,
   formatCurrencyINR,
   formatDate,
   normalizeErrorMessage,
 } from "@/utils";
+import { MarketingCampaignChartPanel } from "./MarketingCampaignChartPanel";
 import {
   AddMarketingCampaignModal,
   CampaignDetailedReportModal,
@@ -54,39 +52,6 @@ export interface MarketingCampaignReportCardProps {
 }
 
 type CampaignFilterTab = "all" | "Active" | "Inactive";
-type CampaignGraphMetric = "dataCollected" | "leadCost" | "amountSpent" | "roas";
-
-const METRIC_META: Array<{
-  key: CampaignGraphMetric;
-  label: string;
-  color: string;
-  formatVal: (v: number) => string;
-}> = [
-  {
-    key: "dataCollected",
-    label: "Data Collected",
-    color: "#2563EB",
-    formatVal: (v) => String(Math.round(v)),
-  },
-  {
-    key: "leadCost",
-    label: "Lead Cost (₹)",
-    color: "#D97706",
-    formatVal: (v) => (v > 0 ? formatCurrencyINR(v) : "₹0"),
-  },
-  {
-    key: "amountSpent",
-    label: "Amount Spent (₹)",
-    color: "#0EA5E9",
-    formatVal: (v) => formatCurrencyINR(v),
-  },
-  {
-    key: "roas",
-    label: "ROAS",
-    color: "#16A34A",
-    formatVal: (v) => `${v.toFixed(2)}x`,
-  },
-];
 
 export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardProps> = ({
   companyId,
@@ -103,7 +68,6 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
   const [statusFilter, setStatusFilter] = React.useState<CampaignFilterTab>("all");
   const [showGraph, setShowGraph] = React.useState(false);
   const [graphCampaignId, setGraphCampaignId] = React.useState<string>("all");
-  const [graphMetric, setGraphMetric] = React.useState<CampaignGraphMetric>("dataCollected");
   const [isAddOpen, setIsAddOpen] = React.useState(false);
   const [editingCampaign, setEditingCampaign] =
     React.useState<CrmMarketingCampaignRecord | null>(null);
@@ -134,29 +98,6 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
     [trackedRows],
   );
   const inactiveCount = trackedRows.length - activeCount;
-
-  const graphPoints = React.useMemo(
-    () =>
-      buildMarketingCampaignGraphPoints({
-        rows: filteredRows,
-        selectedCampaignId: graphCampaignId,
-        leads,
-        admissions,
-      }),
-    [admissions, filteredRows, graphCampaignId, leads],
-  );
-
-  const activeMetricMeta =
-    METRIC_META.find((m) => m.key === graphMetric) ?? METRIC_META[0];
-
-  const maxGraphValue = React.useMemo(() => {
-    let peak = 1;
-    for (const pt of graphPoints) {
-      const val = pt[graphMetric];
-      if (val > peak) peak = val;
-    }
-    return peak;
-  }, [graphMetric, graphPoints]);
 
   const handleToggleStatus = async (
     campaign: CrmMarketingCampaignRecord,
@@ -439,7 +380,8 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
                             className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/30 px-2 py-1 text-[10px]"
                           >
                             <span className="font-semibold text-foreground">
-                              AIM #{idx + 2} ({extra.aimDisplay.cardMetricLabel}):
+                              AIM #{idx + 2} ({extra.aimDisplay.cardMetricLabel}
+                              {extra.sourceName ? ` · ${extra.sourceName}` : ""}):
                             </span>
                             <span className="font-bold text-primary tabular-nums">
                               {extra.achieved}
@@ -495,99 +437,14 @@ export const MarketingCampaignReportCard: React.FC<MarketingCampaignReportCardPr
 
           {/* Collapsible Campaign Performance Graph */}
           {showGraph && filteredRows.length > 0 ? (
-            <div className="space-y-3 rounded-xl border border-border bg-secondary/20 p-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                  <BarChart3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  Campaign Performance Graph
-                </p>
-                <select
-                  aria-label="Select campaign for graph"
-                  value={graphCampaignId}
-                  onChange={(e) => setGraphCampaignId(e.target.value)}
-                  className="h-8 rounded-lg border border-border bg-white px-2.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
-                >
-                  <option value="all">All Filtered Campaigns Comparison</option>
-                  {filteredRows.map((r) => (
-                    <option key={r.campaign.id} value={r.campaign.id}>
-                      {r.campaign.campaignName} ({r.campaign.status})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {METRIC_META.map((m) => {
-                  const active = graphMetric === m.key;
-                  return (
-                    <button
-                      key={m.key}
-                      type="button"
-                      onClick={() => setGraphMetric(m.key)}
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                        active
-                          ? "border-primary bg-primary text-white"
-                          : "border-border bg-white text-foreground hover:bg-secondary",
-                      )}
-                    >
-                      <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                      {m.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {graphPoints.length === 0 ? (
-                <p className="py-4 text-center text-xs text-muted-foreground">
-                  No campaign report updates or matched leads to graph yet. Click &quot;Update&quot; to log data.
-                </p>
-              ) : (
-                <div className="overflow-x-auto rounded-lg border border-border bg-white p-3">
-                  <div
-                    className="flex min-w-[360px] items-end gap-4 pt-6 pb-2"
-                    style={{ height: 180 }}
-                  >
-                    {graphPoints.map((pt) => {
-                      const rawVal = pt[graphMetric];
-                      const heightPct =
-                        maxGraphValue > 0
-                          ? Math.max(4, Math.round((rawVal / maxGraphValue) * 100))
-                          : 4;
-                      return (
-                        <div
-                          key={pt.key}
-                          className="flex flex-1 flex-col items-center justify-end gap-1.5"
-                          style={{ height: "100%" }}
-                        >
-                          <span className="text-[10px] font-bold text-foreground tabular-nums">
-                            {activeMetricMeta.formatVal(rawVal)}
-                          </span>
-                          <div className="flex w-full max-w-[48px] flex-1 items-end justify-center">
-                            <div
-                              className="w-full rounded-t-md transition-all"
-                              style={{
-                                height: `${rawVal > 0 ? heightPct : 3}%`,
-                                backgroundColor:
-                                  rawVal > 0 ? activeMetricMeta.color : "#E2E8F0",
-                                minHeight: 4,
-                              }}
-                              title={`${pt.label}: ${activeMetricMeta.formatVal(rawVal)}`}
-                            />
-                          </div>
-                          <span
-                            className="max-w-[96px] truncate text-center text-[10px] font-medium text-muted-foreground"
-                            title={pt.label}
-                          >
-                            {pt.label}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+            <MarketingCampaignChartPanel
+              rows={filteredRows}
+              selectedCampaignId={graphCampaignId}
+              onCampaignChange={setGraphCampaignId}
+              showCampaignSelector
+              leads={leads}
+              admissions={admissions}
+            />
           ) : null}
         </CardContent>
       </Card>

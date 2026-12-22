@@ -1385,11 +1385,15 @@ export interface ComputedCampaignAimProgress {
   readonly id: string;
   readonly aimType: string;
   readonly aim: string;
+  readonly sourceId?: string | null;
+  readonly sourceName?: string;
   readonly aimDisplay: ResolvedAimTypeDisplay;
   readonly achieved: number;
   readonly target: number | null;
   readonly pending: number | null;
 }
+
+export type MarketingCampaignReportChartPeriod = "today" | "week" | "month" | "all_time";
 
 export interface ComputedMarketingCampaignRow {
   readonly campaign: CrmMarketingCampaignRecord;
@@ -1529,10 +1533,35 @@ export function computeMarketingCampaignTracking(params: {
     ).map((extra) => {
       const extraDisplay = resolveAimTypeDisplay(extra.aimType);
       const loggedExtra = extraSumByAimId.get(extra.id) ?? 0;
+
+      // If this AIM specifies a Lead Source (or falls back to campaign source), count matching leads & admissions
+      const extraSourceToken = normalizeCampaignMatchToken(
+        extra.sourceName || (!extra.sourceId ? campaign.sourceName || campaign.campaignName : ""),
+      );
+      const extraSourceId = extra.sourceId ?? campaign.sourceId;
+      const extraMatchedLeads =
+        extraSourceId || extraSourceToken
+          ? params.leads.filter((lead) => {
+              const leadDay = toIsoDay(lead.enquiryDate || lead.createdAt);
+              if (!leadDay || leadDay < startDay || leadDay > endDay) return false;
+              if (extraSourceId && lead.sourceId === extraSourceId) return true;
+              const lt = normalizeCampaignMatchToken(lead.sourceName);
+              return Boolean(extraSourceToken && lt && lt === extraSourceToken);
+            })
+          : [];
+
+      let extraMatchedAdmissions = 0;
+      for (const lead of extraMatchedLeads) {
+        const adms = admissionsByLeadId.get(lead.id) ?? [];
+        if (adms.length > 0 || resolveLeadCanonicalStage(lead) === "Admission") {
+          extraMatchedAdmissions += 1;
+        }
+      }
+
       const achieved = extraDisplay.isAdmissionMetric
-        ? Math.max(loggedExtra, matchedAdmissionsFromLeads)
+        ? Math.max(loggedExtra, extraMatchedAdmissions)
         : extraDisplay.baseType === "Lead" || extraDisplay.baseType === "Data"
-          ? Math.max(loggedExtra, matchedLeads.length)
+          ? Math.max(loggedExtra, extraMatchedLeads.length)
           : loggedExtra;
       const targetMatch = extra.aim.match(/\d+/);
       const target = targetMatch ? Number(targetMatch[0]) : null;
@@ -1541,6 +1570,8 @@ export function computeMarketingCampaignTracking(params: {
         id: extra.id,
         aimType: extra.aimType,
         aim: extra.aim,
+        sourceId: extra.sourceId ?? null,
+        sourceName: extra.sourceName ?? "",
         aimDisplay: extraDisplay,
         achieved,
         target,
@@ -1553,6 +1584,8 @@ export function computeMarketingCampaignTracking(params: {
         id: "primary",
         aimType: campaign.aimType || "Admissions",
         aim: campaign.aim,
+        sourceId: campaign.sourceId,
+        sourceName: campaign.sourceName,
         aimDisplay,
         achieved: primaryAchieved,
         target: aimTarget,
@@ -1704,4 +1737,240 @@ export function buildMarketingCampaignGraphPoints(params: {
         roas,
       };
     });
+}
+
+export interface CampaignPeriodChartSeries {
+  readonly chartType: "bar" | "line";
+  readonly startIso: string;
+  readonly endIso: string;
+  readonly points: MarketingCampaignGraphPoint[];
+}
+
+/**
+ * Period-aware Campaign Report Graph series:
+ * - Today -> "bar" chart
+ * - Week / Month / All Time -> "line" (curved line chart)
+ * Supports selecting a specific AIM (primary or additional AIM #2+) or all AIMs.
+ */
+export function buildMarketingCampaignPeriodChartSeries(params: {
+  rows: readonly ComputedMarketingCampaignRow[];
+  selectedCampaignId?: string | null;
+  selectedAimId?: string | null;
+  period: MarketingCampaignReportChartPeriod;
+  todayIso: string;
+  leads: readonly CrmLeadRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CampaignPeriodChartSeries {
+  const chartType: "bar" | "line" = params.period === "today" ? "bar" : "line";
+
+  let startIso = params.todayIso;
+  const endIso = params.todayIso;
+  if (params.period === "week") {
+    const base = new Date(`${params.todayIso}T00:00:00Z`);
+    base.setUTCDate(base.getUTCDate() - 6);
+    startIso = base.toISOString().slice(0, 10);
+  } else if (params.period === "month") {
+    startIso = `${params.todayIso.slice(0, 7)}-01`;
+  } else if (params.period === "all_time") {
+    const startCandidates: string[] = [];
+    for (const r of params.rows) {
+      if (r.campaign.startingDate) startCandidates.push(r.campaign.startingDate);
+      for (const rep of r.reports) {
+        if (rep.reportDate) startCandidates.push(rep.reportDate);
+      }
+    }
+    startCandidates.sort((a, b) => a.localeCompare(b));
+    startIso = startCandidates[0] ?? getIstDateOffsetIso(-29);
+  }
+
+  const admissionsByLeadId = new Map<string, CrmAdmissionRecord[]>();
+  for (const a of params.admissions) {
+    const list = admissionsByLeadId.get(a.leadId) ?? [];
+    list.push(a);
+    admissionsByLeadId.set(a.leadId, list);
+  }
+
+  const selectedId =
+    params.selectedCampaignId && params.selectedCampaignId !== "all"
+      ? params.selectedCampaignId
+      : null;
+
+  // All-campaigns comparison on Today renders 1 Bar per campaign for Today
+  if (!selectedId && params.period === "today") {
+    const points: MarketingCampaignGraphPoint[] = params.rows.map((row) => {
+      const c = row.campaign;
+      const startDay = c.startingDate || "1970-01-01";
+      const endDay = c.endingDate || "2099-12-31";
+      const todayReps = row.reports.filter((rep) => rep.reportDate === params.todayIso);
+      const repData = todayReps.reduce((s, r) => s + r.dataCollected, 0);
+      const repSpent = todayReps.reduce((s, r) => s + r.amountSpent, 0);
+      const repRev = todayReps.reduce((s, r) => s + r.revenueGenerated, 0);
+
+      const srcToken = normalizeCampaignMatchToken(c.sourceName || c.campaignName);
+      let todayLeadsCount = 0;
+      let todayAdmRev = 0;
+      for (const lead of params.leads) {
+        const day = toIsoDay(lead.enquiryDate || lead.createdAt);
+        if (day !== params.todayIso || day < startDay || day > endDay) continue;
+        const matched =
+          (c.sourceId && lead.sourceId === c.sourceId) ||
+          Boolean(srcToken && normalizeCampaignMatchToken(lead.sourceName) === srcToken);
+        if (!matched) continue;
+        todayLeadsCount += 1;
+        for (const adm of admissionsByLeadId.get(lead.id) ?? []) {
+          todayAdmRev += adm.paidAmount > 0 ? adm.paidAmount : adm.packageAmount;
+        }
+      }
+
+      const dataCollected = Math.max(repData, todayLeadsCount);
+      const revenue = Math.max(repRev, todayAdmRev);
+      const leadCost =
+        repSpent > 0 && dataCollected > 0
+          ? Math.round((repSpent / dataCollected) * 100) / 100
+          : 0;
+      const roas = repSpent > 0 ? Math.round((revenue / repSpent) * 100) / 100 : 0;
+
+      return {
+        key: c.id,
+        label: c.campaignName,
+        dataCollected,
+        leadCost,
+        amountSpent: repSpent,
+        budget: c.budget,
+        roas,
+      };
+    });
+    return { chartType, startIso, endIso, points };
+  }
+
+  const targetRows = selectedId
+    ? params.rows.filter((r) => r.campaign.id === selectedId)
+    : params.rows;
+
+  const bucketMap = new Map<
+    string,
+    { dataCollected: number; reportedData: number; amountSpent: number; revenue: number; budget: number }
+  >();
+
+  // Populate continuous calendar days for Week/Month/Today so the curved line chart shows a true trend
+  if (params.period !== "all_time") {
+    for (const day of enumerateIsoDays(startIso, endIso)) {
+      bucketMap.set(day, {
+        dataCollected: 0,
+        reportedData: 0,
+        amountSpent: 0,
+        revenue: 0,
+        budget: targetRows[0]?.campaign.budget ?? 0,
+      });
+    }
+  }
+
+  const ensureBucket = (day: string, budgetVal: number) => {
+    const existing = bucketMap.get(day);
+    if (existing) return existing;
+    const created = {
+      dataCollected: 0,
+      reportedData: 0,
+      amountSpent: 0,
+      revenue: 0,
+      budget: budgetVal,
+    };
+    bucketMap.set(day, created);
+    return created;
+  };
+
+  const aimFilterId =
+    params.selectedAimId && params.selectedAimId !== "all" ? params.selectedAimId : null;
+
+  for (const row of targetRows) {
+    const c = row.campaign;
+    const selectedAimObj = aimFilterId
+      ? row.allAims.find((a) => a.id === aimFilterId)
+      : undefined;
+
+    for (const rep of row.reports) {
+      if (rep.reportDate < startIso || rep.reportDate > endIso) continue;
+      const b = ensureBucket(rep.reportDate, c.budget);
+      b.amountSpent += rep.amountSpent;
+      b.revenue += rep.revenueGenerated;
+      if (!aimFilterId) {
+        const extraSum = (rep.aimUpdates ?? []).reduce((s, u) => s + u.count, 0);
+        b.reportedData += rep.dataCollected + extraSum;
+      } else if (aimFilterId === "primary") {
+        b.reportedData += rep.dataCollected;
+      } else {
+        const matchUpdate = (rep.aimUpdates ?? []).find((u) => u.aimId === aimFilterId);
+        b.reportedData += matchUpdate?.count ?? 0;
+      }
+    }
+
+    const startDay = c.startingDate || "1970-01-01";
+    const endDay = c.endingDate || "2099-12-31";
+    const srcIdToCheck = selectedAimObj?.sourceId ?? c.sourceId;
+    const srcTokenToCheck = normalizeCampaignMatchToken(
+      selectedAimObj?.sourceName ||
+        (!selectedAimObj?.sourceId ? c.sourceName || c.campaignName : ""),
+    );
+
+    if (srcIdToCheck || srcTokenToCheck) {
+      for (const lead of params.leads) {
+        const leadDay = toIsoDay(lead.enquiryDate || lead.createdAt);
+        if (!leadDay || leadDay < startDay || leadDay > endDay) continue;
+        if (leadDay < startIso || leadDay > endIso) continue;
+        const matchesSource =
+          (srcIdToCheck && lead.sourceId === srcIdToCheck) ||
+          Boolean(srcTokenToCheck && normalizeCampaignMatchToken(lead.sourceName) === srcTokenToCheck);
+        if (!matchesSource) continue;
+
+        const adms = admissionsByLeadId.get(lead.id) ?? [];
+        const isAdmLead = adms.length > 0 || resolveLeadCanonicalStage(lead) === "Admission";
+
+        if (selectedAimObj?.aimDisplay.isAdmissionMetric) {
+          if (isAdmLead) {
+            const b = ensureBucket(leadDay, c.budget);
+            b.dataCollected += 1;
+          }
+        } else {
+          const b = ensureBucket(leadDay, c.budget);
+          b.dataCollected += 1;
+        }
+        const bRev = ensureBucket(leadDay, c.budget);
+        for (const a of adms) {
+          bRev.revenue += a.paidAmount > 0 ? a.paidAmount : a.packageAmount;
+        }
+      }
+    }
+  }
+
+  // For All Time when no date buckets fell inside map yet, ensure campaign start date exists
+  if (bucketMap.size === 0 && targetRows.length > 0 && params.period === "all_time") {
+    for (const r of targetRows) {
+      if (r.campaign.startingDate) {
+        ensureBucket(r.campaign.startingDate, r.campaign.budget);
+      }
+    }
+  }
+
+  const points = Array.from(bucketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, val]) => {
+      const dataCollected = Math.max(val.dataCollected, val.reportedData);
+      const leadCost =
+        val.amountSpent > 0 && dataCollected > 0
+          ? Math.round((val.amountSpent / dataCollected) * 100) / 100
+          : 0;
+      const roas =
+        val.amountSpent > 0 ? Math.round((val.revenue / val.amountSpent) * 100) / 100 : 0;
+      return {
+        key: day,
+        label: params.period === "today" ? `Today (${formatIsoDayLabel(day)})` : formatIsoDayLabel(day),
+        dataCollected,
+        leadCost,
+        amountSpent: val.amountSpent,
+        budget: val.budget,
+        roas,
+      };
+    });
+
+  return { chartType, startIso, endIso, points };
 }

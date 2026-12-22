@@ -65,6 +65,10 @@ export {
   type LeadFormModalProps,
 } from "./LeadFormModal";
 export {
+  MarketingCampaignChartPanel,
+  type MarketingCampaignChartPanelProps,
+} from "./MarketingCampaignChartPanel";
+export {
   AddMarketingCampaignModal,
   CampaignDetailedReportModal,
   UpdateCampaignReportModal,

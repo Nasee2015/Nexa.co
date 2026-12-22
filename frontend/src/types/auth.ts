@@ -376,6 +376,8 @@ export interface MarketingCampaignAimItem {
   readonly id: string;
   readonly aimType: string;
   readonly aim: string;
+  readonly sourceId?: string | null;
+  readonly sourceName?: string;
 }
 
 export interface MarketingCampaignAimReportUpdate {
