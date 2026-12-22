@@ -53,6 +53,7 @@ import {
   LeadDeleteRequestModal,
   LeadFormModal,
   MarketingCampaignReportCard,
+  MarketingOverviewCurvedGraphCard,
   MarketingPerformanceGraphCard,
   MultiCounsellorAssignModal,
   SourcePerformanceCard,
@@ -166,6 +167,7 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
   const [assignLeadTarget, setAssignLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [deleteLeadTarget, setDeleteLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [detailStaff, setDetailStaff] = React.useState<StaffComparisonRow | null>(null);
+  const [showOverviewGraph, setShowOverviewGraph] = React.useState(false);
   const [selectedCounsellorByLead, setSelectedCounsellorByLead] = React.useState<
     Record<string, string>
   >({});
@@ -743,6 +745,20 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                 </div>
               </div>
 
+              {showOverview ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showOverviewGraph ? "default" : "outline"}
+                  aria-pressed={showOverviewGraph}
+                  onClick={() => setShowOverviewGraph((prev) => !prev)}
+                  className="h-8 gap-1.5 px-3 text-xs"
+                >
+                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showOverviewGraph ? "Graph: On" : "Graph"}
+                </Button>
+              ) : null}
+
               {data.datePreset === "custom" ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <Input
@@ -852,6 +868,24 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                   );
                 })}
               </section>
+
+              {showOverviewGraph ? (
+                <MarketingOverviewCurvedGraphCard
+                  startIso={data.dateBounds.startIso}
+                  endIso={data.dateBounds.endIso}
+                  preset={data.datePreset}
+                  staffLabel={
+                    data.staffFilterOptions.find((o) => o.value === data.selectedStaffId)?.label ??
+                    "All Staff"
+                  }
+                  selectedStaffId={data.selectedStaffId}
+                  leads={data.staffScopedLeads}
+                  callLogs={data.filteredCalls}
+                  followups={data.filteredFollowups}
+                  demos={data.filteredDemos}
+                  admissions={data.roleOps.admissions}
+                />
+              ) : null}
 
               <section
                 aria-label="Marketing Quick Pages"

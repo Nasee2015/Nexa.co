@@ -292,6 +292,7 @@ export interface MarketingPeriodBucket {
   readonly followups: number;
   readonly demos: number;
   readonly admissions: number;
+  readonly lostLeads: number;
 }
 
 export interface MarketingPeriodSeriesResult {
@@ -302,8 +303,45 @@ export interface MarketingPeriodSeriesResult {
     readonly followups: number;
     readonly demos: number;
     readonly admissions: number;
+    readonly lostLeads: number;
   };
   readonly granularity: "hour_slot" | "day" | "month";
+}
+
+/** Convert screen points into a smooth SVG cubic Bezier curved path (Catmull-Rom spline). */
+export function buildCurvedSvgPath(
+  pts: ReadonlyArray<{ x: number; y: number }>,
+  minY?: number,
+  maxY?: number,
+): string {
+  if (pts.length === 0) return "";
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  const clampY = (val: number) => {
+    let next = val;
+    if (typeof minY === "number") next = Math.max(minY, next);
+    if (typeof maxY === "number") next = Math.min(maxY, next);
+    return next;
+  };
+  if (pts.length === 2) {
+    const midX = (pts[0].x + pts[1].x) / 2;
+    return `M ${pts[0].x} ${pts[0].y} C ${midX} ${pts[0].y}, ${midX} ${pts[1].y}, ${pts[1].x} ${pts[1].y}`;
+  }
+
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i === 0 ? 0 : i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
+
+    d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+  }
+  return d;
 }
 
 function getIstHourNumber(value: string | null | undefined): number {
@@ -381,6 +419,7 @@ export function buildMarketingPeriodSeries(params: {
       followups: number;
       demos: number;
       admissions: number;
+      lostLeads: number;
     }
   >();
 
@@ -393,6 +432,7 @@ export function buildMarketingPeriodSeries(params: {
         followups: 0,
         demos: 0,
         admissions: 0,
+        lostLeads: 0,
       });
     }
   } else if (granularity === "day") {
@@ -404,6 +444,7 @@ export function buildMarketingPeriodSeries(params: {
         followups: 0,
         demos: 0,
         admissions: 0,
+        lostLeads: 0,
       });
     }
   }
@@ -424,6 +465,7 @@ export function buildMarketingPeriodSeries(params: {
         followups: 0,
         demos: 0,
         admissions: 0,
+        lostLeads: 0,
       };
       bucketMap.set(key, cur);
     }
@@ -431,6 +473,7 @@ export function buildMarketingPeriodSeries(params: {
   };
 
   const inRange = (isoDate: string) => Boolean(isoDate && isoDate >= start && isoDate <= end);
+  const leadById = new Map(params.leads.map((l) => [l.id, l]));
 
   for (const call of params.callLogs) {
     const day = toIsoDay(call.interactionDate);
@@ -438,7 +481,7 @@ export function buildMarketingPeriodSeries(params: {
     const key = getBucketKey(day, call.interactionDate);
     const b = ensureBucket(key, day);
     b.totalCalls += 1;
-    if (call.outcome.trim().toLowerCase() === "connected") {
+    if (isConnectedMarketingCallLog(call, leadById.get(call.leadId))) {
       b.connectedCalls += 1;
     }
   }
@@ -518,6 +561,16 @@ export function buildMarketingPeriodSeries(params: {
     ensureBucket(getBucketKey(day, raw), day).admissions += 1;
   }
 
+  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
+  for (const l of params.leads) {
+    const isDead = deadSet.has(resolveLeadCanonicalStage(l)) || l.status === "Lost";
+    if (!isDead) continue;
+    const raw = l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt;
+    const day = toIsoDay(raw);
+    if (!inRange(day)) continue;
+    ensureBucket(getBucketKey(day, raw), day).lostLeads += 1;
+  }
+
   const buckets: MarketingPeriodBucket[] = Array.from(bucketMap.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, counts]) => ({
@@ -532,8 +585,9 @@ export function buildMarketingPeriodSeries(params: {
       followups: acc.followups + item.followups,
       demos: acc.demos + item.demos,
       admissions: acc.admissions + item.admissions,
+      lostLeads: acc.lostLeads + item.lostLeads,
     }),
-    { totalCalls: 0, connectedCalls: 0, followups: 0, demos: 0, admissions: 0 },
+    { totalCalls: 0, connectedCalls: 0, followups: 0, demos: 0, admissions: 0, lostLeads: 0 },
   );
 
   return { buckets, totals, granularity };

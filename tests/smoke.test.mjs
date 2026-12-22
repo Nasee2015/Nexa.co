@@ -58,6 +58,7 @@ try {
     buildWhatsAppFollowupUrl,
     buildCounsellorTodayReportText,
     buildCounsellorReportSeries,
+    buildCurvedSvgPath,
     computeMarketingOverviewMetrics,
     buildMarketingCampaignGraphPoints,
     buildMarketingCampaignPeriodChartSeries,
@@ -1568,6 +1569,30 @@ try {
     assert.equal(highPool.demoBookings, 0)
     assert.equal(highPool.admissions, 0)
     assert.equal(highPool.lostLeads, 1)
+
+    const curvePath = buildCurvedSvgPath(
+      [
+        { x: 0, y: 180 },
+        { x: 60, y: 40 },
+        { x: 120, y: 180 },
+      ],
+      20,
+      180,
+    )
+    assert.ok(curvePath.startsWith("M 0 180 C "))
+
+    const trendWithDead = buildMarketingPeriodSeries({
+      preset: "today",
+      startIso: "2026-12-22",
+      endIso: "2026-12-22",
+      leads: sampleLeads,
+      callLogs: calls,
+      followups: [],
+      demos: [],
+      admissions: [],
+    })
+    assert.equal(trendWithDead.totals.connectedCalls, 2)
+    assert.equal(trendWithDead.totals.lostLeads, 1)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

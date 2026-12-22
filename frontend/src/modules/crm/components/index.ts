@@ -110,3 +110,7 @@ export {
   MarketingPerformanceGraphCard,
   type MarketingPerformanceGraphCardProps,
 } from "./MarketingPerformanceGraphCard";
+export {
+  MarketingOverviewCurvedGraphCard,
+  type MarketingOverviewCurvedGraphCardProps,
+} from "./MarketingOverviewCurvedGraphCard";

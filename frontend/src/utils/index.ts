@@ -12,6 +12,7 @@ export {
   buildCeoPeriodOptions,
   buildCounsellorReportSeries,
   buildCrmActivitySeries,
+  buildCurvedSvgPath,
   buildMarketingCampaignGraphPoints,
   buildMarketingCampaignPeriodChartSeries,
   buildMarketingPeriodSeries,
