@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   fetchAvailableUnassignedLeads,
   fetchCrmAdmissionRecords,
@@ -131,6 +132,18 @@ export function useCounsellorData() {
   const companyId = workspace.companyId;
   const currentUserId = session?.userId ?? null;
   const currentRole = session?.role ?? "academic_counsellor";
+  const [searchParams] = useSearchParams();
+  const requestedStaffId = searchParams.get("staffId")?.trim() || null;
+  const isInspectingStaff = Boolean(currentRole === "ceo" && requestedStaffId);
+  const inspectedStaff = useMemo(
+    () =>
+      isInspectingStaff && requestedStaffId
+        ? roleOps.staffDirectory.find((s) => s.userId === requestedStaffId) ?? null
+        : null,
+    [isInspectingStaff, requestedStaffId, roleOps.staffDirectory],
+  );
+  const effectiveUserId = isInspectingStaff ? requestedStaffId : currentUserId;
+  const isCounsellorScoped = currentRole === "academic_counsellor" || isInspectingStaff;
 
   const refreshAll = useCallback(() => {
     refreshWs();
@@ -151,7 +164,7 @@ export function useCounsellorData() {
       fetchCrmFaqQuestions(companyId, workspace.employees),
       fetchCrmLeadAssignments(
         companyId,
-        currentRole === "academic_counsellor" ? currentUserId : undefined,
+        isCounsellorScoped ? effectiveUserId : undefined,
       ),
     ])
       .then(([avail, calls, reps, pkgs, adms, qs, assigns]) => {
@@ -174,7 +187,7 @@ export function useCounsellorData() {
     return () => {
       cancelled = true;
     };
-  }, [companyId, currentRole, currentUserId, reloadTick, session, workspace.employees]);
+  }, [companyId, effectiveUserId, isCounsellorScoped, reloadTick, session, workspace.employees]);
 
   const activeScoreboardKey = `${companyId ?? ""}:${scoreboardPeriod}:${reloadTick}`;
   const scoreboardLoading = Boolean(
@@ -203,14 +216,14 @@ export function useCounsellorData() {
 
   const myLeads: CrmLeadRecord[] = useMemo(() => {
     const raw =
-      currentRole === "academic_counsellor" && currentUserId
-        ? workspace.leads.filter((l) => l.assignedTo === currentUserId)
+      isCounsellorScoped && effectiveUserId
+        ? workspace.leads.filter((l) => l.assignedTo === effectiveUserId)
         : workspace.leads;
 
     return [...raw].sort((a, b) =>
       (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt),
     );
-  }, [currentRole, currentUserId, workspace.leads]);
+  }, [effectiveUserId, isCounsellorScoped, workspace.leads]);
 
   const filteredMyLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -244,18 +257,18 @@ export function useCounsellorData() {
 
   const myCallLogs = useMemo(
     () =>
-      currentUserId && currentRole === "academic_counsellor"
-        ? callLogs.filter((c) => c.employeeId === currentUserId)
+      effectiveUserId && isCounsellorScoped
+        ? callLogs.filter((c) => c.employeeId === effectiveUserId)
         : callLogs,
-    [callLogs, currentRole, currentUserId],
+    [callLogs, effectiveUserId, isCounsellorScoped],
   );
 
   const myFollowups = useMemo(
     () =>
-      currentUserId && currentRole === "academic_counsellor"
-        ? workspace.followups.filter((f) => f.assignedTo === currentUserId)
+      effectiveUserId && isCounsellorScoped
+        ? workspace.followups.filter((f) => f.assignedTo === effectiveUserId)
         : workspace.followups,
-    [currentRole, currentUserId, workspace.followups],
+    [effectiveUserId, isCounsellorScoped, workspace.followups],
   );
 
   const closedLeadIdSet = useMemo(
@@ -343,16 +356,19 @@ export function useCounsellorData() {
     );
   }, [dueTodayLeadIdSet, overdueLeadIdSet, toCallLeads]);
 
+  const targetCounsellorName = inspectedStaff?.fullName ?? session?.fullName;
+  const targetMembershipId = inspectedStaff?.membershipId ?? session?.membershipId;
+
   const myCounsellorPointsLedger: CrmPointTransactionRecord[] = useMemo(
     () =>
       roleOps.pointTransactions.filter(
         (tx) =>
           tx.pointCategory === "Counsellor" &&
-          (!currentUserId ||
-            tx.staffName === session?.fullName ||
-            tx.membershipId === session?.membershipId),
+          (!effectiveUserId ||
+            tx.staffName === targetCounsellorName ||
+            (targetMembershipId ? tx.membershipId === targetMembershipId : false)),
       ),
-    [currentUserId, roleOps.pointTransactions, session?.fullName, session?.membershipId],
+    [effectiveUserId, roleOps.pointTransactions, targetCounsellorName, targetMembershipId],
   );
 
   const pointSummary = useMemo(() => {
@@ -373,9 +389,9 @@ export function useCounsellorData() {
       if (d >= monthStartIso) monthlyPoints += tx.points;
     }
 
-    const rankIdx = roleOps.leaderboard.findIndex((e) => e.userId === currentUserId);
+    const rankIdx = roleOps.leaderboard.findIndex((e) => e.userId === effectiveUserId);
     const myRank = rankIdx >= 0 ? `#${rankIdx + 1}` : "Unranked";
-    const entry = roleOps.leaderboard.find((e) => e.userId === currentUserId);
+    const entry = roleOps.leaderboard.find((e) => e.userId === effectiveUserId);
 
     return {
       todayPoints,
@@ -384,7 +400,7 @@ export function useCounsellorData() {
       totalPoints: entry?.counsellorPoints ?? totalPoints,
       myRank,
     };
-  }, [currentUserId, myCounsellorPointsLedger, roleOps.leaderboard, todayIso]);
+  }, [effectiveUserId, myCounsellorPointsLedger, roleOps.leaderboard, todayIso]);
 
   const demoReportsByDemoId = useMemo(
     () => new Map(demoReports.map((r) => [r.demoId, r])),
@@ -393,10 +409,10 @@ export function useCounsellorData() {
 
   const myDemos = useMemo(
     () =>
-      currentUserId && currentRole === "academic_counsellor"
-        ? roleOps.demos.filter((d) => d.counsellorId === currentUserId)
+      effectiveUserId && isCounsellorScoped
+        ? roleOps.demos.filter((d) => d.counsellorId === effectiveUserId)
         : roleOps.demos,
-    [currentRole, currentUserId, roleOps.demos],
+    [effectiveUserId, isCounsellorScoped, roleOps.demos],
   );
 
   const availableMentors = useMemo(
@@ -436,8 +452,8 @@ export function useCounsellorData() {
     const lostLeads = myLeads.filter((l) => isLeadLostOrNotInterested(l)).length;
 
     const scopedTodayAdmissions =
-      currentUserId && currentRole === "academic_counsellor"
-        ? admissions.filter((a) => a.counsellorId === currentUserId)
+      effectiveUserId && isCounsellorScoped
+        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
         : admissions;
 
     const dailyStats = computeCounsellorDailyStats({
@@ -472,7 +488,7 @@ export function useCounsellorData() {
       admissionsThisMonth: dailyStats.admissionsThisMonth,
       todayReportSummary: {
         dateLabel: formatDate(todayIso),
-        counsellorName: session?.fullName ?? "Academic Counsellor",
+        counsellorName: inspectedStaff?.fullName ?? session?.fullName ?? "Academic Counsellor",
         todayAssignedData: dailyStats.todayAssignedData,
         connectedLeadsToday: dailyStats.connectedLeadsToday,
         pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
@@ -484,9 +500,10 @@ export function useCounsellorData() {
     };
   }, [
     admissions,
-    currentRole,
-    currentUserId,
     dueTodayLeadIdSet.size,
+    effectiveUserId,
+    inspectedStaff?.fullName,
+    isCounsellorScoped,
     leadAssignments,
     myCallLogs,
     myDemos,
@@ -531,12 +548,12 @@ export function useCounsellorData() {
   );
 
   const reportData = useMemo(() => {
-    const isCeoScope = currentRole === "ceo" || currentRole === "marketing_manager";
+    const isCeoScope = (currentRole === "ceo" || currentRole === "marketing_manager") && !isInspectingStaff;
     const filterUid = isCeoScope
       ? selectedReportStaffId !== "all"
         ? selectedReportStaffId
         : null
-      : currentUserId;
+      : effectiveUserId;
 
     const scopedCallsSource = filterUid
       ? callLogs.filter((c) => c.employeeId === filterUid)
@@ -560,7 +577,7 @@ export function useCounsellorData() {
       ? admissions.filter((a) => a.counsellorId === filterUid)
       : isCeoScope
         ? admissions
-        : admissions.filter((a) => !currentUserId || a.counsellorId === currentUserId);
+        : admissions.filter((a) => !effectiveUserId || a.counsellorId === effectiveUserId);
 
     const filterMembershipId = filterUid
       ? roleOps.staffDirectory.find((s) => s.userId === filterUid)?.membershipId ?? null
@@ -637,7 +654,8 @@ export function useCounsellorData() {
     admissions,
     callLogs,
     currentRole,
-    currentUserId,
+    effectiveUserId,
+    isInspectingStaff,
     leadAssignments,
     myCallLogs,
     myCounsellorPointsLedger,
@@ -700,6 +718,8 @@ export function useCounsellorData() {
 
   return {
     session,
+    inspectedStaff,
+    isInspectingStaff,
     workspace,
     roleOps,
     isLoading: wsLoading || roleOps.isLoading,

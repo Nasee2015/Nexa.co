@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Eye, EyeOff, History, KeyRound, Mail, UserPlus } from "lucide-react";
+import { Eye, EyeOff, History, KeyRound, LayoutDashboard, Mail, UserPlus } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -39,6 +40,7 @@ import {
   formatDateTime,
   formatPhoneNumber,
   normalizeErrorMessage,
+  resolveStaffDashboardPath,
   validateEmail,
   validateRequired,
 } from "@/utils";
@@ -239,12 +241,26 @@ export const UserManagementPage: React.FC = () => {
     {
       key: "fullName",
       header: "Staff Member",
-      cell: (row) => (
-        <div>
-          <p className="font-medium text-foreground">{row.fullName}</p>
-          <p className="text-xs text-muted-foreground">{row.email || row.userId.slice(0, 8)}</p>
-        </div>
-      ),
+      cell: (row) => {
+        const dashPath = resolveStaffDashboardPath(row.role, row.userId);
+        return (
+          <div>
+            <Link
+              to={dashPath}
+              className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+              title={`Open ${row.fullName}'s dashboard`}
+            >
+              {row.fullName}
+            </Link>
+            <p className="text-xs text-muted-foreground">
+              {row.email || row.userId.slice(0, 8)} ·{" "}
+              <Link to={dashPath} className="text-primary hover:underline">
+                Click to view dashboard
+              </Link>
+            </p>
+          </div>
+        );
+      },
     },
     { key: "phone", header: "Mobile", cell: (row) => formatPhoneNumber(row.phone) },
     {
@@ -281,6 +297,12 @@ export const UserManagementPage: React.FC = () => {
       header: "Controls",
       cell: (row) => (
         <div className="flex flex-wrap items-center gap-2">
+          <Button asChild type="button" size="sm" variant="outline" className="gap-1">
+            <Link to={resolveStaffDashboardPath(row.role, row.userId)}>
+              <LayoutDashboard className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Dashboard View
+            </Link>
+          </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => openEditModal(row)}>
             Edit
           </Button>

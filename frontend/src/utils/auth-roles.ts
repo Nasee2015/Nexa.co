@@ -177,3 +177,14 @@ export function mapAuthRoleToCrmRoleKey(role: WaytoneAuthRole): CrmRoleKey {
   if (role === "marketing_manager") return "crm_manager";
   return "crm_employee";
 }
+
+export function resolveStaffDashboardPath(
+  role: WaytoneAuthRole,
+  userId?: string | null,
+): string {
+  const basePath = WAYTONE_ROLE_HOME_PATH[role] ?? "/dashboard/counsellor";
+  if (role === "ceo" || !userId || !userId.trim()) {
+    return basePath;
+  }
+  return `${basePath}?staffId=${encodeURIComponent(userId.trim())}`;
+}

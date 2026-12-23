@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   fetchCrmWorkAssignments,
   fetchLeadCounsellors,
@@ -118,6 +119,18 @@ export function useMarketingHeadData() {
   const companyId = workspace.companyId;
   const currentUserId = session?.userId ?? null;
   const currentRole = session?.role ?? "ceo";
+  const [searchParams] = useSearchParams();
+  const requestedStaffId = searchParams.get("staffId")?.trim() || null;
+  const isInspectingStaff = Boolean(currentRole === "ceo" && requestedStaffId);
+  const inspectedStaff = useMemo(
+    () =>
+      isInspectingStaff && requestedStaffId
+        ? roleOps.staffDirectory.find((s) => s.userId === requestedStaffId) ?? null
+        : null,
+    [isInspectingStaff, requestedStaffId, roleOps.staffDirectory],
+  );
+  const effectiveUserId = isInspectingStaff ? requestedStaffId : currentUserId;
+  const effectiveRole = isInspectingStaff ? "marketing_manager" : currentRole;
 
   const refreshAll = useCallback(() => {
     refreshWs();
@@ -132,7 +145,7 @@ export function useMarketingHeadData() {
     Promise.all([
       fetchMarketingTeamMembers(
         companyId,
-        currentRole === "marketing_manager" ? currentUserId : null,
+        effectiveRole === "marketing_manager" ? effectiveUserId : null,
       ),
       fetchLeadCounsellors(companyId, workspace.employees),
       fetchCrmWorkAssignments(companyId, workspace.employees),
@@ -157,7 +170,7 @@ export function useMarketingHeadData() {
     return () => {
       cancelled = true;
     };
-  }, [companyId, currentRole, currentUserId, reloadTick, session, workspace.employees]);
+  }, [companyId, effectiveRole, effectiveUserId, reloadTick, session, workspace.employees]);
 
   const authorizedCounsellors: StaffAccountRecord[] = useMemo(() => {
     const teamUserSet = new Set(teamMembers.map((m) => m.memberUserId));
@@ -165,7 +178,7 @@ export function useMarketingHeadData() {
       (s) => s.accountStatus === "active" && s.role === "academic_counsellor",
     );
 
-    if (currentRole === "marketing_manager") {
+    if (effectiveRole === "marketing_manager") {
       return activeDirectory.filter((s) => teamUserSet.has(s.userId));
     }
     if (activeDirectory.length > 0) {
@@ -186,7 +199,7 @@ export function useMarketingHeadData() {
       lastLoginAt: null,
       createdAt: "",
     }));
-  }, [currentRole, roleOps.staffDirectory, teamMembers, workspace.employees]);
+  }, [effectiveRole, roleOps.staffDirectory, teamMembers, workspace.employees]);
 
   const assignableCounsellors: StaffAccountRecord[] = useMemo(() => {
     if (authorizedCounsellors.length > 0) return authorizedCounsellors;
@@ -215,9 +228,9 @@ export function useMarketingHeadData() {
 
   const teamUserIds = useMemo(() => {
     const ids = new Set(authorizedCounsellors.map((c) => c.userId));
-    if (currentUserId) ids.add(currentUserId);
+    if (effectiveUserId) ids.add(effectiveUserId);
     return ids;
-  }, [authorizedCounsellors, currentUserId]);
+  }, [authorizedCounsellors, effectiveUserId]);
 
   const dateBounds = useMemo(
     () => resolveMarketingDateBounds(datePreset, todayIso, customStartDate, customEndDate),
@@ -235,16 +248,16 @@ export function useMarketingHeadData() {
   }, [leadCounsellors]);
 
   const teamLeads: CrmLeadRecord[] = useMemo(() => {
-    if (currentRole !== "marketing_manager" || teamMembers.length === 0) {
+    if (effectiveRole !== "marketing_manager" || teamMembers.length === 0) {
       return workspace.leads;
     }
     return workspace.leads.filter((lead) => {
       if (lead.assignedTo && teamUserIds.has(lead.assignedTo)) return true;
-      if (!lead.assignedTo && currentUserId && lead.createdAt) return true;
+      if (!lead.assignedTo && effectiveUserId && lead.createdAt) return true;
       const multi = leadCounsellorsMap.get(lead.id) ?? [];
       return multi.some((m) => teamUserIds.has(m.counsellorUserId));
     });
-  }, [currentRole, currentUserId, leadCounsellorsMap, teamMembers.length, teamUserIds, workspace.leads]);
+  }, [effectiveRole, effectiveUserId, leadCounsellorsMap, teamMembers.length, teamUserIds, workspace.leads]);
 
   const staffFilterOptions = useMemo(
     () => [
@@ -305,7 +318,7 @@ export function useMarketingHeadData() {
           return false;
         }
         if (
-          currentRole === "marketing_manager" &&
+          effectiveRole === "marketing_manager" &&
           c.employeeId &&
           !teamUserIds.has(c.employeeId)
         ) {
@@ -317,9 +330,9 @@ export function useMarketingHeadData() {
         return Boolean(lead && isLeadOwnedByStaff(lead, selectedStaffId));
       }),
     [
-      currentRole,
       dateBounds.endIso,
       dateBounds.startIso,
+      effectiveRole,
       isLeadOwnedByStaff,
       leadMapAll,
       roleOps.callLogs,
@@ -499,6 +512,8 @@ export function useMarketingHeadData() {
 
   return {
     session,
+    inspectedStaff,
+    isInspectingStaff,
     workspace,
     roleOps,
     isLoading: wsLoading || roleOps.isLoading,

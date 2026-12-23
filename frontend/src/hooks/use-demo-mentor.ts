@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   fetchAvailableDemoBookedStudents,
   fetchDemoMentorLeaderboard,
@@ -50,6 +51,17 @@ export function useDemoMentorData() {
   const companyId = workspace.companyId;
   const currentUserId = session?.userId ?? null;
   const currentRole = session?.role ?? "demo_mentor";
+  const [searchParams] = useSearchParams();
+  const requestedStaffId = searchParams.get("staffId")?.trim() || null;
+  const isInspectingStaff = Boolean(currentRole === "ceo" && requestedStaffId);
+  const inspectedStaff = useMemo(
+    () =>
+      isInspectingStaff && requestedStaffId
+        ? roleOps.staffDirectory.find((s) => s.userId === requestedStaffId) ?? null
+        : null,
+    [isInspectingStaff, requestedStaffId, roleOps.staffDirectory],
+  );
+  const effectiveMentorId = isInspectingStaff ? requestedStaffId : currentUserId;
 
   const refreshAll = useCallback(() => {
     refreshWs();
@@ -91,13 +103,13 @@ export function useDemoMentorData() {
     [customEndDate, customStartDate, selectedPreset, todayIso],
   );
 
-  // Scoped strictly to logged-in Demo Mentor (unless CEO views for audit)
+  // Scoped strictly to logged-in Demo Mentor (or CEO inspecting a specific mentor)
   const myDemos: CrmDemoBookingRecord[] = useMemo(() => {
-    if (currentRole === "demo_mentor" && currentUserId) {
-      return roleOps.demos.filter((d) => d.mentorId === currentUserId);
+    if ((currentRole === "demo_mentor" || isInspectingStaff) && effectiveMentorId) {
+      return roleOps.demos.filter((d) => d.mentorId === effectiveMentorId);
     }
     return roleOps.demos;
-  }, [currentRole, currentUserId, roleOps.demos]);
+  }, [currentRole, effectiveMentorId, isInspectingStaff, roleOps.demos]);
 
   const filteredDemos = useMemo(
     () =>
@@ -117,9 +129,9 @@ export function useDemoMentorData() {
       roleOps.pointTransactions.filter(
         (tx) =>
           tx.pointCategory === "DemoMentor" &&
-          (!currentUserId || tx.mentorId === currentUserId),
+          (!effectiveMentorId || tx.mentorId === effectiveMentorId),
       ),
-    [currentUserId, roleOps.pointTransactions],
+    [effectiveMentorId, roleOps.pointTransactions],
   );
 
   const pointSummary = useMemo(() => {
@@ -160,10 +172,10 @@ export function useDemoMentorData() {
   }, [myMentorPointsLedger, todayIso]);
 
   const myRank = useMemo(() => {
-    if (!currentUserId) return "Unranked";
-    const match = mentorLeaderboard.find((e) => e.userId === currentUserId);
+    if (!effectiveMentorId) return "Unranked";
+    const match = mentorLeaderboard.find((e) => e.userId === effectiveMentorId);
     return match ? `#${match.rank}` : "Unranked";
-  }, [currentUserId, mentorLeaderboard]);
+  }, [effectiveMentorId, mentorLeaderboard]);
 
   const scheduleBuckets = useMemo(
     () => ({
@@ -206,6 +218,8 @@ export function useDemoMentorData() {
 
   return {
     session,
+    inspectedStaff,
+    isInspectingStaff,
     workspace,
     isLoading: wsLoading || roleOps.isLoading,
     error: wsError || roleOps.error || extError,

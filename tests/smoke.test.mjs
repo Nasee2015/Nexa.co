@@ -60,6 +60,7 @@ try {
     buildCommonReasonOptions,
     buildCounsellorTodayReportText,
     OTHER_LOSS_REASON_VALUE,
+    resolveStaffDashboardPath,
     buildCounsellorReportSeries,
     buildCurvedSvgPath,
     computeMarketingOverviewMetrics,
@@ -1657,6 +1658,10 @@ try {
     assert.ok(mergedReasons.some((r) => r.name === "Hostel Not Required" && r.dbId === "r1"))
     assert.equal(mergedReasons.filter((r) => r.name.toLowerCase() === "fee issue").length, 1)
     assert.equal(mergedReasons.some((r) => r.name === "Other"), false)
+    assert.equal(resolveStaffDashboardPath("ceo", "u-ceo"), "/dashboard/ceo")
+    assert.equal(resolveStaffDashboardPath("academic_counsellor", "u-123"), "/dashboard/counsellor?staffId=u-123")
+    assert.equal(resolveStaffDashboardPath("demo_mentor", "u-456"), "/dashboard/mentor?staffId=u-456")
+    assert.equal(resolveStaffDashboardPath("marketing_manager", "u-789"), "/dashboard/marketing?staffId=u-789")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

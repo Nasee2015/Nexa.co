@@ -1,6 +1,7 @@
 export {
   hasAuthRolePermission,
   mapAuthRoleToCrmRoleKey,
+  resolveStaffDashboardPath,
   resolveWaytoneRoleFromDbName,
   WAYTONE_ROLE_DB_NAMES,
   WAYTONE_ROLE_HOME_PATH,

@@ -273,7 +273,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [isAsking, setIsAsking] = React.useState(false);
 
   const meta = SECTION_META[section];
-  const counsellorDisplayName = data.session?.fullName ?? "Academic Counsellor";
+  const counsellorDisplayName =
+    data.inspectedStaff?.fullName ?? data.session?.fullName ?? "Academic Counsellor";
 
   const handleCopyTodayReport = async () => {
     const reportText = buildCounsellorTodayReportText({
@@ -785,10 +786,25 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     });
   }, [data.myFollowups]);
 
-  const isCeoOrManager = data.session?.role === "ceo" || data.session?.role === "marketing_manager";
+  const isCeoOrManager =
+    (data.session?.role === "ceo" || data.session?.role === "marketing_manager") &&
+    !data.isInspectingStaff;
 
   return (
     <div className={section === "overview" ? "space-y-3" : "space-y-4"}>
+      {data.isInspectingStaff ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-blue-50/80 px-3 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="info">CEO Dashboard View</Badge>
+            <span className="font-medium text-foreground">
+              Viewing <strong>{counsellorDisplayName}</strong>&apos;s Academic Counsellor Dashboard
+            </span>
+          </div>
+          <Button asChild type="button" size="sm" variant="outline" className="h-7 px-2.5 text-xs">
+            <Link to="/admin/users">← Back to Staff Accounts</Link>
+          </Button>
+        </div>
+      ) : null}
       {section === "overview" ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
           <div className="min-w-0 flex-1">
