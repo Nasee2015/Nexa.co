@@ -10,6 +10,7 @@ import {
   EmptyState,
 } from "@/components";
 import {
+  buildCurvedSvgPath,
   cn,
   formatDate,
   type CounsellorPeriodReportMetrics,
@@ -389,6 +390,8 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                   const padBottom = 36;
                   const plotWidth = svgWidth - padLeft - padRight;
                   const plotHeight = svgHeight - padTop - padBottom;
+                  const baseY = padTop + plotHeight;
+                  const gradPrefix = `counsellor-curve-${preset}`;
 
                   const getX = (idx: number) =>
                     count <= 1 ? padLeft + plotWidth / 2 : padLeft + (idx / (count - 1)) * plotWidth;
@@ -399,11 +402,26 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                   return (
                     <svg
                       role="img"
-                      aria-label="Counsellor Report Line Chart"
+                      aria-label="Counsellor Report Curved Line Chart"
                       viewBox={`0 0 ${svgWidth} ${svgHeight}`}
                       className="h-56 w-full min-w-[460px] select-none"
                       onMouseLeave={() => setHoveredIdx(null)}
                     >
+                      <defs>
+                        {visibleSeries.map((s) => (
+                          <linearGradient
+                            key={s.key}
+                            id={`${gradPrefix}-${s.key}`}
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                          >
+                            <stop offset="0%" stopColor={s.color} stopOpacity={0.22} />
+                            <stop offset="100%" stopColor={s.color} stopOpacity={0.02} />
+                          </linearGradient>
+                        ))}
+                      </defs>
                       {ticks.map((tick, tIdx) => {
                         const yPos = getY(tick);
                         return (
@@ -449,17 +467,24 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                           val: b[s.key],
                           label: b.label,
                         }));
-                        const pointsStr = coords.map((c) => `${c.x},${c.y}`).join(" ");
+                        const curvePath = buildCurvedSvgPath(coords, padTop, baseY);
+                        const areaPath =
+                          visibleSeries.length === 1 && coords.length > 1
+                            ? `${curvePath} L ${coords[coords.length - 1].x.toFixed(2)} ${baseY.toFixed(2)} L ${coords[0].x.toFixed(2)} ${baseY.toFixed(2)} Z`
+                            : null;
                         return (
                           <g key={s.key}>
+                            {areaPath ? (
+                              <path d={areaPath} fill={`url(#${gradPrefix}-${s.key})`} />
+                            ) : null}
                             {coords.length > 1 ? (
-                              <polyline
+                              <path
                                 fill="none"
                                 stroke={s.color}
                                 strokeWidth={2.5}
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                points={pointsStr}
+                                d={curvePath}
                               />
                             ) : null}
                             {coords.map((c, cIdx) => {
