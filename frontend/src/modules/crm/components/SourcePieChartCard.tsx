@@ -97,8 +97,15 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
         key: "total_leads",
         label: "Total Leads",
         count: total,
-        percentage: total > 0 ? 100 : 0,
+        percentage: null as number | null,
         color: "#0F172A",
+      },
+      {
+        key: "unassigned_leads",
+        label: "Unassigned Leads",
+        count: breakdown.unassignedLeads,
+        percentage: null as number | null,
+        color: "#94A3B8",
       },
       {
         key: "assigned_leads",
@@ -106,13 +113,6 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
         count: breakdown.assignedLeads,
         percentage: breakdown.assignedPercentage,
         color: "#2563EB",
-      },
-      {
-        key: "unassigned_leads",
-        label: "Unassigned Leads",
-        count: breakdown.unassignedLeads,
-        percentage: breakdown.unassignedPercentage,
-        color: "#94A3B8",
       },
       {
         key: "calls_connected",
@@ -129,8 +129,8 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
         color: "#6366F1",
       },
       {
-        key: "demo_converted",
-        label: "Demo Converted",
+        key: "demo_stage",
+        label: "Demo Stage",
         count: breakdown.demoConverted,
         percentage: breakdown.demoConvertedPercentage,
         color: "#D97706",
@@ -317,20 +317,24 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
                       <span className="text-sm font-bold text-foreground tabular-nums">
                         {row.count}
                       </span>
-                      <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
-                        ({row.percentage}%)
-                      </span>
+                      {row.percentage !== null ? (
+                        <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
+                          ({row.percentage}%)
+                        </span>
+                      ) : null}
                     </div>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${Math.max(row.count > 0 ? 4 : 0, row.percentage)}%`,
-                        backgroundColor: row.color,
-                      }}
-                    />
-                  </div>
+                  {row.percentage !== null ? (
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.max(row.count > 0 ? 4 : 0, row.percentage)}%`,
+                          backgroundColor: row.color,
+                        }}
+                      />
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
