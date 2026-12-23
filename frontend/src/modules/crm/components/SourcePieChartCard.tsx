@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Filter, Layers, PieChart as PieChartIcon, UserCheck, UserX } from "lucide-react";
+import { Filter, Layers, PieChart as PieChartIcon } from "lucide-react";
 import {
   Button,
   Card,
@@ -9,18 +9,29 @@ import {
   CardTitle,
   EmptyState,
 } from "@/components";
-import type { CrmLeadRecord, CrmLeadSource } from "@/types";
+import type {
+  CrmCallLogRecord,
+  CrmDemoBookingRecord,
+  CrmLeadRecord,
+  CrmLeadSource,
+} from "@/types";
 import { cn, computeSourcePieBreakdown, extractAvailableLeadSources } from "@/utils";
 
 export interface SourcePieChartCardProps {
   readonly leads: ReadonlyArray<CrmLeadRecord>;
   readonly sources?: ReadonlyArray<CrmLeadSource>;
+  readonly callLogs?: ReadonlyArray<CrmCallLogRecord>;
+  readonly demos?: ReadonlyArray<CrmDemoBookingRecord>;
 }
 
 const PIE_RADIUS = 56;
 const PIE_CIRCUMFERENCE = 2 * Math.PI * PIE_RADIUS;
 
-export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads }) => {
+export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
+  leads,
+  callLogs = [],
+  demos = [],
+}) => {
   const [viewMode, setViewMode] = React.useState<"funnel" | "source">("funnel");
   const [selectedSource, setSelectedSource] = React.useState<string>("");
 
@@ -39,8 +50,14 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads })
   }, [availableSources, selectedSource, viewMode]);
 
   const breakdown = React.useMemo(
-    () => computeSourcePieBreakdown(leads, viewMode === "funnel" ? "all" : effectiveSource),
-    [effectiveSource, leads, viewMode],
+    () =>
+      computeSourcePieBreakdown(
+        leads,
+        viewMode === "funnel" ? "all" : effectiveSource,
+        callLogs,
+        demos,
+      ),
+    [callLogs, demos, effectiveSource, leads, viewMode],
   );
 
   const segments = React.useMemo(() => {
@@ -70,6 +87,69 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads })
         },
       ];
     }, []);
+  }, [breakdown]);
+
+  const metricRows = React.useMemo(() => {
+    const total = breakdown.totalMatchingLeads;
+    const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+    return [
+      {
+        key: "total_leads",
+        label: "Total Leads",
+        count: total,
+        percentage: total > 0 ? 100 : 0,
+        color: "#0F172A",
+      },
+      {
+        key: "assigned_leads",
+        label: "Assigned Leads",
+        count: breakdown.assignedLeads,
+        percentage: breakdown.assignedPercentage,
+        color: "#2563EB",
+      },
+      {
+        key: "unassigned_leads",
+        label: "Unassigned Leads",
+        count: breakdown.unassignedLeads,
+        percentage: breakdown.unassignedPercentage,
+        color: "#94A3B8",
+      },
+      {
+        key: "calls_connected",
+        label: "Calls Connected",
+        count: breakdown.callsConnected,
+        percentage: breakdown.callsConnectedPercentage,
+        color: "#0EA5E9",
+      },
+      {
+        key: "processing_stage",
+        label: "Processing Stage",
+        count: breakdown.processingStageCount,
+        percentage: pct(breakdown.processingStageCount),
+        color: "#6366F1",
+      },
+      {
+        key: "demo_converted",
+        label: "Demo Converted",
+        count: breakdown.demoConverted,
+        percentage: breakdown.demoConvertedPercentage,
+        color: "#D97706",
+      },
+      {
+        key: "dead_stage",
+        label: "Dead Stage",
+        count: breakdown.deadStageCount,
+        percentage: pct(breakdown.deadStageCount),
+        color: "#DC2626",
+      },
+      {
+        key: "admission_won",
+        label: "Admission (Won)",
+        count: breakdown.admissionWonCount,
+        percentage: pct(breakdown.admissionWonCount),
+        color: "#16A34A",
+      },
+    ];
   }, [breakdown]);
 
   const emptyMessage =
@@ -216,60 +296,29 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads })
               </div>
             </div>
 
-            <div className="w-full flex-1 space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                    <UserCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    Assigned Leads
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <strong className="text-sm font-bold text-primary tabular-nums">
-                      {breakdown.assignedLeads}
-                    </strong>
-                    <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
-                      ({breakdown.assignedPercentage}%)
-                    </span>
-                  </span>
-                </div>
-                <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                    <UserX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                    Unassigned Leads
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <strong className="text-sm font-bold text-foreground tabular-nums">
-                      {breakdown.unassignedLeads}
-                    </strong>
-                    <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
-                      ({breakdown.unassignedPercentage}%)
-                    </span>
-                  </span>
-                </div>
-              </div>
-
-              {breakdown.slices.map((slice) => (
+            <div className="grid w-full flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+              {metricRows.map((row) => (
                 <div
-                  key={slice.key}
+                  key={row.key}
                   className="rounded-lg border border-border bg-secondary/40 px-3 py-2"
                 >
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex min-w-0 items-center gap-2">
                       <span
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: slice.color }}
+                        style={{ backgroundColor: row.color }}
                         aria-hidden="true"
                       />
                       <span className="truncate font-medium text-foreground">
-                        {slice.label}
+                        {row.label}
                       </span>
                     </div>
                     <div className="ml-2 shrink-0 text-right">
                       <span className="text-sm font-bold text-foreground tabular-nums">
-                        {slice.count}
+                        {row.count}
                       </span>
                       <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
-                        ({slice.percentage}%)
+                        ({row.percentage}%)
                       </span>
                     </div>
                   </div>
@@ -277,8 +326,8 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads })
                     <div
                       className="h-full rounded-full transition-all"
                       style={{
-                        width: `${Math.max(slice.count > 0 ? 3 : 0, slice.percentage)}%`,
-                        backgroundColor: slice.color,
+                        width: `${Math.max(row.count > 0 ? 4 : 0, row.percentage)}%`,
+                        backgroundColor: row.color,
                       }}
                     />
                   </div>

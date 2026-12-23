@@ -946,12 +946,25 @@ try {
       { id: "p4", sourceName: "Facebook Ads", assignedTo: "", stageName: "Busy", status: "Open", latestCallOutcome: "Busy", lossReasonName: "" },
       { id: "p5", sourceName: "Direct Contact", assignedTo: "c1", stageName: "New Enquiry", status: "Open", latestCallOutcome: "", lossReasonName: "" },
     ]
-    const fbPie = computeSourcePieBreakdown(samplePieLeads, "Facebook Ads")
+    const fbPie = computeSourcePieBreakdown(
+      samplePieLeads,
+      "Facebook Ads",
+      [
+        { leadId: "p1", outcome: "Connected" },
+        { leadId: "p4", outcome: "Busy" },
+      ],
+      [{ leadId: "p2", status: "Scheduled" }],
+    )
     assert.equal(fbPie.totalMatchingLeads, 4)
     assert.equal(fbPie.assignedLeads, 2)
     assert.equal(fbPie.unassignedLeads, 2)
     assert.equal(fbPie.assignedPercentage, 50)
     assert.equal(fbPie.unassignedPercentage, 50)
+    assert.equal(fbPie.callsConnected, 3) // p1 (Admission+Connected), p2 (Follow-up), p3 (Lost) — p4 (Busy) excluded
+    assert.equal(fbPie.processingStageCount, 1)
+    assert.equal(fbPie.demoConverted, 1) // p2 has Scheduled demo
+    assert.equal(fbPie.deadStageCount, 1)
+    assert.equal(fbPie.admissionWonCount, 1)
     assert.equal(fbPie.categorizedTotal, 4)
     assert.equal(fbPie.slices.find((s) => s.key === "admission")?.count, 1)
     assert.equal(fbPie.slices.find((s) => s.key === "processing")?.count, 1)

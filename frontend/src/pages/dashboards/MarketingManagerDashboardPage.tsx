@@ -940,6 +940,8 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                 <SourcePieChartCard
                   leads={data.teamLeads}
                   sources={data.workspace.sources}
+                  callLogs={data.roleOps.callLogs}
+                  demos={data.roleOps.demos}
                 />
 
                 {renderUnassignedQueueCard(6)}
@@ -1128,6 +1130,8 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
               <SourcePieChartCard
                 leads={data.teamLeads}
                 sources={data.workspace.sources}
+                callLogs={data.roleOps.callLogs}
+                demos={data.roleOps.demos}
               />
 
               <SourcePerformanceCard

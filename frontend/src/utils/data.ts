@@ -305,6 +305,13 @@ export interface SourcePieBreakdownResult {
   readonly unassignedLeads: number;
   readonly assignedPercentage: number;
   readonly unassignedPercentage: number;
+  readonly callsConnected: number;
+  readonly callsConnectedPercentage: number;
+  readonly processingStageCount: number;
+  readonly demoConverted: number;
+  readonly demoConvertedPercentage: number;
+  readonly deadStageCount: number;
+  readonly admissionWonCount: number;
   readonly categorizedTotal: number;
   readonly slices: readonly SourcePieSlice[];
 }
@@ -334,8 +341,24 @@ export function extractAvailableLeadSources(
   );
 }
 
+const SOURCE_NON_CONNECTED_OUTCOMES = new Set([
+  "",
+  "busy",
+  "switch off",
+  "switched off",
+  "call not responding",
+  "call not attending",
+  "call not connected",
+  "not connected",
+  "no answer",
+  "unreachable",
+  "failed",
+  "not_connected",
+]);
+
 export function computeSourcePieBreakdown(
   leads: ReadonlyArray<{
+    id?: string;
     sourceName?: string | null;
     assignedTo?: string | null;
     stageName?: string | null;
@@ -344,6 +367,8 @@ export function computeSourcePieBreakdown(
     lossReasonName?: string | null;
   }>,
   selectedSource: string,
+  callLogs: ReadonlyArray<{ leadId: string; outcome?: string | null }> = [],
+  demos: ReadonlyArray<{ leadId: string; status?: string | null }> = [],
 ): SourcePieBreakdownResult {
   const normalizedTarget = selectedSource.trim().toLowerCase();
   const matchingLeads =
@@ -353,6 +378,21 @@ export function computeSourcePieBreakdown(
           (l) => (l.sourceName ?? "").trim().toLowerCase() === normalizedTarget,
         );
 
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+  const connectedCallLeadIds = new Set<string>();
+  for (const c of callLogs) {
+    const outLower = (c.outcome ?? "").trim().toLowerCase();
+    if (!SOURCE_NON_CONNECTED_OUTCOMES.has(outLower)) {
+      connectedCallLeadIds.add(c.leadId);
+    }
+  }
+  const activeDemoLeadIds = new Set<string>();
+  for (const d of demos) {
+    if ((d.status ?? "").trim().toLowerCase() !== "cancelled") {
+      activeDemoLeadIds.add(d.leadId);
+    }
+  }
+
   let notStarted = 0;
   let processing = 0;
   let stuck = 0;
@@ -360,6 +400,8 @@ export function computeSourcePieBreakdown(
   let admission = 0;
   let assignedLeads = 0;
   let unassignedLeads = 0;
+  let callsConnected = 0;
+  let demoConverted = 0;
 
   for (const lead of matchingLeads) {
     if (lead.assignedTo && lead.assignedTo.trim()) {
@@ -367,6 +409,21 @@ export function computeSourcePieBreakdown(
     } else {
       unassignedLeads += 1;
     }
+
+    const canonical = resolveLeadCanonicalStage(lead);
+    const hasConnectedCallLog = Boolean(lead.id && connectedCallLeadIds.has(lead.id));
+    if (hasConnectedCallLog || (canonical !== "New Enquiry" && !stuckSet.has(canonical))) {
+      callsConnected += 1;
+    }
+
+    if (
+      canonical === "Demo Booked" ||
+      canonical === "Demo Completed" ||
+      Boolean(lead.id && activeDemoLeadIds.has(lead.id))
+    ) {
+      demoConverted += 1;
+    }
+
     const grp = resolveLeadStageGroup(lead);
     if (grp === "Won Stage") {
       admission += 1;
@@ -394,6 +451,13 @@ export function computeSourcePieBreakdown(
     unassignedLeads,
     assignedPercentage: assignPct(assignedLeads),
     unassignedPercentage: assignPct(unassignedLeads),
+    callsConnected,
+    callsConnectedPercentage: assignPct(callsConnected),
+    processingStageCount: processing,
+    demoConverted,
+    demoConvertedPercentage: assignPct(demoConverted),
+    deadStageCount: dead,
+    admissionWonCount: admission,
     categorizedTotal,
     slices: [
       {

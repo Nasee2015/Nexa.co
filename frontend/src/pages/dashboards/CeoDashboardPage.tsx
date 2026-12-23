@@ -468,7 +468,12 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <SourcePieChartCard leads={workspace.leads} sources={workspace.sources} />
+            <SourcePieChartCard
+              leads={workspace.leads}
+              sources={workspace.sources}
+              callLogs={roleOps.callLogs}
+              demos={roleOps.demos}
+            />
 
             <CounsellorLeadingPointsCard
               staffDirectory={roleOps.staffDirectory}
