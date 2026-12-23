@@ -35,7 +35,6 @@ import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
   CeoOverviewCurvedGraphCard,
   CeoPeriodFilterControl,
-  CeoStaffComparisonCard,
   CounsellorLeadingPointsCard,
   LeadDeleteApprovalCard,
   LeadFormModal,
@@ -467,14 +466,6 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
               </Link>
             </Button>
           </section>
-
-          <CeoStaffComparisonCard
-            staffDirectory={roleOps.staffDirectory}
-            leads={workspace.leads}
-            callLogs={roleOps.callLogs}
-            demos={roleOps.demos}
-            admissions={roleOps.admissions}
-          />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <SourcePieChartCard leads={workspace.leads} sources={workspace.sources} />
