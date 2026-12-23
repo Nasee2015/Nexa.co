@@ -271,8 +271,8 @@ export function resolveCompactCardAppearance(lead: {
   ) {
     return {
       tone: stageLower === "busy" || outcomeLower === "busy" ? "busy" : "call_not_connected",
-      containerClass: "border-slate-950 bg-slate-900 hover:bg-slate-800",
-      isDarkBg: true,
+      containerClass: "border-zinc-400 bg-zinc-200 hover:bg-zinc-300/80",
+      isDarkBg: false,
     };
   }
 

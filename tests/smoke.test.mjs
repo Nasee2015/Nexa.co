@@ -935,8 +935,8 @@ try {
     assert.ok(resolveCompactCardAppearance({ stageName: "Demo Booked" }).containerClass.includes("bg-yellow-50"))
     assert.ok(resolveCompactCardAppearance({ stageName: "Admission", status: "Converted" }).containerClass.includes("bg-emerald-600"))
     assert.ok(resolveCompactCardAppearance({ stageName: "Lost", status: "Lost" }).containerClass.includes("bg-red-600"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "Call Not Attending", latestCallOutcome: "Call Not Attending" }).containerClass.includes("bg-slate-900"))
-    assert.ok(resolveCompactCardAppearance({ stageName: "Busy", latestCallOutcome: "Busy" }).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Call Not Attending", latestCallOutcome: "Call Not Attending" }).containerClass.includes("bg-zinc-200"))
+    assert.ok(resolveCompactCardAppearance({ stageName: "Busy", latestCallOutcome: "Busy" }).containerClass.includes("bg-zinc-200"))
   })
 
   await test("CEO Source Pie Chart breakdown and Counsellor-only 10pt admission leaderboard calculate accurately", () => {
@@ -1133,8 +1133,8 @@ try {
     assert.equal(matchesLeadStatusFilter(leadSwitchOff, ["Switch Off", "Busy"]), true)
     assert.equal(matchesLeadStatusFilter(leadWrongLead, ["Wrong Lead", "Not Interested"]), true)
     assert.equal(matchesLeadStatusFilter(leadCallNotAttending, ["Call Not Attending"]), true)
-    assert.ok(resolveCompactCardAppearance(leadSwitchOff).containerClass.includes("bg-slate-900"))
-    assert.ok(resolveCompactCardAppearance(leadCallNotAttending).containerClass.includes("bg-slate-900"))
+    assert.ok(resolveCompactCardAppearance(leadSwitchOff).containerClass.includes("bg-zinc-200"))
+    assert.ok(resolveCompactCardAppearance(leadCallNotAttending).containerClass.includes("bg-zinc-200"))
     assert.ok(resolveCompactCardAppearance(leadWrongLead).containerClass.includes("bg-red-600"))
     assert.ok(resolveCompactCardAppearance(leadNotInterested).containerClass.includes("bg-red-600"))
 

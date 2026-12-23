@@ -1050,7 +1050,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-600" />Admission</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-red-600" />Dead End</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-slate-900" />Stuck</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-zinc-400 bg-zinc-200" />Stuck</span>
                 </div>
 
                 {data.toCallTodayLeads.length === 0 ? (
@@ -1279,7 +1279,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Dead End</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Stuck (Busy / Switch Off / Not Attending)</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-zinc-400 bg-zinc-200" />Stuck (Busy / Switch Off / Not Attending)</span>
                     </div>
                     <div className="grid gap-1.5 md:grid-cols-2">
                       {data.filteredMyLeads.map((lead) => (
