@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Filter, Layers, PieChart as PieChartIcon } from "lucide-react";
+import { Filter, Layers, PieChart as PieChartIcon, UserCheck, UserX } from "lucide-react";
 import {
   Button,
   Card,
@@ -217,6 +217,37 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads })
             </div>
 
             <div className="w-full flex-1 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                    <UserCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Assigned Leads
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <strong className="text-sm font-bold text-primary tabular-nums">
+                      {breakdown.assignedLeads}
+                    </strong>
+                    <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
+                      ({breakdown.assignedPercentage}%)
+                    </span>
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg border border-border bg-secondary/60 px-3 py-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                    <UserX className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                    Unassigned Leads
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <strong className="text-sm font-bold text-foreground tabular-nums">
+                      {breakdown.unassignedLeads}
+                    </strong>
+                    <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
+                      ({breakdown.unassignedPercentage}%)
+                    </span>
+                  </span>
+                </div>
+              </div>
+
               {breakdown.slices.map((slice) => (
                 <div
                   key={slice.key}

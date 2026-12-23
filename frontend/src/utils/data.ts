@@ -301,6 +301,10 @@ export interface SourcePieSlice {
 
 export interface SourcePieBreakdownResult {
   readonly totalMatchingLeads: number;
+  readonly assignedLeads: number;
+  readonly unassignedLeads: number;
+  readonly assignedPercentage: number;
+  readonly unassignedPercentage: number;
   readonly categorizedTotal: number;
   readonly slices: readonly SourcePieSlice[];
 }
@@ -333,6 +337,7 @@ export function extractAvailableLeadSources(
 export function computeSourcePieBreakdown(
   leads: ReadonlyArray<{
     sourceName?: string | null;
+    assignedTo?: string | null;
     stageName?: string | null;
     status?: string | null;
     latestCallOutcome?: string | null;
@@ -353,8 +358,15 @@ export function computeSourcePieBreakdown(
   let stuck = 0;
   let dead = 0;
   let admission = 0;
+  let assignedLeads = 0;
+  let unassignedLeads = 0;
 
   for (const lead of matchingLeads) {
+    if (lead.assignedTo && lead.assignedTo.trim()) {
+      assignedLeads += 1;
+    } else {
+      unassignedLeads += 1;
+    }
     const grp = resolveLeadStageGroup(lead);
     if (grp === "Won Stage") {
       admission += 1;
@@ -372,9 +384,16 @@ export function computeSourcePieBreakdown(
   const categorizedTotal = notStarted + processing + stuck + dead + admission;
   const pct = (count: number) =>
     categorizedTotal > 0 ? Math.round((count / categorizedTotal) * 100) : 0;
+  const totalCount = matchingLeads.length;
+  const assignPct = (count: number) =>
+    totalCount > 0 ? Math.round((count / totalCount) * 100) : 0;
 
   return {
-    totalMatchingLeads: matchingLeads.length,
+    totalMatchingLeads: totalCount,
+    assignedLeads,
+    unassignedLeads,
+    assignedPercentage: assignPct(assignedLeads),
+    unassignedPercentage: assignPct(unassignedLeads),
     categorizedTotal,
     slices: [
       {

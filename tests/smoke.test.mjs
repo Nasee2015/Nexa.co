@@ -940,14 +940,18 @@ try {
 
   await test("CEO Source Pie Chart breakdown and Counsellor-only 10pt admission leaderboard calculate accurately", () => {
     const samplePieLeads = [
-      { id: "p1", sourceName: "Facebook Ads", stageName: "Admission", status: "Converted", latestCallOutcome: "Connected", lossReasonName: "" },
-      { id: "p2", sourceName: "Facebook Ads", stageName: "Follow-up", status: "Open", latestCallOutcome: "Call Back Requested", lossReasonName: "" },
-      { id: "p3", sourceName: "Facebook Ads", stageName: "Lost", status: "Lost", latestCallOutcome: "Not Interested", lossReasonName: "Not Interested" },
-      { id: "p4", sourceName: "Facebook Ads", stageName: "Busy", status: "Open", latestCallOutcome: "Busy", lossReasonName: "" },
-      { id: "p5", sourceName: "Direct Contact", stageName: "New Enquiry", status: "Open", latestCallOutcome: "", lossReasonName: "" },
+      { id: "p1", sourceName: "Facebook Ads", assignedTo: "c1", stageName: "Admission", status: "Converted", latestCallOutcome: "Connected", lossReasonName: "" },
+      { id: "p2", sourceName: "Facebook Ads", assignedTo: "c2", stageName: "Follow-up", status: "Open", latestCallOutcome: "Call Back Requested", lossReasonName: "" },
+      { id: "p3", sourceName: "Facebook Ads", assignedTo: null, stageName: "Lost", status: "Lost", latestCallOutcome: "Not Interested", lossReasonName: "Not Interested" },
+      { id: "p4", sourceName: "Facebook Ads", assignedTo: "", stageName: "Busy", status: "Open", latestCallOutcome: "Busy", lossReasonName: "" },
+      { id: "p5", sourceName: "Direct Contact", assignedTo: "c1", stageName: "New Enquiry", status: "Open", latestCallOutcome: "", lossReasonName: "" },
     ]
     const fbPie = computeSourcePieBreakdown(samplePieLeads, "Facebook Ads")
     assert.equal(fbPie.totalMatchingLeads, 4)
+    assert.equal(fbPie.assignedLeads, 2)
+    assert.equal(fbPie.unassignedLeads, 2)
+    assert.equal(fbPie.assignedPercentage, 50)
+    assert.equal(fbPie.unassignedPercentage, 50)
     assert.equal(fbPie.categorizedTotal, 4)
     assert.equal(fbPie.slices.find((s) => s.key === "admission")?.count, 1)
     assert.equal(fbPie.slices.find((s) => s.key === "processing")?.count, 1)
@@ -958,6 +962,8 @@ try {
 
     const allPie = computeSourcePieBreakdown(samplePieLeads, "all")
     assert.equal(allPie.totalMatchingLeads, 5)
+    assert.equal(allPie.assignedLeads, 3)
+    assert.equal(allPie.unassignedLeads, 2)
     assert.equal(allPie.slices.find((s) => s.key === "not_started")?.count, 1)
     assert.equal(allPie.slices.find((s) => s.key === "admission")?.count, 1)
 
