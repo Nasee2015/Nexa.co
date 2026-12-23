@@ -1023,12 +1023,12 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 ))}
               </section>
 
-              {/* Section 3: ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today (Under Metrics Report) */}
+              {/* Section 3: To Call Today (Under Metrics Report) */}
               <section aria-label="To Call Today" className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="flex items-center gap-1.5 text-xs font-bold text-foreground sm:text-sm">
                     <PhoneCall className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" aria-hidden="true" />
-                    ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today ({data.toCallTodayLeads.length})
+                    To Call Today ({data.toCallTodayLeads.length})
                     {data.overview.overdueCount > 0 ? (
                       <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
                         {data.overview.overdueCount} Overdue
