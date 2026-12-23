@@ -224,6 +224,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [completeFollowup, setCompleteFollowup] = React.useState<CrmFollowupItem | null>(null);
   const [scheduleFollowupLeadId, setScheduleFollowupLeadId] = React.useState<string | null>(null);
   const [selfAssigningId, setSelfAssigningId] = React.useState<string | null>(null);
+  const [updatingStageLeadId, setUpdatingStageLeadId] = React.useState<string | null>(null);
 
   const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
   const [toCallSearch, setToCallSearch] = React.useState("");
@@ -350,6 +351,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         targetLabel === "Call Not Connected"
       ) {
         const callOutcome = targetLabel === "Call Not Connected" ? "Not Connected" : targetLabel;
+        setUpdatingStageLeadId(lead.id);
         try {
           await addWaytoneLeadNote(
             data.workspace.companyId,
@@ -362,6 +364,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           data.refreshAll();
         } catch (err) {
           toast.error(normalizeErrorMessage(err));
+        } finally {
+          setUpdatingStageLeadId(null);
         }
         return;
       }
@@ -372,6 +376,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       return;
     }
 
+    setUpdatingStageLeadId(lead.id);
     try {
       await changeWaytoneLeadStage(
         data.workspace.companyId,
@@ -383,6 +388,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       data.refreshAll();
     } catch (err) {
       toast.error(normalizeErrorMessage(err));
+    } finally {
+      setUpdatingStageLeadId(null);
     }
   };
 
@@ -923,59 +930,43 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 </div>
               ) : null}
 
-              {/* Section 1: ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today (Overdue First) */}
-              <section aria-label="To Call Today" className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
-                    <PhoneCall className="h-4 w-4 text-primary" aria-hidden="true" />
-                    ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today ({data.toCallTodayLeads.length})
-                    {data.overview.overdueCount > 0 ? (
-                      <Badge variant="destructive" className="text-[10px]">
-                        {data.overview.overdueCount} Overdue
-                      </Badge>
-                    ) : null}
-                  </h2>
-                  <Link
-                    to="/counsellor/to-call"
-                    className="text-xs font-medium text-primary hover:underline"
-                  >
-                    View all ({data.toCallLeads.length}) →
+              {/* Section 1 (Top): Grab Next 10 Leads & Scoreboard */}
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  onClick={() => setIsGrabOpen(true)}
+                  className="h-9 justify-between px-3 text-xs font-semibold sm:h-10 sm:px-4 sm:text-sm"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Grab Next 10 Leads
+                  </span>
+                  <span className="rounded bg-white/20 px-2 py-0.5 text-[11px]">
+                    {data.availableLeads.length} queued
+                  </span>
+                </Button>
+
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-9 justify-between border-primary/40 px-3 text-xs font-semibold text-primary hover:bg-secondary sm:h-10 sm:px-4 sm:text-sm"
+                >
+                  <Link to="/counsellor/scoreboard">
+                    <span className="flex items-center gap-1.5">
+                      <Trophy className="h-4 w-4" aria-hidden="true" />
+                      Scoreboard
+                    </span>
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {data.overview.myTotalPoints} pts · {data.pointSummary.myRank}
+                    </span>
                   </Link>
-                </div>
+                </Button>
+              </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New Enquiry</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Dead End</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-slate-900" />Stuck (Busy / Switch Off / Not Attending)</span>
-                </div>
-
-                {data.toCallTodayLeads.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
-                    No calls pending today. Tap &quot;Grab Next 10 Leads&quot; below to pick new enquiries.
-                  </div>
-                ) : (
-                  <div className="grid gap-1.5 md:grid-cols-2">
-                    {data.toCallTodayLeads.slice(0, 8).map((lead) => (
-                      <CompactLeadCard
-                        key={lead.id}
-                        lead={lead}
-                        isOverdue={data.overdueLeadIdSet.has(lead.id)}
-                        onCall={setCallLead}
-                        onWhatsApp={setWaLead}
-                      />
-                    ))}
-                  </div>
-                )}
-              </section>
-
-              {/* Section 2: Compact Quick Stats Row */}
+              {/* Section 2: Compact Metrics Report Grid */}
               <section
                 aria-label="Academic Counsellor Quick Stats"
-                className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
+                className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7"
               >
                 {[
                   {
@@ -1020,50 +1011,68 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="rounded-lg border border-border bg-card px-3 py-2 shadow-2xs"
+                    className="rounded-lg border border-border bg-card px-2.5 py-1.5 shadow-2xs"
                   >
-                    <p className="text-[11px] font-medium text-muted-foreground truncate">
+                    <p className="truncate text-[10px] font-medium leading-tight text-muted-foreground">
                       {stat.label}
                     </p>
-                    <p className={cn("mt-0.5 text-lg font-bold tabular-nums", stat.tone)}>
+                    <p className={cn("mt-0.5 text-base font-bold leading-tight tabular-nums", stat.tone)}>
                       {stat.value}
                     </p>
                   </div>
                 ))}
               </section>
 
-              {/* Section 3: Prominent Action Buttons (Grab Next 10 Leads & Scoreboard) */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Button
-                  type="button"
-                  onClick={() => setIsGrabOpen(true)}
-                  className="h-10 justify-between px-4 text-sm font-semibold"
-                >
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    Grab Next 10 Leads
-                  </span>
-                  <span className="rounded bg-white/20 px-2 py-0.5 text-xs">
-                    {data.availableLeads.length} queued
-                  </span>
-                </Button>
-
-                <Button
-                  asChild
-                  variant="outline"
-                  className="h-10 justify-between border-primary/40 px-4 text-sm font-semibold text-primary hover:bg-secondary"
-                >
-                  <Link to="/counsellor/scoreboard">
-                    <span className="flex items-center gap-2">
-                      <Trophy className="h-4 w-4" aria-hidden="true" />
-                      Scoreboard
-                    </span>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {data.overview.myTotalPoints} pts · {data.pointSummary.myRank}
-                    </span>
+              {/* Section 3: ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today (Under Metrics Report) */}
+              <section aria-label="To Call Today" className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold text-foreground sm:text-sm">
+                    <PhoneCall className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" aria-hidden="true" />
+                    ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today ({data.toCallTodayLeads.length})
+                    {data.overview.overdueCount > 0 ? (
+                      <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
+                        {data.overview.overdueCount} Overdue
+                      </Badge>
+                    ) : null}
+                  </h2>
+                  <Link
+                    to="/counsellor/to-call"
+                    className="shrink-0 text-xs font-medium text-primary hover:underline"
+                  >
+                    View all ({data.toCallLeads.length}) →
                   </Link>
-                </Button>
-              </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-border bg-white" />New</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-600" />Admission</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-red-600" />Dead End</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-slate-900" />Stuck</span>
+                </div>
+
+                {data.toCallTodayLeads.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border bg-card px-3 py-3 text-center text-xs text-muted-foreground">
+                    No calls pending today. Tap &quot;Grab Next 10 Leads&quot; above to pick new enquiries.
+                  </div>
+                ) : (
+                  <div className="grid gap-1.5 md:grid-cols-2">
+                    {data.toCallTodayLeads.slice(0, 8).map((lead) => (
+                      <CompactLeadCard
+                        key={lead.id}
+                        lead={lead}
+                        isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                        onCall={setCallLead}
+                        onWhatsApp={setWaLead}
+                        onStageChange={handleStageChange}
+                        isUpdatingStage={updatingStageLeadId === lead.id}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
 
               {/* Section 4: Compact My Lead Pipeline Summary */}
               <section
@@ -1280,6 +1289,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                           isOverdue={data.overdueLeadIdSet.has(lead.id)}
                           onCall={setCallLead}
                           onWhatsApp={setWaLead}
+                          onStageChange={handleStageChange}
+                          isUpdatingStage={updatingStageLeadId === lead.id}
                         />
                       ))}
                     </div>
@@ -1490,6 +1501,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       isOverdue={data.overdueLeadIdSet.has(lead.id)}
                       onCall={setCallLead}
                       onWhatsApp={setWaLead}
+                      onStageChange={handleStageChange}
+                      isUpdatingStage={updatingStageLeadId === lead.id}
                     />
                   ))}
                 </div>
