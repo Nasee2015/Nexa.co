@@ -86,6 +86,7 @@ export {
   computeCounsellorAdmissionLeaderboard,
   computeCounsellorDailyStats,
   computeSourcePieBreakdown,
+  extractAvailableLeadSources,
   filterCollection,
   formatFileSize,
   isLeadClosedForCalling,

@@ -1,6 +1,7 @@
 import * as React from "react";
-import { PieChart as PieChartIcon } from "lucide-react";
+import { Filter, Layers, PieChart as PieChartIcon } from "lucide-react";
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
@@ -9,40 +10,37 @@ import {
   EmptyState,
 } from "@/components";
 import type { CrmLeadRecord, CrmLeadSource } from "@/types";
-import { computeSourcePieBreakdown } from "@/utils";
+import { cn, computeSourcePieBreakdown, extractAvailableLeadSources } from "@/utils";
 
 export interface SourcePieChartCardProps {
   readonly leads: ReadonlyArray<CrmLeadRecord>;
-  readonly sources: ReadonlyArray<CrmLeadSource>;
+  readonly sources?: ReadonlyArray<CrmLeadSource>;
 }
 
 const PIE_RADIUS = 56;
 const PIE_CIRCUMFERENCE = 2 * Math.PI * PIE_RADIUS;
 
-export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
-  leads,
-  sources,
-}) => {
-  const [selectedSource, setSelectedSource] = React.useState<string>("all");
+export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({ leads }) => {
+  const [viewMode, setViewMode] = React.useState<"funnel" | "source">("funnel");
+  const [selectedSource, setSelectedSource] = React.useState<string>("");
 
-  const sourceOptions = React.useMemo(() => {
-    const names = new Map<string, string>();
-    for (const s of sources) {
-      const trimmed = s.name.trim();
-      if (trimmed) names.set(trimmed.toLowerCase(), trimmed);
-    }
-    for (const l of leads) {
-      const trimmed = l.sourceName.trim();
-      if (trimmed && !names.has(trimmed.toLowerCase())) {
-        names.set(trimmed.toLowerCase(), trimmed);
-      }
-    }
-    return Array.from(names.values()).sort((a, b) => a.localeCompare(b));
-  }, [leads, sources]);
+  const availableSources = React.useMemo(
+    () => extractAvailableLeadSources(leads),
+    [leads],
+  );
+
+  const effectiveSource = React.useMemo(() => {
+    if (viewMode === "funnel") return "all";
+    const stillValid = availableSources.some(
+      (s) => s.name.toLowerCase() === selectedSource.trim().toLowerCase(),
+    );
+    if (stillValid && selectedSource) return selectedSource;
+    return availableSources[0]?.name ?? "";
+  }, [availableSources, selectedSource, viewMode]);
 
   const breakdown = React.useMemo(
-    () => computeSourcePieBreakdown(leads, selectedSource),
-    [leads, selectedSource],
+    () => computeSourcePieBreakdown(leads, viewMode === "funnel" ? "all" : effectiveSource),
+    [effectiveSource, leads, viewMode],
   );
 
   const segments = React.useMemo(() => {
@@ -74,9 +72,14 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
     }, []);
   }, [breakdown]);
 
+  const emptyMessage =
+    viewMode === "source" && availableSources.length === 0
+      ? "No available lead sources with leads found yet."
+      : "Leads added or imported will populate the funnel breakdown.";
+
   return (
     <Card>
-      <CardHeader className="pb-3">
+      <CardHeader className="space-y-2.5 pb-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -84,29 +87,88 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
               Source Performance Report
             </CardTitle>
             <CardDescription className="text-xs">
-              Select a lead source to inspect Not Started Stage, Processing Stage, Stuck Stage, Dead Stage, and Admission breakdown.
+              Switch between Total Lead Funnel or inspect each available lead source individually.
             </CardDescription>
           </div>
-          <select
-            aria-label="Filter source performance pie chart"
-            value={selectedSource}
-            onChange={(e) => setSelectedSource(e.target.value)}
-            className="h-9 rounded-lg border border-border bg-white px-3 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
-          >
-            <option value="all">All Sources ({leads.length})</option>
-            {sourceOptions.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "funnel" ? "default" : "outline"}
+              onClick={() => setViewMode("funnel")}
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              Total Lead Funnel ({leads.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "source" ? "default" : "outline"}
+              onClick={() => setViewMode("source")}
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            >
+              <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+              By Source ({availableSources.length})
+            </Button>
+          </div>
         </div>
+
+        {viewMode === "source" ? (
+          availableSources.length === 0 ? null : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/30 p-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {availableSources.map((src) => {
+                  const active =
+                    src.name.toLowerCase() === effectiveSource.trim().toLowerCase();
+                  return (
+                    <button
+                      key={src.name}
+                      type="button"
+                      onClick={() => setSelectedSource(src.name)}
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                        active
+                          ? "border-primary bg-primary text-white"
+                          : "border-border bg-white text-foreground hover:bg-secondary/60",
+                      )}
+                    >
+                      <span>{src.name}</span>
+                      <span
+                        className={cn(
+                          "tabular-nums text-[11px]",
+                          active ? "text-white/90" : "text-muted-foreground",
+                        )}
+                      >
+                        ({src.count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <select
+                aria-label="Select available lead source"
+                value={effectiveSource}
+                onChange={(e) => setSelectedSource(e.target.value)}
+                className="h-8 rounded-lg border border-border bg-white px-2.5 text-xs font-medium text-foreground focus:border-primary focus:outline-none"
+              >
+                {availableSources.map((src) => (
+                  <option key={src.name} value={src.name}>
+                    {src.name} ({src.count})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )
+        ) : null}
       </CardHeader>
+
       <CardContent>
-        {breakdown.totalMatchingLeads === 0 ? (
+        {breakdown.totalMatchingLeads === 0 || (viewMode === "source" && !effectiveSource) ? (
           <EmptyState
-            title="No Leads for This Source"
-            description="Leads added or imported under this source will render here."
+            title={viewMode === "source" ? "No Available Lead Source Data" : "No Leads in Funnel"}
+            description={emptyMessage}
             className="py-6"
           />
         ) : (
@@ -116,7 +178,11 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
                 viewBox="0 0 160 160"
                 className="h-40 w-40 -rotate-90"
                 role="img"
-                aria-label="Source Performance Pie Chart"
+                aria-label={
+                  viewMode === "funnel"
+                    ? "Total Lead Funnel Chart"
+                    : `Source Performance Chart for ${effectiveSource}`
+                }
               >
                 <circle
                   cx="80"
@@ -140,37 +206,50 @@ export const SourcePieChartCard: React.FC<SourcePieChartCardProps> = ({
                   />
                 ))}
               </svg>
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
                 <span className="text-xl font-bold text-foreground tabular-nums">
                   {breakdown.totalMatchingLeads}
                 </span>
-                <span className="text-[10px] font-medium text-muted-foreground">Leads</span>
+                <span className="truncate text-[10px] font-medium text-muted-foreground">
+                  {viewMode === "funnel" ? "Total Leads" : effectiveSource}
+                </span>
               </div>
             </div>
 
-            <div className="grid w-full flex-1 grid-cols-2 gap-2.5">
+            <div className="w-full flex-1 space-y-2">
               {breakdown.slices.map((slice) => (
                 <div
                   key={slice.key}
-                  className="flex items-center justify-between rounded-lg border border-border bg-secondary/50 px-3 py-2"
+                  className="rounded-lg border border-border bg-secondary/40 px-3 py-2"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: slice.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {slice.label}
-                    </span>
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: slice.color }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-medium text-foreground">
+                        {slice.label}
+                      </span>
+                    </div>
+                    <div className="ml-2 shrink-0 text-right">
+                      <span className="text-sm font-bold text-foreground tabular-nums">
+                        {slice.count}
+                      </span>
+                      <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
+                        ({slice.percentage}%)
+                      </span>
+                    </div>
                   </div>
-                  <div className="ml-2 shrink-0 text-right">
-                    <span className="text-sm font-bold text-foreground tabular-nums">
-                      {slice.count}
-                    </span>
-                    <span className="ml-1 text-[11px] text-muted-foreground tabular-nums">
-                      ({slice.percentage}%)
-                    </span>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${Math.max(slice.count > 0 ? 3 : 0, slice.percentage)}%`,
+                        backgroundColor: slice.color,
+                      }}
+                    />
                   </div>
                 </div>
               ))}

@@ -305,6 +305,31 @@ export interface SourcePieBreakdownResult {
   readonly slices: readonly SourcePieSlice[];
 }
 
+export interface AvailableLeadSourceOption {
+  readonly name: string;
+  readonly count: number;
+}
+
+export function extractAvailableLeadSources(
+  leads: ReadonlyArray<{ sourceName?: string | null }>,
+): AvailableLeadSourceOption[] {
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const lead of leads) {
+    const trimmed = (lead.sourceName ?? "").trim();
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    const cur = counts.get(key);
+    if (cur) {
+      cur.count += 1;
+    } else {
+      counts.set(key, { name: trimmed, count: 1 });
+    }
+  }
+  return Array.from(counts.values()).sort(
+    (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+  );
+}
+
 export function computeSourcePieBreakdown(
   leads: ReadonlyArray<{
     sourceName?: string | null;

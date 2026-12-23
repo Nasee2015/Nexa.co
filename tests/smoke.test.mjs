@@ -75,6 +75,7 @@ try {
     resolveLeadStageGroup,
     resolveDefaultDirectContactSourceValue,
     computeSourcePieBreakdown,
+    extractAvailableLeadSources,
     computeCounsellorAdmissionLeaderboard,
     isLeadClosedForCalling,
     isLeadEligibleForLostStage,
@@ -957,6 +958,16 @@ try {
     assert.equal(allPie.totalMatchingLeads, 5)
     assert.equal(allPie.slices.find((s) => s.key === "not_started")?.count, 1)
     assert.equal(allPie.slices.find((s) => s.key === "admission")?.count, 1)
+
+    const availSources = extractAvailableLeadSources([
+      ...samplePieLeads,
+      { sourceName: "" },
+    ])
+    assert.equal(availSources.length, 2)
+    assert.equal(availSources[0].name, "Facebook Ads")
+    assert.equal(availSources[0].count, 4)
+    assert.equal(availSources[1].name, "Direct Contact")
+    assert.equal(availSources[1].count, 1)
 
     const staff = [
       { userId: "c1", fullName: "Counsellor A", role: "academic_counsellor", accountStatus: "active" },
