@@ -8,6 +8,7 @@ import {
   Layers,
   Plus,
   ShieldAlert,
+  TrendingUp,
   UserCheck,
   UserX,
   XCircle,
@@ -21,17 +22,18 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   DataTable,
   EmptyState,
   ErrorState,
   LoadingState,
   PageHeader,
-  SelectField,
   StatusBadge,
   type DataTableColumn,
 } from "@/components";
 import { useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
+  CeoOverviewCurvedGraphCard,
   CeoPeriodFilterControl,
   CeoStaffComparisonCard,
   CounsellorLeadingPointsCard,
@@ -103,7 +105,8 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
   const [overviewPeriod, setOverviewPeriod] = React.useState<CeoPeriodPreset>("today");
   const [overviewMonth, setOverviewMonth] = React.useState<string>(() => getCurrentIstMonthKey());
   const [overviewYear, setOverviewYear] = React.useState<string>(() => getTodayIstIso().slice(0, 4));
-  const [overviewStaffId, setOverviewStaffId] = React.useState<string>("all");
+  const [selectedOverviewStaffIds, setSelectedOverviewStaffIds] = React.useState<string[]>([]);
+  const [showOverviewGraph, setShowOverviewGraph] = React.useState<boolean>(true);
   const [leadAssignments, setLeadAssignments] = React.useState<
     Array<{ leadId: string; assignedTo: string; assignedAt: string }>
   >([]);
@@ -139,12 +142,31 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
     [overviewMonth, overviewPeriod, overviewYear, todayIst],
   );
 
+  const activeOverviewStaff = React.useMemo(
+    () =>
+      roleOps.staffDirectory
+        .filter((s) => s.accountStatus === "active" && s.role !== "ceo")
+        .sort((a, b) => a.fullName.localeCompare(b.fullName)),
+    [roleOps.staffDirectory],
+  );
+
+  const validSelectedOverviewStaffIds = React.useMemo(() => {
+    const validIds = new Set(activeOverviewStaff.map((s) => s.userId));
+    return selectedOverviewStaffIds.filter((id) => validIds.has(id));
+  }, [activeOverviewStaff, selectedOverviewStaffIds]);
+
+  const toggleOverviewStaff = (userId: string) => {
+    setSelectedOverviewStaffIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  };
+
   const overviewMetrics = React.useMemo(
     () =>
       computeCeoOverviewMetrics({
         startIso: overviewBounds.startIso,
         endIso: overviewBounds.endIso,
-        staffId: overviewStaffId,
+        staffIds: validSelectedOverviewStaffIds,
         leads: workspace.leads,
         assignments: leadAssignments,
         callLogs: roleOps.callLogs,
@@ -155,23 +177,13 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
       leadAssignments,
       overviewBounds.endIso,
       overviewBounds.startIso,
-      overviewStaffId,
       roleOps.admissions,
       roleOps.callLogs,
       roleOps.demos,
+      validSelectedOverviewStaffIds,
       workspace.leads,
     ],
   );
-
-  const staffSelectOptions = React.useMemo(() => {
-    const active = roleOps.staffDirectory
-      .filter((s) => s.accountStatus === "active" && s.role !== "ceo")
-      .sort((a, b) => a.fullName.localeCompare(b.fullName));
-    return [
-      { value: "all", label: "All Staff" },
-      ...active.map((s) => ({ value: s.userId, label: s.fullName })),
-    ];
-  }, [roleOps.staffDirectory]);
 
   const pendingDeleteCount = React.useMemo(
     () => roleOps.leadDeleteRequests.filter((r) => r.status === "Pending").length,
@@ -315,27 +327,69 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
             aria-label="CEO Overview Filters and KPIs"
             className="space-y-2.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-3 py-2">
-              <CeoPeriodFilterControl
-                period={overviewPeriod}
-                onPeriodChange={setOverviewPeriod}
-                selectedMonth={overviewMonth}
-                onMonthChange={setOverviewMonth}
-                monthOptions={overviewPeriodOptions.monthOptions}
-                selectedYear={overviewYear}
-                onYearChange={setOverviewYear}
-                yearOptions={overviewPeriodOptions.yearOptions}
-                ariaLabel="CEO KPI period"
-              />
-              <div className="flex items-center gap-2">
+            <div className="space-y-2 rounded-xl border border-border bg-white px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CeoPeriodFilterControl
+                  period={overviewPeriod}
+                  onPeriodChange={setOverviewPeriod}
+                  selectedMonth={overviewMonth}
+                  onMonthChange={setOverviewMonth}
+                  monthOptions={overviewPeriodOptions.monthOptions}
+                  selectedYear={overviewYear}
+                  onYearChange={setOverviewYear}
+                  yearOptions={overviewPeriodOptions.yearOptions}
+                  ariaLabel="CEO KPI period"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showOverviewGraph ? "default" : "outline"}
+                  aria-pressed={showOverviewGraph}
+                  onClick={() => setShowOverviewGraph((prev) => !prev)}
+                  className="h-8 gap-1.5 px-3 text-xs"
+                >
+                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showOverviewGraph ? "Graph: On" : "Graph"}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
                 <span className="text-xs font-medium text-muted-foreground">Select Staff:</span>
-                <div className="w-52">
-                  <SelectField
-                    value={overviewStaffId}
-                    onChange={setOverviewStaffId}
-                    options={staffSelectOptions}
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedOverviewStaffIds([])}
+                  className={
+                    validSelectedOverviewStaffIds.length === 0
+                      ? "rounded-md border border-primary bg-primary px-2.5 py-1 text-xs font-semibold text-white"
+                      : "rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary/60"
+                  }
+                >
+                  All Staff
+                </button>
+                {activeOverviewStaff.map((staff) => {
+                  const checked = validSelectedOverviewStaffIds.includes(staff.userId);
+                  return (
+                    <label
+                      key={staff.userId}
+                      className={
+                        checked
+                          ? "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-blue-50 px-2.5 py-1 text-xs font-semibold text-primary"
+                          : "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary/60"
+                      }
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => toggleOverviewStaff(staff.userId)}
+                      />
+                      <span>{staff.fullName}</span>
+                    </label>
+                  );
+                })}
+                {validSelectedOverviewStaffIds.length > 0 ? (
+                  <span className="text-[11px] font-medium text-primary">
+                    ({validSelectedOverviewStaffIds.length} selected)
+                  </span>
+                ) : null}
               </div>
             </div>
 
@@ -363,6 +417,20 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
                 );
               })}
             </div>
+
+            {showOverviewGraph ? (
+              <CeoOverviewCurvedGraphCard
+                preset={overviewPeriod}
+                bounds={overviewBounds}
+                selectedStaffIds={validSelectedOverviewStaffIds}
+                activeStaff={activeOverviewStaff}
+                leads={workspace.leads}
+                assignments={leadAssignments}
+                callLogs={roleOps.callLogs}
+                demos={roleOps.demos}
+                admissions={roleOps.admissions}
+              />
+            ) : null}
           </section>
 
           <section

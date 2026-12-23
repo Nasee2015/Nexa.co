@@ -9,6 +9,7 @@ export {
 } from "./auth-roles";
 export { cn } from "./cn";
 export {
+  buildCeoOverviewCurvedSeries,
   buildCeoPeriodOptions,
   buildCounsellorReportSeries,
   buildCrmActivitySeries,
@@ -30,7 +31,10 @@ export {
   resolveCeoPeriodBounds,
   type BuildCrmActivitySeriesParams,
   type CampaignPeriodChartSeries,
+  type CeoOverviewCurvedSeriesResult,
+  type CeoOverviewGraphMetricKey,
   type CeoOverviewMetrics,
+  type CeoOverviewTrendBucket,
   type CeoPeriodPreset,
   type CeoStaffComparisonRow,
   type ComputedCampaignAimProgress,

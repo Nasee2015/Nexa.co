@@ -56,6 +56,7 @@ try {
     WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
+    buildCeoOverviewCurvedSeries,
     buildCounsellorTodayReportText,
     buildCounsellorReportSeries,
     buildCurvedSvgPath,
@@ -1593,6 +1594,28 @@ try {
     })
     assert.equal(trendWithDead.totals.connectedCalls, 2)
     assert.equal(trendWithDead.totals.lostLeads, 1)
+
+    const ceoCurved = buildCeoOverviewCurvedSeries({
+      preset: "today",
+      startIso: "2026-12-22",
+      endIso: "2026-12-22",
+      staffIds: ["u1", "u2"],
+      comparisonStaffIds: ["u1", "u2"],
+      leads: sampleLeads,
+      assignments: [
+        { leadId: "m1", assignedTo: "u1", assignedAt: "2026-12-22T05:00:00Z" },
+        { leadId: "m3", assignedTo: "u2", assignedAt: "2026-12-22T07:00:00Z" },
+      ],
+      callLogs: calls,
+      demos: [{ id: "d1", leadId: "m2", counsellorId: "u1", status: "Scheduled", scheduledDate: "2026-12-22" }],
+      admissions: [{ id: "a1", leadId: "m4", counsellorId: "u1", confirmedAt: "2026-12-22", paymentDate: "2026-12-22" }],
+    })
+    assert.equal(ceoCurved.granularity, "hour_slot")
+    assert.equal(ceoCurved.totals.assignedLeads, 2)
+    assert.equal(ceoCurved.totals.callConnected, 2)
+    assert.equal(ceoCurved.totals.admissions, 1)
+    const u1Calls = ceoCurved.buckets.reduce((s, b) => s + (b.byStaff.u1?.callConnected ?? 0), 0)
+    assert.equal(u1Calls, 2)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

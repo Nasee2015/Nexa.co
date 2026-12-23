@@ -1,4 +1,8 @@
 export {
+  CeoOverviewCurvedGraphCard,
+  type CeoOverviewCurvedGraphCardProps,
+} from "./CeoOverviewCurvedGraphCard";
+export {
   CeoPeriodFilterControl,
   type CeoPeriodFilterControlProps,
 } from "./CeoPeriodFilterControl";

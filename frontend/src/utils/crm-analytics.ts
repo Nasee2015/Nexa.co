@@ -1065,6 +1065,7 @@ export function computeCeoOverviewMetrics(params: {
   startIso: string;
   endIso: string;
   staffId?: string;
+  staffIds?: readonly string[];
   leads: readonly CrmLeadRecord[];
   assignments?: ReadonlyArray<{ leadId: string; assignedTo: string; assignedAt: string }>;
   callLogs: readonly CrmCallLogRecord[];
@@ -1074,18 +1075,26 @@ export function computeCeoOverviewMetrics(params: {
   const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
   const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
   const inRange = (day: string) => Boolean(day) && day >= start && day <= end;
-  const staffId = params.staffId && params.staffId !== "all" ? params.staffId : null;
+  const selectedStaffSet: Set<string> | null =
+    params.staffIds && params.staffIds.length > 0
+      ? new Set(params.staffIds)
+      : params.staffId && params.staffId !== "all"
+        ? new Set([params.staffId])
+        : null;
 
   const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
   const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
 
-  const scopedLeads = staffId
-    ? params.leads.filter((l) => l.assignedTo === staffId)
+  const scopedLeads = selectedStaffSet
+    ? params.leads.filter((l) => Boolean(l.assignedTo && selectedStaffSet.has(l.assignedTo)))
     : params.leads;
 
   const assignedLeadIds = new Set<string>();
   for (const a of params.assignments ?? []) {
-    if ((staffId === null || a.assignedTo === staffId) && inRange(toIsoDay(a.assignedAt))) {
+    if (
+      (selectedStaffSet === null || selectedStaffSet.has(a.assignedTo)) &&
+      inRange(toIsoDay(a.assignedAt))
+    ) {
       assignedLeadIds.add(a.leadId);
     }
   }
@@ -1096,7 +1105,7 @@ export function computeCeoOverviewMetrics(params: {
   }
 
   const unassignedLeadIds = new Set<string>();
-  if (staffId === null) {
+  if (selectedStaffSet === null) {
     for (const l of params.leads) {
       if (!l.assignedTo && inRange(toIsoDay(l.updatedAt || l.createdAt || l.enquiryDate))) {
         unassignedLeadIds.add(l.id);
@@ -1106,7 +1115,10 @@ export function computeCeoOverviewMetrics(params: {
 
   const calledLeadIdsInPeriod = new Set<string>();
   for (const c of params.callLogs) {
-    if ((staffId === null || c.employeeId === staffId) && inRange(toIsoDay(c.interactionDate))) {
+    if (
+      (selectedStaffSet === null || (c.employeeId && selectedStaffSet.has(c.employeeId))) &&
+      inRange(toIsoDay(c.interactionDate))
+    ) {
       calledLeadIdsInPeriod.add(c.leadId);
     }
   }
@@ -1114,7 +1126,9 @@ export function computeCeoOverviewMetrics(params: {
   const demoIds = new Set<string>();
   for (const d of params.demos) {
     if (
-      (staffId === null || d.counsellorId === staffId || d.mentorId === staffId) &&
+      (selectedStaffSet === null ||
+        (d.counsellorId && selectedStaffSet.has(d.counsellorId)) ||
+        (d.mentorId && selectedStaffSet.has(d.mentorId))) &&
       inRange(toIsoDay(d.assignedDate || d.scheduledDate))
     ) {
       demoIds.add(d.leadId);
@@ -1148,7 +1162,7 @@ export function computeCeoOverviewMetrics(params: {
   const admissionIds = new Set<string>();
   for (const a of params.admissions) {
     if (
-      (staffId === null || a.counsellorId === staffId) &&
+      (selectedStaffSet === null || (a.counsellorId && selectedStaffSet.has(a.counsellorId))) &&
       inRange(toIsoDay(a.confirmedAt || a.paymentDate))
     ) {
       admissionIds.add(a.leadId);
@@ -1171,6 +1185,305 @@ export function computeCeoOverviewMetrics(params: {
     deadStageCount: deadIds.size,
     admissionConverted: admissionIds.size,
   };
+}
+
+export type CeoOverviewGraphMetricKey =
+  | "assignedLeads"
+  | "callConnected"
+  | "demoConverted"
+  | "processingStageCount"
+  | "deadStageCount"
+  | "admissions";
+
+export interface CeoOverviewTrendBucket {
+  readonly key: string;
+  readonly label: string;
+  readonly assignedLeads: number;
+  readonly callConnected: number;
+  readonly demoConverted: number;
+  readonly processingStageCount: number;
+  readonly deadStageCount: number;
+  readonly admissions: number;
+  readonly byStaff: Readonly<
+    Record<
+      string,
+      {
+        readonly assignedLeads: number;
+        readonly callConnected: number;
+        readonly demoConverted: number;
+        readonly processingStageCount: number;
+        readonly deadStageCount: number;
+        readonly admissions: number;
+      }
+    >
+  >;
+}
+
+export interface CeoOverviewCurvedSeriesResult {
+  readonly buckets: CeoOverviewTrendBucket[];
+  readonly granularity: "hour_slot" | "day" | "month";
+  readonly totals: {
+    readonly assignedLeads: number;
+    readonly callConnected: number;
+    readonly demoConverted: number;
+    readonly processingStageCount: number;
+    readonly deadStageCount: number;
+    readonly admissions: number;
+  };
+}
+
+export function buildCeoOverviewCurvedSeries(params: {
+  preset: CeoPeriodPreset;
+  startIso: string;
+  endIso: string;
+  staffIds?: readonly string[];
+  comparisonStaffIds: readonly string[];
+  leads: readonly CrmLeadRecord[];
+  assignments?: ReadonlyArray<{ leadId: string; assignedTo: string; assignedAt: string }>;
+  callLogs: readonly CrmCallLogRecord[];
+  demos: readonly CrmDemoBookingRecord[];
+  admissions: readonly CrmAdmissionRecord[];
+}): CeoOverviewCurvedSeriesResult {
+  const start = params.startIso <= params.endIso ? params.startIso : params.endIso;
+  const end = params.startIso <= params.endIso ? params.endIso : params.startIso;
+
+  const isSingleDay = params.preset === "today" || start === end;
+  const daySpan = enumerateIsoDays(start, end, 90);
+  const granularity: "hour_slot" | "day" | "month" = isSingleDay
+    ? "hour_slot"
+    : params.preset === "year" || params.preset === "total" || daySpan.length > 45
+      ? "month"
+      : "day";
+
+  const selectedScopeSet =
+    params.staffIds && params.staffIds.length > 0 ? new Set(params.staffIds) : null;
+  const trackedStaffIds = Array.from(new Set(params.comparisonStaffIds));
+  const trackedStaffSet = new Set(trackedStaffIds);
+
+  type BucketSets = {
+    label: string;
+    assigned: Set<string>;
+    callConn: Set<string>;
+    demo: Set<string>;
+    proc: Set<string>;
+    dead: Set<string>;
+    adm: Set<string>;
+    staffSets: Map<
+      string,
+      {
+        assigned: Set<string>;
+        callConn: Set<string>;
+        demo: Set<string>;
+        proc: Set<string>;
+        dead: Set<string>;
+        adm: Set<string>;
+      }
+    >;
+  };
+
+  const createEmptyStaffSets = () => ({
+    assigned: new Set<string>(),
+    callConn: new Set<string>(),
+    demo: new Set<string>(),
+    proc: new Set<string>(),
+    dead: new Set<string>(),
+    adm: new Set<string>(),
+  });
+
+  const bucketMap = new Map<string, BucketSets>();
+  const initBucket = (key: string, label: string): BucketSets => {
+    const existing = bucketMap.get(key);
+    if (existing) return existing;
+    const staffSets = new Map<string, ReturnType<typeof createEmptyStaffSets>>();
+    for (const sid of trackedStaffIds) {
+      staffSets.set(sid, createEmptyStaffSets());
+    }
+    const created: BucketSets = {
+      label,
+      assigned: new Set(),
+      callConn: new Set(),
+      demo: new Set(),
+      proc: new Set(),
+      dead: new Set(),
+      adm: new Set(),
+      staffSets,
+    };
+    bucketMap.set(key, created);
+    return created;
+  };
+
+  if (granularity === "hour_slot") {
+    for (const slot of IST_SLOT_DEFS) {
+      initBucket(slot.key, slot.label);
+    }
+  } else if (granularity === "day") {
+    for (const dayKey of daySpan) {
+      initBucket(dayKey, formatIsoDayLabel(dayKey));
+    }
+  } else if (params.preset === "year" && start.length >= 4) {
+    const yr = start.slice(0, 4);
+    for (let m = 1; m <= 12; m += 1) {
+      const mKey = `${yr}-${String(m).padStart(2, "0")}`;
+      initBucket(mKey, formatIsoMonthLabel(mKey));
+    }
+  }
+
+  const getBucketKey = (isoDay: string, rawTimestamp: string | null | undefined): string => {
+    if (granularity === "hour_slot") return resolveIstSlotKey(rawTimestamp);
+    if (granularity === "month") return isoDay.slice(0, 7);
+    return isoDay;
+  };
+
+  const ensureBucketForTs = (isoDay: string, rawTimestamp: string | null | undefined) => {
+    const key = getBucketKey(isoDay, rawTimestamp);
+    const label = granularity === "month" ? formatIsoMonthLabel(key) : formatIsoDayLabel(isoDay);
+    return initBucket(key, label);
+  };
+
+  const inRange = (day: string) => Boolean(day) && day >= start && day <= end;
+  const inScope = (uid: string | null | undefined) =>
+    selectedScopeSet === null || Boolean(uid && selectedScopeSet.has(uid));
+
+  const recordMetric = (
+    rawTs: string | null | undefined,
+    metric: "assigned" | "callConn" | "demo" | "proc" | "dead" | "adm",
+    leadId: string,
+    staffUid: string | null | undefined,
+  ) => {
+    const day = toIsoDay(rawTs);
+    if (!inRange(day) || !inScope(staffUid)) return;
+    const b = ensureBucketForTs(day, rawTs);
+    b[metric].add(leadId);
+    if (staffUid && trackedStaffSet.has(staffUid)) {
+      b.staffSets.get(staffUid)?.[metric].add(leadId);
+    }
+  };
+
+  const leadById = new Map(params.leads.map((l) => [l.id, l]));
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+
+  // 1. Assigned leads
+  for (const a of params.assignments ?? []) {
+    recordMetric(a.assignedAt, "assigned", a.leadId, a.assignedTo);
+  }
+  for (const l of params.leads) {
+    if (l.assignedTo) {
+      recordMetric(l.createdAt, "assigned", l.id, l.assignedTo);
+    }
+  }
+
+  // 2. Call connected
+  for (const c of params.callLogs) {
+    const lead = leadById.get(c.leadId);
+    const staffUid = c.employeeId || lead?.assignedTo || null;
+    if (isConnectedMarketingCallLog(c, lead)) {
+      recordMetric(c.interactionDate, "callConn", c.leadId, staffUid);
+    }
+  }
+  for (const l of params.leads) {
+    if (!l.lastContactedAt) continue;
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      recordMetric(l.lastContactedAt, "callConn", l.id, l.assignedTo);
+    }
+  }
+
+  // 3. Demo converted
+  for (const d of params.demos) {
+    const lead = leadById.get(d.leadId);
+    const staffUid = d.counsellorId || d.mentorId || lead?.assignedTo || null;
+    recordMetric(d.assignedDate || d.scheduledDate, "demo", d.leadId, staffUid);
+  }
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical === "Demo Booked" || canonical === "Demo Completed") {
+      recordMetric(l.updatedAt || l.enquiryDate || l.createdAt, "demo", l.id, l.assignedTo);
+    }
+  }
+
+  // 4. Processing & Dead stage leads
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    const ts = l.updatedAt || l.lastContactedAt || l.enquiryDate || l.createdAt;
+    if (processingSet.has(canonical)) {
+      recordMetric(ts, "proc", l.id, l.assignedTo);
+    } else if (deadSet.has(canonical)) {
+      recordMetric(ts, "dead", l.id, l.assignedTo);
+    }
+  }
+
+  // 5. Admissions
+  for (const a of params.admissions) {
+    const lead = leadById.get(a.leadId);
+    const staffUid = a.counsellorId || lead?.assignedTo || null;
+    recordMetric(a.confirmedAt || a.paymentDate, "adm", a.leadId, staffUid);
+  }
+  for (const l of params.leads) {
+    if (resolveLeadCanonicalStage(l) === "Admission") {
+      recordMetric(l.updatedAt || l.enquiryDate || l.createdAt, "adm", l.id, l.assignedTo);
+    }
+  }
+
+  const buckets: CeoOverviewTrendBucket[] = Array.from(bucketMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, item]) => {
+      const byStaff: Record<
+        string,
+        {
+          assignedLeads: number;
+          callConnected: number;
+          demoConverted: number;
+          processingStageCount: number;
+          deadStageCount: number;
+          admissions: number;
+        }
+      > = {};
+      for (const sid of trackedStaffIds) {
+        const s = item.staffSets.get(sid);
+        byStaff[sid] = {
+          assignedLeads: s?.assigned.size ?? 0,
+          callConnected: s?.callConn.size ?? 0,
+          demoConverted: s?.demo.size ?? 0,
+          processingStageCount: s?.proc.size ?? 0,
+          deadStageCount: s?.dead.size ?? 0,
+          admissions: s?.adm.size ?? 0,
+        };
+      }
+      return {
+        key,
+        label: item.label,
+        assignedLeads: item.assigned.size,
+        callConnected: item.callConn.size,
+        demoConverted: item.demo.size,
+        processingStageCount: item.proc.size,
+        deadStageCount: item.dead.size,
+        admissions: item.adm.size,
+        byStaff,
+      };
+    });
+
+  const totals = buckets.reduce(
+    (acc, b) => ({
+      assignedLeads: acc.assignedLeads + b.assignedLeads,
+      callConnected: acc.callConnected + b.callConnected,
+      demoConverted: acc.demoConverted + b.demoConverted,
+      processingStageCount: acc.processingStageCount + b.processingStageCount,
+      deadStageCount: acc.deadStageCount + b.deadStageCount,
+      admissions: acc.admissions + b.admissions,
+    }),
+    {
+      assignedLeads: 0,
+      callConnected: 0,
+      demoConverted: 0,
+      processingStageCount: 0,
+      deadStageCount: 0,
+      admissions: 0,
+    },
+  );
+
+  return { buckets, granularity, totals };
 }
 
 export function computeCeoStaffComparisonRows(params: {
