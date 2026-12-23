@@ -97,7 +97,8 @@ export type CompactCardStatusTone =
   | "admission"
   | "lost"
   | "call_not_connected"
-  | "busy";
+  | "busy"
+  | "vacation";
 
 export interface CompactCardAppearance {
   readonly tone: CompactCardStatusTone;
@@ -138,6 +139,18 @@ export function resolveLeadCanonicalStage(lead: {
     return "Lost";
   }
 
+  if (
+    stageLower === "call in vacation" ||
+    stageLower === "call in vacation / 3 month later" ||
+    stageLower === "call in vacation / 3m later" ||
+    stageLower === "vacation" ||
+    stageLower === "vacation data" ||
+    stageLower === "3 month later" ||
+    stageLower === "3 months later"
+  ) {
+    return "Call in Vacation";
+  }
+
   if (stageLower === "switch off" || stageLower === "switched off") {
     return "Switch Off";
   }
@@ -169,6 +182,17 @@ export function resolveLeadCanonicalStage(lead: {
     return "Interest";
   }
 
+  if (
+    outcomeLower === "call in vacation" ||
+    outcomeLower === "call in vacation / 3 month later" ||
+    outcomeLower === "call in vacation / 3m later" ||
+    outcomeLower === "vacation" ||
+    outcomeLower === "vacation data" ||
+    outcomeLower === "3 month later" ||
+    outcomeLower === "3 months later"
+  ) {
+    return "Call in Vacation";
+  }
   if (outcomeLower === "switch off" || outcomeLower === "switched off") {
     return "Switch Off";
   }
@@ -254,6 +278,29 @@ export function resolveCompactCardAppearance(lead: {
   }
 
   if (
+    stageLower === "call in vacation" ||
+    stageLower === "call in vacation / 3 month later" ||
+    stageLower === "call in vacation / 3m later" ||
+    stageLower === "vacation" ||
+    stageLower === "vacation data" ||
+    stageLower === "3 month later" ||
+    stageLower === "3 months later" ||
+    outcomeLower === "call in vacation" ||
+    outcomeLower === "call in vacation / 3 month later" ||
+    outcomeLower === "call in vacation / 3m later" ||
+    outcomeLower === "vacation" ||
+    outcomeLower === "vacation data" ||
+    outcomeLower === "3 month later" ||
+    outcomeLower === "3 months later"
+  ) {
+    return {
+      tone: "vacation",
+      containerClass: "border-violet-300 bg-violet-50 hover:bg-violet-100/70",
+      isDarkBg: false,
+    };
+  }
+
+  if (
     stageLower === "busy" ||
     stageLower === "switch off" ||
     stageLower === "switched off" ||
@@ -292,7 +339,7 @@ export function resolveCompactCardAppearance(lead: {
 }
 
 export interface SourcePieSlice {
-  readonly key: "not_started" | "processing" | "stuck" | "dead" | "admission";
+  readonly key: "not_started" | "processing" | "stuck" | "vacation" | "dead" | "admission";
   readonly label: string;
   readonly count: number;
   readonly percentage: number;
@@ -396,6 +443,7 @@ export function computeSourcePieBreakdown(
   let notStarted = 0;
   let processing = 0;
   let stuck = 0;
+  let vacation = 0;
   let dead = 0;
   let admission = 0;
   let assignedLeads = 0;
@@ -431,6 +479,8 @@ export function computeSourcePieBreakdown(
       dead += 1;
     } else if (grp === "Stuck Stage") {
       stuck += 1;
+    } else if (grp === "Vacation Data") {
+      vacation += 1;
     } else if (grp === "Processing Stage") {
       processing += 1;
     } else {
@@ -438,7 +488,7 @@ export function computeSourcePieBreakdown(
     }
   }
 
-  const categorizedTotal = notStarted + processing + stuck + dead + admission;
+  const categorizedTotal = notStarted + processing + stuck + vacation + dead + admission;
   const pct = (count: number) =>
     categorizedTotal > 0 ? Math.round((count / categorizedTotal) * 100) : 0;
   const totalCount = matchingLeads.length;
@@ -481,6 +531,17 @@ export function computeSourcePieBreakdown(
         percentage: pct(stuck),
         color: "#0F172A",
       },
+      ...(vacation > 0
+        ? [
+            {
+              key: "vacation" as const,
+              label: "Vacation Data",
+              count: vacation,
+              percentage: pct(vacation),
+              color: "#7C3AED",
+            },
+          ]
+        : []),
       {
         key: "dead",
         label: "Dead Stage",
@@ -703,6 +764,7 @@ export type WaytoneStageGroupName =
   | "Not Started Stage"
   | "Processing Stage"
   | "Stuck Stage"
+  | "Vacation Data"
   | "Won Stage"
   | "Dead End Stage";
 
@@ -715,6 +777,9 @@ export function resolveLeadStageGroup(lead: {
   if (canonical === "admission") return "Won Stage";
   if (canonical === "wrong lead" || canonical === "not interested" || canonical === "lost") {
     return "Dead End Stage";
+  }
+  if (canonical === "call in vacation") {
+    return "Vacation Data";
   }
   if (
     canonical === "switch off" ||
@@ -760,6 +825,18 @@ export function matchesLeadStatusFilter(
     }
     if (t === "stuck stage" || t === "stuck") {
       return groupLower === "stuck stage";
+    }
+    if (t === "vacation data" || t === "vacation stage" || t === "vacation") {
+      return groupLower === "vacation data";
+    }
+    if (
+      t === "call in vacation" ||
+      t === "call in vacation / 3 month later" ||
+      t === "call in vacation / 3m later" ||
+      t === "3 month later" ||
+      t === "3 months later"
+    ) {
+      return canonicalLower === "call in vacation";
     }
     if (t === "won stage" || t === "won") {
       return groupLower === "won stage";
@@ -810,6 +887,7 @@ export const WAYTONE_STUCK_STAGES = [
   "Call Not Responding",
   "Call Not Attending",
 ] as const;
+export const WAYTONE_VACATION_STAGES = ["Call in Vacation"] as const;
 export const WAYTONE_WON_STAGES = ["Admission"] as const;
 export const WAYTONE_DEAD_END_STAGES = [
   "Wrong Lead",
@@ -821,9 +899,26 @@ export const WAYTONE_PIPELINE_STAGE_GROUPS = [
   { key: "not_started", label: "Not Started", stages: WAYTONE_NOT_STARTED_STAGES },
   { key: "processing", label: "Processing", stages: WAYTONE_PROCESSING_STAGES },
   { key: "stuck", label: "Stuck", stages: WAYTONE_STUCK_STAGES },
+  { key: "vacation", label: "Vacation Data", stages: WAYTONE_VACATION_STAGES },
   { key: "won", label: "Won", stages: WAYTONE_WON_STAGES },
   { key: "dead_end", label: "Dead End", stages: WAYTONE_DEAD_END_STAGES },
 ] as const;
+
+export function formatLeadStatusOptionLabel(stageName: string): string {
+  const lower = stageName.trim().toLowerCase();
+  if (lower === "call in vacation") {
+    return "Call in Vacation / 3 Month Later";
+  }
+  return stageName;
+}
+
+export function isLeadInVacationStage(lead: {
+  status?: string | null;
+  stageName?: string | null;
+  latestCallOutcome?: string | null;
+}): boolean {
+  return resolveLeadCanonicalStage(lead) === "Call in Vacation";
+}
 
 export const WAYTONE_CALL_OUTCOME_STATUSES = [
   "Switch Off",
@@ -945,6 +1040,7 @@ export function isLeadClosedForCalling(lead: {
   const stageLower = (lead.stageName ?? "").trim().toLowerCase();
   return (
     isLeadLostOrNotInterested(lead) ||
+    isLeadInVacationStage(lead) ||
     statusLower === "converted" ||
     statusLower === "won" ||
     statusLower === "archived" ||

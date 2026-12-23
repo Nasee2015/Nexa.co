@@ -33,6 +33,7 @@ import {
 } from "@/types";
 import {
   formatDate,
+  formatLeadStatusOptionLabel,
   formatPhoneNumber,
   hasCrmPermission,
   isLeadEligibleForLostStage,
@@ -136,6 +137,7 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
   const stageFilterOptions = React.useMemo(() => {
     const items: Array<{ value: string; label: string }> = [
       ...WAYTONE_THREE_STAGE_GROUPS.map((g) => ({ value: `group:${g}`, label: g })),
+      { value: "group:Vacation Data", label: "Vacation Data (3M Later)" },
       { value: "group:Won Stage", label: "Won Stage (Admission)" },
       { value: "group:Dead End Stage", label: "Dead End Stage" },
     ];
@@ -145,12 +147,12 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
       .sort((a, b) => a.sortOrder - b.sortOrder);
     const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
     for (const s of sorted) {
-      items.push({ value: s.id, label: s.name });
+      items.push({ value: s.id, label: formatLeadStatusOptionLabel(s.name) });
     }
     const seenLower = new Set(items.map((i) => i.label.trim().toLowerCase()));
     for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
       if (!byLower.has(canonical.toLowerCase()) && !seenLower.has(canonical.toLowerCase())) {
-        items.push({ value: `name:${canonical}`, label: canonical });
+        items.push({ value: `name:${canonical}`, label: formatLeadStatusOptionLabel(canonical) });
         seenLower.add(canonical.toLowerCase());
       }
     }

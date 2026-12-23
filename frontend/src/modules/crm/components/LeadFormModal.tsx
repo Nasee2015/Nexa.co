@@ -29,6 +29,7 @@ import {
 } from "@/types";
 import {
   findDuplicateLeadsInMemory,
+  formatLeadStatusOptionLabel,
   getTodayIstIso,
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
@@ -135,12 +136,12 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     const byLower = new Map(sorted.map((s) => [s.name.trim().toLowerCase(), s]));
     const items: Array<{ value: string; label: string }> = sorted.map((s) => ({
       value: s.id,
-      label: s.name,
+      label: formatLeadStatusOptionLabel(s.name),
     }));
     for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
       if (canonical === "Lost" && !allowLost) continue;
       if (!byLower.has(canonical.toLowerCase())) {
-        items.push({ value: `name:${canonical}`, label: canonical });
+        items.push({ value: `name:${canonical}`, label: formatLeadStatusOptionLabel(canonical) });
       }
     }
     return items;
@@ -200,7 +201,10 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     resolvedStageLabelLower === "not interested" ||
     resolvedStageLabelLower === "lost" ||
     resolvedStageLabelLower === "wrong lead" ||
-    resolvedStageLabelLower === "wrong data";
+    resolvedStageLabelLower === "wrong data" ||
+    resolvedStageLabelLower === "call in vacation" ||
+    resolvedStageLabelLower === "call in vacation / 3 month later" ||
+    resolvedStageLabelLower === "3 month later";
 
   const duplicateMatches = React.useMemo(() => {
     const candidates = initialLead

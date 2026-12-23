@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   fetchAvailableUnassignedLeads,
+  fetchCounsellorLeadingPointsScoreboard,
   fetchCrmAdmissionRecords,
   fetchCrmCallLogs,
   fetchCrmFaqQuestions,
@@ -28,13 +29,16 @@ import {
   buildCounsellorReportSeries,
   buildCsvDocument,
   buildXlsxWorkbook,
+  buildYesterdayTopPerformerSlides,
   computeCounsellorDailyStats,
+  computeCounsellorOverallScoreboard,
   computeCounsellorPeriodReport,
   formatDate,
   getIstDateOffsetIso,
   getIstMonthStartIso,
   getTodayIstIso,
   isLeadClosedForCalling,
+  isLeadInVacationStage,
   isLeadLostOrNotInterested,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
@@ -116,6 +120,9 @@ export function useCounsellorData() {
   const [scoreboardPeriod, setScoreboardPeriod] = useState<CrmScoreboardPeriod>("live");
   const [scoreboardEntries, setScoreboardEntries] = useState<CrmScoreboardEntry[]>([]);
   const [loadedScoreboardKey, setLoadedScoreboardKey] = useState<string>("");
+  const [yesterdayLeadingRows, setYesterdayLeadingRows] = useState<
+    Awaited<ReturnType<typeof fetchCounsellorLeadingPointsScoreboard>>
+  >([]);
 
   const [availableLeads, setAvailableLeads] = useState<CrmAvailableUnassignedLead[]>([]);
   const [callLogs, setCallLogs] = useState<CrmCallLogRecord[]>([]);
@@ -214,6 +221,52 @@ export function useCounsellorData() {
     };
   }, [activeScoreboardKey, companyId, scoreboardPeriod, session]);
 
+  useEffect(() => {
+    if (!companyId || !session) return;
+    let cancelled = false;
+    const yesterdayIso = getIstDateOffsetIso(-1);
+    fetchCounsellorLeadingPointsScoreboard(companyId, yesterdayIso, yesterdayIso, "call_connected")
+      .then((rows) => {
+        if (!cancelled) {
+          setYesterdayLeadingRows(rows);
+        }
+      })
+      .catch(() => {
+        // Fallback handled in yesterdayTopSlides memo
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyId, reloadTick, session]);
+
+  const yesterdayTopSlides = useMemo(() => {
+    if (yesterdayLeadingRows.length > 0) {
+      return buildYesterdayTopPerformerSlides(yesterdayLeadingRows);
+    }
+    const yesterdayIso = getIstDateOffsetIso(-1);
+    const activeCounsellors = roleOps.staffDirectory.filter(
+      (s) => s.accountStatus === "active" && s.role === "academic_counsellor",
+    );
+    const fallbackRows = computeCounsellorOverallScoreboard({
+      startIso: yesterdayIso,
+      endIso: yesterdayIso,
+      staffDirectory: activeCounsellors,
+      leads: workspace.leads,
+      callLogs,
+      demos: roleOps.demos,
+      admissions,
+      criterion: "call_connected",
+    });
+    return buildYesterdayTopPerformerSlides(fallbackRows);
+  }, [
+    admissions,
+    callLogs,
+    roleOps.demos,
+    roleOps.staffDirectory,
+    workspace.leads,
+    yesterdayLeadingRows,
+  ]);
+
   const myLeads: CrmLeadRecord[] = useMemo(() => {
     const raw =
       isCounsellorScoped && effectiveUserId
@@ -273,6 +326,11 @@ export function useCounsellorData() {
 
   const closedLeadIdSet = useMemo(
     () => new Set(myLeads.filter((l) => isLeadClosedForCalling(l)).map((l) => l.id)),
+    [myLeads],
+  );
+
+  const myVacationLeads = useMemo(
+    () => myLeads.filter((l) => isLeadInVacationStage(l)),
     [myLeads],
   );
 
@@ -430,7 +488,9 @@ export function useCounsellorData() {
       (c) => c.outcome.trim().toLowerCase() === "connected",
     ).length;
     const pendingFollowups = new Set(
-      myFollowups.filter((f) => f.status === "Scheduled").map((f) => f.leadId),
+      myFollowups
+        .filter((f) => f.status === "Scheduled" && !closedLeadIdSet.has(f.leadId))
+        .map((f) => f.leadId),
     ).size;
     const followupsToday = dueTodayLeadIdSet.size;
     const overdueCount = overdueLeadIdSet.size;
@@ -450,6 +510,7 @@ export function useCounsellorData() {
       (l) => resolveLeadCanonicalStage(l) === "Admission",
     ).length;
     const lostLeads = myLeads.filter((l) => isLeadLostOrNotInterested(l)).length;
+    const vacationCount = myVacationLeads.length;
 
     const scopedTodayAdmissions =
       effectiveUserId && isCounsellorScoped
@@ -478,6 +539,7 @@ export function useCounsellorData() {
       demoCompleted,
       admissionWon,
       lostLeads,
+      vacationCount,
       myTotalPoints: pointSummary.totalPoints,
       todayAssignedData: dailyStats.todayAssignedData,
       connectedLeadsToday: dailyStats.connectedLeadsToday,
@@ -500,6 +562,7 @@ export function useCounsellorData() {
     };
   }, [
     admissions,
+    closedLeadIdSet,
     dueTodayLeadIdSet.size,
     effectiveUserId,
     inspectedStaff?.fullName,
@@ -509,6 +572,7 @@ export function useCounsellorData() {
     myDemos,
     myFollowups,
     myLeads,
+    myVacationLeads.length,
     overdueLeadIdSet.size,
     pointSummary.totalPoints,
     session?.fullName,
@@ -754,8 +818,10 @@ export function useCounsellorData() {
     setScoreboardPeriod,
     scoreboardEntries,
     scoreboardLoading,
+    yesterdayTopSlides,
     availableLeads,
     myLeads,
+    myVacationLeads,
     filteredMyLeads,
     toCallLeads,
     toCallTodayLeads,

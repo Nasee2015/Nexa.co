@@ -235,6 +235,14 @@ export const AppRoutes: React.FC = () => {
             }
           />
           <Route
+            path="/counsellor/vacation"
+            element={
+              <ProtectedRoute allowedRoles={["ceo", "academic_counsellor"]}>
+                <CounsellorDashboardPage section="vacation-data" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/counsellor/demos"
             element={
               <ProtectedRoute allowedRoles={["ceo", "academic_counsellor"]}>

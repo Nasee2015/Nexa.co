@@ -56,6 +56,7 @@ try {
     WAYTONE_WHATSAPP_FOLLOWUP_TEMPLATE,
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
+    buildYesterdayTopPerformerSlides,
     buildCeoOverviewCurvedSeries,
     buildCommonReasonOptions,
     buildCounsellorTodayReportText,
@@ -82,6 +83,7 @@ try {
     computeCounsellorAdmissionLeaderboard,
     isLeadClosedForCalling,
     isLeadEligibleForLostStage,
+    isLeadInVacationStage,
     isLeadLostOrNotInterested,
     matchesLeadStatusFilter,
     resolveLeadCanonicalStage,
@@ -319,7 +321,7 @@ try {
   await test("Step 15.6 CRM CSV/Excel parser, mapping, validation, duplicates, metrics, and RBAC checks", async () => {
     const emptyCrm = createEmptyCrmWorkspaceSnapshot("Test empty")
     assert.equal(emptyCrm.metrics.totalLeads, 0)
-    assert.equal(emptyCrm.metrics.pipelineOverview.length, 13)
+    assert.equal(emptyCrm.metrics.pipelineOverview.length, 14)
 
     // Verify RBAC boundaries
     assert.equal(resolveCrmPermissions("crm_employee").import_leads, false)
@@ -573,6 +575,7 @@ try {
       "Add Lead",
       "To Call",
       "Follow-ups",
+      "Vacation Data",
       "Demo Bookings",
       "Admission Won",
       "My Reports",
@@ -1115,8 +1118,8 @@ try {
     assert.equal(matchesLeadStatusFilter(leadFollow, ["Busy", "Follow-up"]), true)
     assert.equal(matchesLeadStatusFilter(leadAdm, ["Admission"]), true)
 
-    // 13-stage, 5-group canonical pipeline & extended Stuck/Dead End call outcomes
-    assert.equal(WAYTONE_PIPELINE_STAGE_GROUPS.length, 5)
+    // 14-stage, 6-group canonical pipeline (including Vacation Data) & extended Stuck/Dead End call outcomes
+    assert.equal(WAYTONE_PIPELINE_STAGE_GROUPS.length, 6)
     assert.deepEqual([...WAYTONE_CALL_OUTCOME_STATUSES], [
       "Switch Off",
       "Busy",
@@ -1184,6 +1187,20 @@ try {
     assert.equal(isLeadClosedForCalling(leadAdm), true)
     assert.equal(isLeadClosedForCalling(leadFollow), false)
     assert.equal(isLeadClosedForCalling(leadBusy), false)
+
+    // Call in Vacation / 3 Month Later moves lead out of Processing into Vacation Data store & hides from To Call Queue
+    const leadVacation = { stageName: "Call in Vacation", status: "Open", latestCallOutcome: "Call in Vacation" }
+    const leadVacationFromProcessing = { stageName: "Follow-up", status: "Open", latestCallOutcome: "Call in Vacation" }
+    assert.equal(resolveLeadCanonicalStage(leadVacation), "Call in Vacation")
+    assert.equal(resolveLeadCanonicalStage(leadVacationFromProcessing), "Call in Vacation")
+    assert.equal(resolveLeadStageGroup(leadVacation), "Vacation Data")
+    assert.equal(resolveLeadStageGroup(leadVacationFromProcessing), "Vacation Data")
+    assert.equal(isLeadInVacationStage(leadVacation), true)
+    assert.equal(isLeadClosedForCalling(leadVacation), true)
+    assert.equal(isLeadLostOrNotInterested(leadVacation), false)
+    assert.equal(matchesLeadStatusFilter(leadVacation, ["Processing Stage"]), false)
+    assert.equal(matchesLeadStatusFilter(leadVacation, ["Vacation Data"]), true)
+    assert.ok(resolveCompactCardAppearance(leadVacation).containerClass.includes("bg-violet-50"))
 
     // Telecaller Get My Today Report clipboard format
     const todayReportTxt = buildCounsellorTodayReportText({
@@ -1662,6 +1679,18 @@ try {
     assert.equal(resolveStaffDashboardPath("academic_counsellor", "u-123"), "/dashboard/counsellor?staffId=u-123")
     assert.equal(resolveStaffDashboardPath("demo_mentor", "u-456"), "/dashboard/mentor?staffId=u-456")
     assert.equal(resolveStaffDashboardPath("marketing_manager", "u-789"), "/dashboard/marketing?staffId=u-789")
+    const ySlides = buildYesterdayTopPerformerSlides([
+      { fullName: "Archana", demoConverted: 3, callConnected: 12, processingStageCount: 4 },
+      { fullName: "Rahmath", demoConverted: 1, callConnected: 19, processingStageCount: 9 },
+    ])
+    assert.deepEqual(
+      ySlides.map((s) => ({ key: s.key, name: s.performerName, count: s.count })),
+      [
+        { key: "demo", name: "Archana", count: 3 },
+        { key: "call_connected", name: "Rahmath", count: 19 },
+        { key: "followup", name: "Rahmath", count: 9 },
+      ],
+    )
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

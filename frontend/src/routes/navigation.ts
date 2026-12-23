@@ -413,6 +413,13 @@ export const COUNSELLOR_NAV_ITEMS: NavItemConfig[] = [
     description: "Scheduled, completed (+2 pts), and pending callback follow-ups.",
   },
   {
+    key: "ac-vacation",
+    label: "Vacation Data",
+    path: "/counsellor/vacation",
+    icon: Calendar,
+    description: "Leads parked for vacation or 3+ months later (removed from Processing Leads).",
+  },
+  {
     key: "ac-demos",
     label: "Demo Bookings",
     path: "/counsellor/demos",

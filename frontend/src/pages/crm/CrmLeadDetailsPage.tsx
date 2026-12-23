@@ -65,6 +65,7 @@ import {
   formatCurrencyINR,
   formatDate,
   formatDateTime,
+  formatLeadStatusOptionLabel,
   formatPhoneNumber,
   getTodayIstIso,
   hasCrmPermission,
@@ -245,8 +246,15 @@ export const CrmLeadDetailsPage: React.FC = () => {
         return true;
       })
       .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((s) => ({ value: s.id, label: s.name }));
+      .map((s) => ({ value: s.id, label: formatLeadStatusOptionLabel(s.name) }));
     const existingLower = new Set(base.map((o) => o.label.trim().toLowerCase()));
+    if (!workspace.stages.some((s) => s.name.trim().toLowerCase() === "call in vacation")) {
+      base.push({
+        value: "name:Call in Vacation",
+        label: formatLeadStatusOptionLabel("Call in Vacation"),
+      });
+      existingLower.add("call in vacation / 3 month later");
+    }
     for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
       if (!existingLower.has(extra.toLowerCase())) {
         base.push({ value: `call_outcome:${extra}`, label: extra });

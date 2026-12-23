@@ -5,6 +5,7 @@ import { Button } from "@/components";
 import { WAYTONE_CRM_STAGE_NAMES, type CrmLeadRecord } from "@/types";
 import {
   cn,
+  formatLeadStatusOptionLabel,
   formatPhoneNumber,
   isLeadEligibleForLostStage,
   resolveCompactCardAppearance,
@@ -50,7 +51,7 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
       className={cn(
         "rounded-lg border px-2.5 py-1.5 transition-colors",
         appearance.containerClass,
-        isOverdue && "ring-2 ring-red-500/80",
+        isOverdue && "ring-1 ring-red-500/35 border-red-400/45",
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -165,7 +166,7 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
                 value={stageName}
                 className="bg-white text-slate-900"
               >
-                {stageName}
+                {formatLeadStatusOptionLabel(stageName)}
               </option>
             ))}
           </select>

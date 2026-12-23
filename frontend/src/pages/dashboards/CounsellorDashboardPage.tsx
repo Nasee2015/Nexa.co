@@ -2,6 +2,8 @@ import * as React from "react";
 import {
   BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   HelpCircle,
@@ -86,6 +88,7 @@ import {
   formatCurrencyINR,
   formatDate,
   formatDateTime,
+  formatLeadStatusOptionLabel,
   formatPhoneNumber,
   isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
@@ -107,6 +110,7 @@ export type CounsellorSection =
   | "add-lead"
   | "to-call"
   | "follow-ups"
+  | "vacation-data"
   | "demos"
   | "admissions"
   | "reports"
@@ -167,6 +171,10 @@ const SECTION_META: Record<CounsellorSection, { title: string; subtitle: string 
     title: "Scheduled Follow-ups",
     subtitle: "Complete or reschedule follow-up actions in Asia/Kolkata (IST).",
   },
+  "vacation-data": {
+    title: "Vacation Data Store",
+    subtitle: "Leads set to Call in Vacation / 3 Month Later (excluded from Processing Leads & To Call Queue).",
+  },
   demos: {
     title: "Demo Bookings & Returned Demos",
     subtitle: "Track scheduled demos and continue follow-ups after mentor reports.",
@@ -225,6 +233,19 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [scheduleFollowupLeadId, setScheduleFollowupLeadId] = React.useState<string | null>(null);
   const [selfAssigningId, setSelfAssigningId] = React.useState<string | null>(null);
   const [updatingStageLeadId, setUpdatingStageLeadId] = React.useState<string | null>(null);
+  const [topSlideIndex, setTopSlideIndex] = React.useState(0);
+
+  const slidesCount = data.yesterdayTopSlides.length;
+  React.useEffect(() => {
+    if (section !== "overview" || slidesCount <= 1) return;
+    const timer = window.setInterval(() => {
+      setTopSlideIndex((prev) => (prev + 1) % slidesCount);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [section, slidesCount]);
+
+  const activeTopSlide =
+    data.yesterdayTopSlides[topSlideIndex % Math.max(1, slidesCount)] ?? data.yesterdayTopSlides[0];
 
   const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
   const [toCallSearch, setToCallSearch] = React.useState("");
@@ -346,6 +367,24 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
             : undefined);
 
     if (!stageMatch) {
+      if (lowerTarget === "call in vacation") {
+        setUpdatingStageLeadId(lead.id);
+        try {
+          await changeWaytoneLeadStage(
+            data.workspace.companyId,
+            lead.id,
+            "name:Call in Vacation",
+            "Moved to Vacation Data store (no follow-up date required)",
+          );
+          toast.success("Moved to Vacation Data store (removed from Processing Leads).");
+          data.refreshAll();
+        } catch (err) {
+          toast.error(normalizeErrorMessage(err));
+        } finally {
+          setUpdatingStageLeadId(null);
+        }
+        return;
+      }
       if (
         (WAYTONE_CALL_OUTCOME_STATUSES as readonly string[]).includes(targetLabel) ||
         targetLabel === "Call Not Connected"
@@ -384,7 +423,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         stageMatch.id,
         `Academic Counsellor updated status to ${stageMatch.name}`,
       );
-      toast.success(`Stage saved: ${stageMatch.name}`);
+      toast.success(
+        stageMatch.name.trim().toLowerCase() === "call in vacation"
+          ? "Moved to Vacation Data store (removed from Processing Leads)."
+          : `Stage saved: ${stageMatch.name}`,
+      );
       data.refreshAll();
     } catch (err) {
       toast.error(normalizeErrorMessage(err));
@@ -478,7 +521,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         const displayStage = resolveLeadCanonicalStage(row);
         const rowOptions = LEAD_STATUS_CHOICES.filter(
           (s) => s !== "Lost" || isLeadEligibleForLostStage(row),
-        ).map((s) => ({ value: s, label: s }));
+        ).map((s) => ({ value: s, label: formatLeadStatusOptionLabel(s) }));
         return (
           <div className="w-36">
             <SelectField
@@ -930,7 +973,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 </div>
               ) : null}
 
-              {/* Section 1 (Top): Grab Next 10 Leads & Scoreboard */}
+              {/* Section 1 (Top): Grab Next 10 Leads & Yesterday Top Performer Slider */}
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 <Button
                   type="button"
@@ -946,21 +989,67 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   </span>
                 </Button>
 
-                <Button
-                  asChild
-                  variant="outline"
-                  className="h-9 justify-between border-primary/40 px-3 text-xs font-semibold text-primary hover:bg-secondary sm:h-10 sm:px-4 sm:text-sm"
-                >
-                  <Link to="/counsellor/scoreboard">
-                    <span className="flex items-center gap-1.5">
-                      <Trophy className="h-4 w-4" aria-hidden="true" />
-                      Scoreboard
-                    </span>
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      {data.overview.myTotalPoints} pts · {data.pointSummary.myRank}
-                    </span>
-                  </Link>
-                </Button>
+                {activeTopSlide ? (
+                  <div
+                    aria-label="Yesterday Top Performer"
+                    className="flex h-9 items-center justify-between gap-2 rounded-lg border border-amber-300/70 bg-amber-50/70 px-2.5 sm:h-10 sm:px-3"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                      <span className="shrink-0 rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900">
+                        Yesterday {activeTopSlide.categoryLabel}
+                      </span>
+                      <span className="truncate text-xs font-bold text-slate-900">
+                        {activeTopSlide.performerName}
+                      </span>
+                      {activeTopSlide.count > 0 ? (
+                        <span className="shrink-0 text-[11px] font-semibold text-amber-800 tabular-nums">
+                          · {activeTopSlide.count} {activeTopSlide.unitLabel}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <div className="hidden items-center gap-1 sm:flex">
+                        {data.yesterdayTopSlides.map((sl, idx) => (
+                          <button
+                            key={sl.key}
+                            type="button"
+                            aria-label={`Show yesterday top ${sl.categoryLabel}`}
+                            onClick={() => setTopSlideIndex(idx)}
+                            className={cn(
+                              "h-1.5 rounded-full transition-all",
+                              idx === topSlideIndex % Math.max(1, slidesCount)
+                                ? "w-3.5 bg-amber-600"
+                                : "w-1.5 bg-amber-300 hover:bg-amber-400",
+                            )}
+                          />
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Previous yesterday top performer"
+                        onClick={() =>
+                          setTopSlideIndex(
+                            (prev) => (prev - 1 + slidesCount) % Math.max(1, slidesCount),
+                          )
+                        }
+                        className="rounded p-0.5 text-amber-900 hover:bg-amber-200/70"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Next yesterday top performer"
+                        onClick={() =>
+                          setTopSlideIndex((prev) => (prev + 1) % Math.max(1, slidesCount))
+                        }
+                        className="rounded p-0.5 text-amber-900 hover:bg-amber-200/70"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
 
               {/* Section 2: Compact Metrics Report Grid */}
@@ -1035,12 +1124,17 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       </Badge>
                     ) : null}
                   </h2>
-                  <Link
-                    to="/counsellor/to-call"
-                    className="shrink-0 text-xs font-medium text-primary hover:underline"
+                  <Button
+                    asChild
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0 border-primary/35 px-2.5 text-xs font-semibold text-primary hover:bg-secondary"
                   >
-                    View all ({data.toCallLeads.length}) →
-                  </Link>
+                    <Link to="/counsellor/to-call">
+                      View all ({data.toCallLeads.length}) →
+                    </Link>
+                  </Button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -1049,6 +1143,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-600" />Admission</span>
+                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-violet-300 bg-violet-100" />Vacation</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-red-600" />Dead End</span>
                   <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-zinc-400 bg-zinc-200" />Stuck</span>
                 </div>
@@ -1083,21 +1178,40 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-xs font-semibold text-foreground">My Lead Pipeline</h3>
                     <span className="text-[11px] text-muted-foreground tabular-nums">
-                      ({data.overview.myTotalLeads} total · {data.overview.myTotalLeads - data.overview.lostLeads} active · {data.overview.lostLeads} dead end)
+                      ({data.overview.myTotalLeads} total · {data.overview.myTotalLeads - data.overview.lostLeads - data.overview.vacationCount} active · {data.overview.vacationCount} vacation · {data.overview.lostLeads} dead end)
                     </span>
                   </div>
-                  <Link to="/counsellor/my-leads" className="text-[11px] font-medium text-primary hover:underline">
-                    Open My Leads →
-                  </Link>
+                  <div className="flex items-center gap-2.5">
+                    <Link
+                      to="/counsellor/vacation"
+                      className="inline-flex items-center gap-1 rounded-md border border-violet-300 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800 hover:bg-violet-100"
+                    >
+                      Vacation Data ({data.overview.vacationCount})
+                    </Link>
+                    <Link to="/counsellor/my-leads" className="text-[11px] font-medium text-primary hover:underline">
+                      Open My Leads →
+                    </Link>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {data.stageSummary.map((st) => (
                     <Link
                       key={st.stageName}
-                      to={`/counsellor/my-leads?stage=${encodeURIComponent(st.stageName)}`}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/40 px-2 py-1 text-[11px] transition-colors hover:border-primary/40 hover:bg-secondary"
+                      to={
+                        st.stageName === "Call in Vacation"
+                          ? "/counsellor/vacation"
+                          : `/counsellor/my-leads?stage=${encodeURIComponent(st.stageName)}`
+                      }
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors",
+                        st.stageName === "Call in Vacation"
+                          ? "border-violet-300 bg-violet-50 hover:bg-violet-100"
+                          : "border-border bg-secondary/40 hover:border-primary/40 hover:bg-secondary",
+                      )}
                     >
-                      <span className="text-muted-foreground">{st.stageName}</span>
+                      <span className={st.stageName === "Call in Vacation" ? "font-medium text-violet-900" : "text-muted-foreground"}>
+                        {st.stageName === "Call in Vacation" ? "Vacation Data" : st.stageName}
+                      </span>
                       <span className="font-bold text-foreground tabular-nums">{st.count}</span>
                     </Link>
                   ))}
@@ -1178,6 +1292,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     placeholder="All Lead Statuses"
                     options={[
                       ...WAYTONE_THREE_STAGE_GROUPS.map((g) => ({ value: g, label: g })),
+                      { value: "Vacation Data", label: "Vacation Data (3M Later)" },
                       { value: "Won Stage", label: "Won Stage (Admission)" },
                       { value: "Dead End Stage", label: "Dead End Stage" },
                     ]}
@@ -1242,6 +1357,25 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      data.setStatusFilters(
+                        data.statusFilters.includes("Vacation Data") ? [] : ["Vacation Data"],
+                      )
+                    }
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                      data.statusFilters.includes("Vacation Data")
+                        ? "border-violet-600 bg-violet-600 text-white"
+                        : "border-violet-300 bg-violet-50 text-violet-900 hover:bg-violet-100",
+                    )}
+                  >
+                    <span>Vacation Data</span>
+                    <span className="font-bold tabular-nums">
+                      ({data.myVacationLeads.length})
+                    </span>
+                  </button>
                 </div>
                 {data.statusFilters.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -1278,6 +1412,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-violet-300 bg-violet-100" />Vacation Data</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Dead End</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-zinc-400 bg-zinc-200" />Stuck (Busy / Switch Off / Not Attending)</span>
                     </div>
@@ -1528,6 +1663,63 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 />
               </CardContent>
             </Card>
+          ) : null}
+
+          {section === "vacation-data" ? (
+            <div className="space-y-2.5">
+              <Card className="border-violet-200 bg-violet-50/40 shadow-xs">
+                <CardHeader className="pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-base text-violet-950">
+                        Vacation Data Store ({data.myVacationLeads.length})
+                      </CardTitle>
+                      <CardDescription className="text-xs text-violet-900/80">
+                        Leads marked as Call in Vacation / 3 Month Later. Removed from Processing Leads and To Call Queue without follow-up dates.
+                      </CardDescription>
+                    </div>
+                    <Input
+                      value={data.searchQuery}
+                      onChange={(e) => data.setSearchQuery(e.target.value)}
+                      placeholder="Search name, phone, note..."
+                      className="h-8 w-56 bg-white text-xs"
+                    />
+                  </div>
+                </CardHeader>
+              </Card>
+              {(() => {
+                const vq = data.searchQuery.trim().toLowerCase();
+                const visibleVacation = vq
+                  ? data.myVacationLeads.filter((l) =>
+                      `${l.leadName} ${l.parentName} ${l.studentName} ${l.primaryPhone} ${l.notes}`
+                        .toLowerCase()
+                        .includes(vq),
+                    )
+                  : data.myVacationLeads;
+                if (visibleVacation.length === 0) {
+                  return (
+                    <EmptyState
+                      title="No Vacation Data Leads"
+                      description="When you select Call in Vacation / 3 Month Later for a lead, it is automatically moved here out of Processing Leads."
+                    />
+                  );
+                }
+                return (
+                  <div className="grid gap-1.5 md:grid-cols-2">
+                    {visibleVacation.map((lead) => (
+                      <CompactLeadCard
+                        key={lead.id}
+                        lead={lead}
+                        onCall={setCallLead}
+                        onWhatsApp={setWaLead}
+                        onStageChange={handleStageChange}
+                        isUpdatingStage={updatingStageLeadId === lead.id}
+                      />
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
           ) : null}
 
           {section === "demos" ? (

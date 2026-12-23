@@ -8,6 +8,7 @@ export const WAYTONE_CRM_STAGE_NAMES = [
   "Busy",
   "Call Not Responding",
   "Call Not Attending",
+  "Call in Vacation",
   "Admission",
   "Wrong Lead",
   "Not Interested",

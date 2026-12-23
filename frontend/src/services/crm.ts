@@ -817,6 +817,24 @@ export async function changeWaytoneLeadStage(
       leadPatch.status = "Lost";
       leadPatch.next_followup_date = null;
       leadPatch.next_followup_time = "";
+    } else if (
+      outcomeLower === "call in vacation" ||
+      outcomeLower === "call in vacation / 3 month later" ||
+      outcomeLower === "call in vacation / 3m later" ||
+      outcomeLower === "vacation" ||
+      outcomeLower === "vacation data" ||
+      outcomeLower === "3 month later" ||
+      outcomeLower === "3 months later"
+    ) {
+      leadPatch.status = "Open";
+      leadPatch.next_followup_date = null;
+      leadPatch.next_followup_time = "";
+      await supabase
+        .from("lead_followups")
+        .update({ status: "Cancelled" })
+        .eq("company_id", companyId)
+        .eq("lead_id", leadId)
+        .eq("status", "Scheduled");
     } else if (outcomeLower === "admission") {
       leadPatch.status = "Converted";
     }

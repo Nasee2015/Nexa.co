@@ -2519,3 +2519,69 @@ export function computeMarketingOverviewMetrics(params: {
       demoBookings > 0 ? Math.min(100, Math.round((admissions / demoBookings) * 100)) : 0,
   };
 }
+
+export interface YesterdayTopPerformerSlide {
+  readonly key: "demo" | "call_connected" | "followup";
+  readonly categoryLabel: "Demo" | "Call Connect" | "Follow-up";
+  readonly performerName: string;
+  readonly count: number;
+  readonly unitLabel: string;
+}
+
+export function buildYesterdayTopPerformerSlides(
+  rows: ReadonlyArray<
+    Pick<
+      CounsellorOverallScoreboardRow,
+      "fullName" | "demoConverted" | "callConnected" | "processingStageCount"
+    >
+  >,
+): YesterdayTopPerformerSlide[] {
+  const pickTop = (
+    extractor: (row: {
+      fullName: string;
+      demoConverted: number;
+      callConnected: number;
+      processingStageCount: number;
+    }) => number,
+    fallbackLabel: string,
+  ): { performerName: string; count: number } => {
+    let bestName = fallbackLabel;
+    let bestCount = 0;
+    for (const r of rows) {
+      const val = Number(extractor(r) || 0);
+      if (val > bestCount) {
+        bestCount = val;
+        bestName = r.fullName.trim() || "Counsellor";
+      }
+    }
+    return { performerName: bestName, count: bestCount };
+  };
+
+  const demoTop = pickTop((r) => r.demoConverted, "No demos yesterday");
+  const callTop = pickTop((r) => r.callConnected, "No connected calls yesterday");
+  const followupTop = pickTop((r) => r.processingStageCount, "No follow-ups yesterday");
+
+  return [
+    {
+      key: "demo",
+      categoryLabel: "Demo",
+      performerName: demoTop.performerName,
+      count: demoTop.count,
+      unitLabel: demoTop.count === 1 ? "demo" : "demos",
+    },
+    {
+      key: "call_connected",
+      categoryLabel: "Call Connect",
+      performerName: callTop.performerName,
+      count: callTop.count,
+      unitLabel: callTop.count === 1 ? "call" : "calls",
+    },
+    {
+      key: "followup",
+      categoryLabel: "Follow-up",
+      performerName: followupTop.performerName,
+      count: followupTop.count,
+      unitLabel: followupTop.count === 1 ? "lead" : "leads",
+    },
+  ];
+}

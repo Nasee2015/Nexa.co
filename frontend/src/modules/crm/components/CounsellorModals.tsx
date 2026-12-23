@@ -49,6 +49,7 @@ import {
 import {
   formatCurrencyINR,
   formatDateTime,
+  formatLeadStatusOptionLabel,
   formatPhoneNumber,
   getIstDateOffsetIso,
   getTodayIstIso,
@@ -432,10 +433,17 @@ const CallReportFormBody: React.FC<{
       sortedStages.length > 0
         ? sortedStages.map((s) => ({
             value: s.id,
-            label: s.isWonStage ? "Admission" : s.name,
+            label: s.isWonStage ? "Admission" : formatLeadStatusOptionLabel(s.name),
           }))
-        : [{ value: lead.stageId, label: lead.stageName || "New Enquiry" }];
+        : [{ value: lead.stageId, label: formatLeadStatusOptionLabel(lead.stageName || "New Enquiry") }];
     const lowerSet = new Set(opts.map((o) => o.label.toLowerCase()));
+    if (!sortedStages.some((s) => s.name.trim().toLowerCase() === "call in vacation")) {
+      opts.push({
+        value: "name:Call in Vacation",
+        label: formatLeadStatusOptionLabel("Call in Vacation"),
+      });
+      lowerSet.add("call in vacation");
+    }
     for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
       if (!lowerSet.has(extra.toLowerCase())) {
         opts.push({ value: `call_outcome:${extra}`, label: extra });
@@ -491,10 +499,20 @@ const CallReportFormBody: React.FC<{
       selectedStatusLower === "lost" ||
       selectedStatusLower === "not interested",
   );
+  const isVacationStage =
+    selectedStatusLower === "call in vacation" ||
+    selectedStatusLower === "call in vacation / 3 month later" ||
+    selectedStatusLower === "call in vacation / 3m later" ||
+    selectedStatusLower === "vacation" ||
+    selectedStatusLower === "vacation data" ||
+    selectedStatusLower === "3 month later" ||
+    selectedStatusLower === "3 months later" ||
+    selectedStageValue === "name:Call in Vacation";
   const isDeadStageNoFollowup =
     isNotInterestedOrLost ||
     selectedStatusLower === "wrong lead" ||
     selectedStatusLower === "wrong data";
+  const isNoFollowupRequired = isDeadStageNoFollowup || isVacationStage;
 
   const attemptBlockedClose = React.useCallback(() => {
     if (isSubmitting) return;
@@ -513,13 +531,14 @@ const CallReportFormBody: React.FC<{
     }
     const msg = noteStepCompleted
       ? "Please save your call & follow-up to complete this call before moving to another lead."
-      : isDeadStageNoFollowup
+      : isNoFollowupRequired
         ? "Please click Save Call Report before closing."
         : "Please click Save Call Note first before closing or moving to another lead.";
     setError(msg);
     toast.error(msg);
   }, [
     isDeadStageNoFollowup,
+    isNoFollowupRequired,
     isNotInterestedOrLost,
     isSubmitting,
     lostReasonSelection,
@@ -542,7 +561,11 @@ const CallReportFormBody: React.FC<{
   };
 
   const handleSaveNoteStep = () => {
-    if (isDeadStageNoFollowup) {
+    if (isNoFollowupRequired) {
+      if (!isDeadStageNoFollowup && !notes.trim()) {
+        setError("Call note cannot be empty. Write what happened on the call first.");
+        return;
+      }
       void submitCallRecord(false);
       return;
     }
@@ -568,7 +591,7 @@ const CallReportFormBody: React.FC<{
       setNoteStepCompleted(false);
       return;
     }
-    const allowFollowup = withFollowup && !isDeadStageNoFollowup;
+    const allowFollowup = withFollowup && !isNoFollowupRequired;
     const effectiveReasonText =
       lostReasonSelection === OTHER_LOSS_REASON_VALUE
         ? customLostReasonText.trim()
@@ -599,11 +622,13 @@ const CallReportFormBody: React.FC<{
       : "";
     const derivedCallResult = outcomeValue
       ? outcomeValue
-      : chosenNameLower === "interest" || chosenNameLower === "interested"
-        ? "Interested"
-        : chosenNameLower === "lost" || chosenNameLower === "not interested"
-          ? "Not Interested"
-          : "Connected";
+      : isVacationStage
+        ? "Call in Vacation"
+        : chosenNameLower === "interest" || chosenNameLower === "interested"
+          ? "Interested"
+          : chosenNameLower === "lost" || chosenNameLower === "not interested"
+            ? "Not Interested"
+            : "Connected";
 
     try {
       let persistedReason: { id: string | null; name: string } | null = null;
@@ -690,14 +715,24 @@ const CallReportFormBody: React.FC<{
           persistedReason?.id ?? null,
           `${finalReasonName ? `${finalReasonName} — ` : ""}${finalCallNote}`,
         );
+      } else if (!chosenStage && selectedStageValue === "name:Call in Vacation") {
+        await changeWaytoneLeadStage(
+          companyId,
+          lead.id,
+          "name:Call in Vacation",
+          finalCallNote,
+          false,
+        );
       }
 
       toast.success(
-        isDeadStageNoFollowup
-          ? `Saved as ${selectedStatusLabel}${finalReasonName ? ` (${finalReasonName})` : ""}.`
-          : allowFollowup
-            ? "Call note, lead status & next follow-up saved."
-            : "Call note & lead status saved.",
+        isVacationStage
+          ? "Moved to Vacation Data store (no follow-up required; removed from Processing Leads)."
+          : isDeadStageNoFollowup
+            ? `Saved as ${selectedStatusLabel}${finalReasonName ? ` (${finalReasonName})` : ""}.`
+            : allowFollowup
+              ? "Call note, lead status & next follow-up saved."
+              : "Call note & lead status saved.",
       );
       onSaved();
       onClose();
@@ -790,6 +825,12 @@ const CallReportFormBody: React.FC<{
                     if (error && text.trim()) setError(null);
                   }}
                 />
+              ) : null}
+
+              {isVacationStage ? (
+                <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-900">
+                  <strong>Vacation Data Store:</strong> No follow-up date will be asked. Saving moves this lead out of Processing Leads into the Vacation Data store.
+                </div>
               ) : null}
 
               <TextareaField
@@ -919,12 +960,12 @@ const CallReportFormBody: React.FC<{
         </div>
 
         <ModalFooter className="gap-2 sm:gap-2">
-          {isDeadStageNoFollowup || !noteStepCompleted ? (
+          {isNoFollowupRequired || !noteStepCompleted ? (
             <>
               <Button type="button" variant="outline" size="sm" onClick={attemptBlockedClose}>
                 Close
               </Button>
-              {isDeadStageNoFollowup ? (
+              {isNoFollowupRequired ? (
                 <Button
                   type="button"
                   size="sm"

@@ -170,9 +170,9 @@ export const CrmSettingsPage: React.FC = () => {
           <div className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Waytone 13-Stage Pipeline (5 Groups)</CardTitle>
+                <CardTitle className="text-base">Waytone {WAYTONE_CRM_STAGE_NAMES.length}-Stage Pipeline (6 Groups)</CardTitle>
                 <CardDescription>
-                  {WAYTONE_CRM_STAGE_NAMES.length} canonical stages: Not Started · Processing · Stuck · Won · Dead End (Lost is unlocked after any Processing stage).
+                  {WAYTONE_CRM_STAGE_NAMES.length} canonical stages: Not Started · Processing · Stuck · Vacation Data · Won · Dead End (Lost is unlocked after any Processing stage).
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2.5">
