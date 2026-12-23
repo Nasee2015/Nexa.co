@@ -813,8 +813,8 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         </div>
       ) : null}
       {section === "overview" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-2 py-1.5 sm:px-3 sm:py-2">
+          <div className="hidden min-w-0 flex-1 sm:block">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
               <span className="font-bold text-foreground truncate">{counsellorDisplayName}</span>
               <span className="text-xs font-medium text-primary">Academic Counsellor</span>
@@ -823,7 +823,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
               </span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:justify-end">
             <Button
               type="button"
               variant="outline"
