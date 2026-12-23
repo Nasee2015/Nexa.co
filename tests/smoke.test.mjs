@@ -57,7 +57,9 @@ try {
     buildWhatsAppFollowupMessage,
     buildWhatsAppFollowupUrl,
     buildCeoOverviewCurvedSeries,
+    buildCommonReasonOptions,
     buildCounsellorTodayReportText,
+    OTHER_LOSS_REASON_VALUE,
     buildCounsellorReportSeries,
     buildCurvedSvgPath,
     computeMarketingOverviewMetrics,
@@ -1627,6 +1629,15 @@ try {
     assert.equal(ceoCurved.totals.admissions, 1)
     const u1Calls = ceoCurved.buckets.reduce((s, b) => s + (b.byStaff.u1?.callConnected ?? 0), 0)
     assert.equal(u1Calls, 2)
+    assert.equal(OTHER_LOSS_REASON_VALUE, "__other__")
+    const mergedReasons = buildCommonReasonOptions([
+      { id: "r1", name: "Hostel Not Required" },
+      { id: "r2", name: "Fee Issue" },
+      { id: "r3", name: "Other" },
+    ])
+    assert.ok(mergedReasons.some((r) => r.name === "Hostel Not Required" && r.dbId === "r1"))
+    assert.equal(mergedReasons.filter((r) => r.name.toLowerCase() === "fee issue").length, 1)
+    assert.equal(mergedReasons.some((r) => r.name === "Other"), false)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

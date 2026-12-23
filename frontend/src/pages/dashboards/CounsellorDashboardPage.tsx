@@ -54,6 +54,7 @@ import {
   CounsellorReportGraphCard,
   GrabNext10Modal,
   LeadDeleteRequestModal,
+  LostReasonSelector,
   ScheduleDemoModal,
   ScheduleFollowupModal,
   WhatsAppFollowupModal,
@@ -61,6 +62,7 @@ import {
 import {
   addWaytoneLeadNote,
   changeWaytoneLeadStage,
+  createOrGetLeadLossReason,
   markWaytoneLeadLost,
   selfAssignAvailableLead,
   submitCrmFaqQuestion,
@@ -88,12 +90,12 @@ import {
   isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
+  OTHER_LOSS_REASON_VALUE,
   resolveLeadCanonicalStage,
   resolveLeadStageGroup,
   toIstDateIso,
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
-  WAYTONE_LOST_REASON_PRESETS,
   WAYTONE_THREE_STAGE_GROUPS,
 } from "@/utils";
 
@@ -213,7 +215,9 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [demoLeadTarget, setDemoLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [admissionLeadTarget, setAdmissionLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [lostLeadTarget, setLostLeadTarget] = React.useState<CrmLeadRecord | null>(null);
+  const [lostTargetStatusLabel, setLostTargetStatusLabel] = React.useState<"Lost" | "Not Interested">("Lost");
   const [lostReasonSelection, setLostReasonSelection] = React.useState("");
+  const [lostCustomReasonText, setLostCustomReasonText] = React.useState("");
   const [lostNotesInput, setLostNotesInput] = React.useState("");
   const [lostReasonError, setLostReasonError] = React.useState<string | null>(null);
   const [lostSaving, setLostSaving] = React.useState(false);
@@ -312,14 +316,16 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       setAdmissionLeadTarget(lead);
       return;
     }
-    if (targetLabel === "Lost") {
-      if (!isLeadEligibleForLostStage(lead)) {
+    if (targetLabel === "Lost" || targetLabel === "Not Interested") {
+      if (targetLabel === "Lost" && !isLeadEligibleForLostStage(lead)) {
         toast.error(
           "Lost status is only allowed after the lead enters a Processing stage (Follow-up, Demo Booked, Demo Completed, or Interest).",
         );
         return;
       }
+      setLostTargetStatusLabel(targetLabel);
       setLostReasonSelection("");
+      setLostCustomReasonText("");
       setLostNotesInput("");
       setLostReasonError(null);
       setLostLeadTarget(lead);
@@ -1951,69 +1957,89 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
           }
         }}
         mode="edit"
-        title={`Mark Lost — ${lostLeadTarget?.studentName || lostLeadTarget?.parentName || lostLeadTarget?.leadName || ""}`}
-        description="Please provide the reason why this lead was lost."
-        submitLabel="Confirm Lost Status"
+        title={`Mark ${lostTargetStatusLabel} — ${lostLeadTarget?.studentName || lostLeadTarget?.parentName || lostLeadTarget?.leadName || ""}`}
+        description={`Select a common reason or enter Other for ${lostTargetStatusLabel}. No follow-up is required.`}
+        submitLabel={`Confirm ${lostTargetStatusLabel}`}
         isSubmitting={lostSaving}
         errorMessage={lostReasonError}
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!data.workspace.companyId || !lostLeadTarget || lostSaving) return;
-          const lostStage = data.workspace.stages.find((s) => s.isLostStage);
-          if (!lostStage) {
+          const targetStageObj =
+            data.workspace.stages.find(
+              (s) => s.name.trim().toLowerCase() === lostTargetStatusLabel.toLowerCase(),
+            ) ?? data.workspace.stages.find((s) => s.isLostStage);
+          if (!targetStageObj) {
             setLostReasonError("Lost stage is not configured in pipeline.");
             return;
           }
-          const matchedReason = data.workspace.lossReasons.find((r) => r.id === lostReasonSelection);
-          const reasonLabel = matchedReason?.name ?? lostReasonSelection;
-          const combinedReason = [reasonLabel, lostNotesInput.trim()].filter(Boolean).join(" — ");
-          if (!combinedReason) {
-            setLostReasonError("Please select a Lost Reason or write Closing Notes.");
+          const rawReason =
+            lostReasonSelection === OTHER_LOSS_REASON_VALUE
+              ? lostCustomReasonText.trim()
+              : lostReasonSelection.trim();
+          if (!rawReason) {
+            setLostReasonError("Please select a Common Reason or choose Other to enter one.");
+            return;
+          }
+          if (
+            lostReasonSelection === OTHER_LOSS_REASON_VALUE &&
+            lostCustomReasonText.trim().length < 2
+          ) {
+            setLostReasonError("Please enter the custom Reason before saving.");
             return;
           }
           setLostSaving(true);
           setLostReasonError(null);
-          void markWaytoneLeadLost(
-            data.workspace.companyId,
-            lostLeadTarget.id,
-            lostStage.id,
-            matchedReason?.id ?? null,
-            combinedReason,
-          )
-            .then(() => {
-              toast.success("Lead marked as Lost");
-              setLostLeadTarget(null);
-              data.refreshAll();
-            })
-            .catch((err) => setLostReasonError(normalizeErrorMessage(err)))
-            .finally(() => setLostSaving(false));
+          try {
+            const persisted = await createOrGetLeadLossReason(
+              data.workspace.companyId,
+              rawReason,
+            );
+            const combinedReason = [persisted.name, lostNotesInput.trim()]
+              .filter(Boolean)
+              .join(" — ");
+            await markWaytoneLeadLost(
+              data.workspace.companyId,
+              lostLeadTarget.id,
+              targetStageObj.id,
+              persisted.id,
+              combinedReason,
+            );
+            toast.success(`Lead marked as ${lostTargetStatusLabel} (${persisted.name})`);
+            setLostLeadTarget(null);
+            setLostCustomReasonText("");
+            data.refreshAll();
+          } catch (err) {
+            setLostReasonError(normalizeErrorMessage(err));
+          } finally {
+            setLostSaving(false);
+          }
         }}
       >
-        <SelectField
-          id="counsellor-lost-reason-select"
-          label="Reason to Lost Lead"
+        <LostReasonSelector
+          label={`Reason for ${lostTargetStatusLabel}`}
           required
-          value={lostReasonSelection}
-          onChange={(val) => {
+          lossReasons={data.workspace.lossReasons}
+          selectedValue={lostReasonSelection}
+          customReasonText={lostCustomReasonText}
+          onSelectedValueChange={(val) => {
             setLostReasonSelection(val);
             if (lostReasonError) setLostReasonError(null);
           }}
-          placeholder="Select reason..."
-          options={
-            data.workspace.lossReasons.length > 0
-              ? data.workspace.lossReasons.map((r) => ({ value: r.id, label: r.name }))
-              : WAYTONE_LOST_REASON_PRESETS.map((r) => ({ value: r, label: r }))
-          }
+          onCustomReasonChange={(txt) => {
+            setLostCustomReasonText(txt);
+            if (lostReasonError && txt.trim()) setLostReasonError(null);
+          }}
         />
         <TextareaField
           id="counsellor-lost-notes"
-          label="Additional Reason / Closing Notes"
+          label="Additional Closing Notes (Optional)"
           value={lostNotesInput}
           onChange={(val) => {
             setLostNotesInput(val);
             if (lostReasonError && val.trim()) setLostReasonError(null);
           }}
-          placeholder="Write why the lead did not join..."
+          placeholder="Optional details about why the lead is not interested or lost..."
         />
       </RecordFormModal>
     </div>

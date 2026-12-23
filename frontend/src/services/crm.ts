@@ -815,6 +815,8 @@ export async function changeWaytoneLeadStage(
     const leadPatch: Record<string, unknown> = {};
     if (outcomeLower === "wrong lead" || outcomeLower === "not interested" || outcomeLower === "lost") {
       leadPatch.status = "Lost";
+      leadPatch.next_followup_date = null;
+      leadPatch.next_followup_time = "";
     } else if (outcomeLower === "admission") {
       leadPatch.status = "Converted";
     }
@@ -836,6 +838,34 @@ export async function changeWaytoneLeadStage(
   throw new Error("Please select a valid pipeline stage.");
 }
 
+export async function createOrGetLeadLossReason(
+  companyId: string,
+  reasonName: string,
+): Promise<{ id: string | null; name: string }> {
+  const cleanName = reasonName.trim().replace(/\s+/g, " ");
+  if (!cleanName) {
+    throw new Error("Reason text is required.");
+  }
+  if (!supabase) {
+    return { id: null, name: cleanName };
+  }
+
+  const { data, error } = await supabase.rpc("add_lead_loss_reason", {
+    p_company_id: companyId,
+    p_name: cleanName,
+  });
+
+  if (!error && Array.isArray(data) && data.length > 0) {
+    const first = data[0] as { id?: string; name?: string };
+    return {
+      id: first.id ? String(first.id) : null,
+      name: String(first.name ?? cleanName),
+    };
+  }
+
+  return { id: null, name: cleanName };
+}
+
 export async function markWaytoneLeadLost(
   companyId: string,
   leadId: string,
@@ -847,14 +877,20 @@ export async function markWaytoneLeadLost(
     throw new Error("Supabase client is not configured.");
   }
 
+  const patch: Record<string, unknown> = {
+    next_followup_date: null,
+    next_followup_time: "",
+  };
   if (lossReasonId) {
-    const { error: reasonErr } = await supabase
-      .from("leads")
-      .update({ loss_reason_id: lossReasonId })
-      .eq("id", leadId)
-      .eq("company_id", companyId);
-    if (reasonErr) throw new Error(reasonErr.message);
+    patch.loss_reason_id = lossReasonId;
   }
+
+  const { error: reasonErr } = await supabase
+    .from("leads")
+    .update(patch)
+    .eq("id", leadId)
+    .eq("company_id", companyId);
+  if (reasonErr) throw new Error(reasonErr.message);
 
   await changeWaytoneLeadStage(companyId, leadId, lostStageId, reason);
 }

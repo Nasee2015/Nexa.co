@@ -191,6 +191,16 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
       : initialCanonicalStageValue;
   const resolvedSourceValue =
     values.sourceId || (mode === "add" ? defaultDirectSource : "");
+  const resolvedStageLabelLower = (
+    stageOptions.find((o) => o.value === resolvedStageValue)?.label ?? ""
+  )
+    .trim()
+    .toLowerCase();
+  const isClosedStageSelected =
+    resolvedStageLabelLower === "not interested" ||
+    resolvedStageLabelLower === "lost" ||
+    resolvedStageLabelLower === "wrong lead" ||
+    resolvedStageLabelLower === "wrong data";
 
   const duplicateMatches = React.useMemo(() => {
     const candidates = initialLead
@@ -255,6 +265,8 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
         ...values,
         stageId: resolvedStageValue,
         sourceId: resolvedSourceId,
+        nextFollowupDate: isClosedStageSelected ? "" : values.nextFollowupDate,
+        nextFollowupTime: isClosedStageSelected ? "" : values.nextFollowupTime,
       };
 
       if (mode === "edit" && initialLead) {
@@ -451,19 +463,23 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
           options={stageOptions}
           placeholder="Select stage..."
         />
-        <DatePickerField
-          id="crm-followup-date"
-          label="Next Follow-up Date"
-          value={values.nextFollowupDate}
-          onChange={(val) => setValues((p) => ({ ...p, nextFollowupDate: val }))}
-        />
-        <TextInputField
-          id="crm-followup-time"
-          label="Next Follow-up Time"
-          value={values.nextFollowupTime}
-          onChange={(val) => setValues((p) => ({ ...p, nextFollowupTime: val }))}
-          placeholder="e.g., 10:30 AM"
-        />
+        {!isClosedStageSelected ? (
+          <>
+            <DatePickerField
+              id="crm-followup-date"
+              label="Next Follow-up Date"
+              value={values.nextFollowupDate}
+              onChange={(val) => setValues((p) => ({ ...p, nextFollowupDate: val }))}
+            />
+            <TextInputField
+              id="crm-followup-time"
+              label="Next Follow-up Time"
+              value={values.nextFollowupTime}
+              onChange={(val) => setValues((p) => ({ ...p, nextFollowupTime: val }))}
+              placeholder="e.g., 10:30 AM"
+            />
+          </>
+        ) : null}
         <TextareaField
           id="crm-notes"
           label="Notes"

@@ -24,6 +24,7 @@ import { toast } from "@/hooks";
 import {
   changeWaytoneLeadStage,
   confirmCounsellorAdmission,
+  createOrGetLeadLossReason,
   createWaytoneLead,
   grabNextUnassignedLeads,
   markWaytoneLeadLost,
@@ -33,6 +34,7 @@ import {
   updateLeadPriorityValue,
 } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
+import { LostReasonSelector } from "./LostReasonSelector";
 import {
   WAYTONE_CRM_STAGE_NAMES,
   type CrmAdmissionPaymentMode,
@@ -52,12 +54,12 @@ import {
   getTodayIstIso,
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
+  OTHER_LOSS_REASON_VALUE,
   resolveDefaultDirectContactSourceValue,
   toTelHref,
   validateAndNormalizeIndianMobile,
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
-  WAYTONE_LOST_REASON_PRESETS,
 } from "@/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -444,6 +446,7 @@ const CallReportFormBody: React.FC<{
 
   const [selectedStageValue, setSelectedStageValue] = React.useState(lead.stageId);
   const [lostReasonSelection, setLostReasonSelection] = React.useState("");
+  const [customLostReasonText, setCustomLostReasonText] = React.useState("");
   const [leadPriority, setLeadPriority] = React.useState<CrmLeadPriority>(() => {
     const upper = (lead.priority ?? "").trim().toUpperCase();
     if (upper === "HOT" || upper === "WARM" || upper === "COLD" || upper === "NORMAL" || upper === "DEAD") {
@@ -469,9 +472,39 @@ const CallReportFormBody: React.FC<{
   const telHref = toTelHref(lead.primaryPhone);
   const displayName = lead.studentName?.trim() || lead.parentName?.trim() || lead.leadName;
 
+  const chosenStageInForm = React.useMemo(
+    () => sortedStages.find((s) => s.id === selectedStageValue),
+    [selectedStageValue, sortedStages],
+  );
+  const selectedStatusLabel = React.useMemo(
+    () =>
+      (
+        statusOptions.find((o) => o.value === selectedStageValue)?.label ??
+        lead.stageName ??
+        ""
+      ).trim(),
+    [lead.stageName, selectedStageValue, statusOptions],
+  );
+  const selectedStatusLower = selectedStatusLabel.toLowerCase();
+  const isNotInterestedOrLost = Boolean(
+    chosenStageInForm?.isLostStage ||
+      selectedStatusLower === "lost" ||
+      selectedStatusLower === "not interested",
+  );
+  const isDeadStageNoFollowup =
+    isNotInterestedOrLost ||
+    selectedStatusLower === "wrong lead" ||
+    selectedStatusLower === "wrong data";
+
   const attemptBlockedClose = React.useCallback(() => {
     if (isSubmitting) return;
-    if (!notes.trim()) {
+    if (isNotInterestedOrLost && !lostReasonSelection) {
+      const msg = "Please select a Reason (or click Close after saving).";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (!isDeadStageNoFollowup && !notes.trim()) {
       const msg =
         "Call note is compulsory. Please write a note about this call before closing or moving to the next lead.";
       setError(msg);
@@ -480,28 +513,47 @@ const CallReportFormBody: React.FC<{
     }
     const msg = noteStepCompleted
       ? "Please save your call & follow-up to complete this call before moving to another lead."
-      : "Please click Save Call Note first before closing or moving to another lead.";
+      : isDeadStageNoFollowup
+        ? "Please click Save Call Report before closing."
+        : "Please click Save Call Note first before closing or moving to another lead.";
     setError(msg);
     toast.error(msg);
-  }, [isSubmitting, noteStepCompleted, notes]);
+  }, [
+    isDeadStageNoFollowup,
+    isNotInterestedOrLost,
+    isSubmitting,
+    lostReasonSelection,
+    noteStepCompleted,
+    notes,
+  ]);
 
-  const chosenStageInForm = React.useMemo(
-    () => sortedStages.find((s) => s.id === selectedStageValue),
-    [selectedStageValue, sortedStages],
-  );
-  const isLostStageSelected = Boolean(
-    chosenStageInForm?.isLostStage ||
-      chosenStageInForm?.name.trim().toLowerCase() === "lost",
-  );
+  const validateSelectedReason = () => {
+    if (!isNotInterestedOrLost) return null;
+    if (!lostReasonSelection) {
+      return "Please select a Reason or choose Other to enter one.";
+    }
+    if (
+      lostReasonSelection === OTHER_LOSS_REASON_VALUE &&
+      customLostReasonText.trim().length < 2
+    ) {
+      return "Please enter the custom Reason before saving.";
+    }
+    return null;
+  };
 
   const handleSaveNoteStep = () => {
+    if (isDeadStageNoFollowup) {
+      void submitCallRecord(false);
+      return;
+    }
+    const reasonErr = validateSelectedReason();
+    if (reasonErr) {
+      setError(reasonErr);
+      return;
+    }
     if (!notes.trim()) {
       const msg = "Call note cannot be empty. Write what happened on the call first.";
       setError(msg);
-      return;
-    }
-    if (isLostStageSelected && !lostReasonSelection) {
-      setError("Please select the Reason to Lost Lead before proceeding.");
       return;
     }
     setError(null);
@@ -510,17 +562,30 @@ const CallReportFormBody: React.FC<{
 
   const submitCallRecord = async (withFollowup: boolean) => {
     if (isSubmitting || !companyId) return;
-    if (!notes.trim()) {
+    const reasonErr = validateSelectedReason();
+    if (reasonErr) {
+      setError(reasonErr);
+      setNoteStepCompleted(false);
+      return;
+    }
+    const allowFollowup = withFollowup && !isDeadStageNoFollowup;
+    const effectiveReasonText =
+      lostReasonSelection === OTHER_LOSS_REASON_VALUE
+        ? customLostReasonText.trim()
+        : lostReasonSelection.trim();
+    const resolvedNote =
+      notes.trim() ||
+      (effectiveReasonText
+        ? `${selectedStatusLabel}: ${effectiveReasonText}`
+        : isDeadStageNoFollowup
+          ? `Lead status updated to ${selectedStatusLabel}`
+          : "");
+    if (!resolvedNote) {
       setError("Call note is compulsory.");
       setNoteStepCompleted(false);
       return;
     }
-    if (isLostStageSelected && !lostReasonSelection) {
-      setError("Please select the Reason to Lost Lead.");
-      setNoteStepCompleted(false);
-      return;
-    }
-    if (withFollowup && !nextFollowupDate) {
+    if (allowFollowup && !nextFollowupDate) {
       setError("Please select Next Follow-up Date.");
       return;
     }
@@ -536,11 +601,21 @@ const CallReportFormBody: React.FC<{
       ? outcomeValue
       : chosenNameLower === "interest" || chosenNameLower === "interested"
         ? "Interested"
-        : chosenNameLower === "lost"
+        : chosenNameLower === "lost" || chosenNameLower === "not interested"
           ? "Not Interested"
           : "Connected";
 
     try {
+      let persistedReason: { id: string | null; name: string } | null = null;
+      if (isNotInterestedOrLost && effectiveReasonText) {
+        persistedReason = await createOrGetLeadLossReason(companyId, effectiveReasonText);
+      }
+
+      const finalReasonName = persistedReason?.name ?? effectiveReasonText;
+      const finalCallNote =
+        notes.trim() ||
+        (finalReasonName ? `Reason: ${finalReasonName}` : resolvedNote);
+
       await submitCounsellorCallReport({
         companyId,
         leadId: lead.id,
@@ -548,9 +623,9 @@ const CallReportFormBody: React.FC<{
         parentResponse: parentResponse.trim(),
         studentRequirement: studentRequirement.trim(),
         courseDiscussed: courseDiscussed.trim(),
-        notes: notes.trim(),
-        followupRequired: withFollowup,
-        nextFollowupDate: withFollowup ? nextFollowupDate : null,
+        notes: finalCallNote,
+        followupRequired: allowFollowup,
+        nextFollowupDate: allowFollowup ? nextFollowupDate : null,
         nextFollowupTime: "",
       });
       if (leadPriority !== lead.priority) {
@@ -586,15 +661,17 @@ const CallReportFormBody: React.FC<{
       }
 
       if (didChangeStage && chosenStage) {
-        if (chosenStage.isLostStage || chosenNameLower === "lost") {
-          const matchedReasonObj = lossReasons.find((r) => r.id === lostReasonSelection);
-          const lostReasonText = matchedReasonObj?.name ?? lostReasonSelection;
+        if (
+          chosenStage.isLostStage ||
+          chosenNameLower === "lost" ||
+          chosenNameLower === "not interested"
+        ) {
           await markWaytoneLeadLost(
             companyId,
             lead.id,
             chosenStage.id,
-            matchedReasonObj?.id ?? null,
-            `${lostReasonText ? `${lostReasonText} — ` : ""}${notes.trim()}`,
+            persistedReason?.id ?? null,
+            `${finalReasonName ? `${finalReasonName} — ` : ""}${finalCallNote}`,
           );
         } else {
           await changeWaytoneLeadStage(
@@ -604,12 +681,23 @@ const CallReportFormBody: React.FC<{
             `Lead status updated to ${chosenStage.name} via call report`,
           );
         }
+      } else if (isNotInterestedOrLost && lead.stageId) {
+        // Selected via call_outcome:Not Interested or same dead stage — record loss_reason_id + clear followup
+        await markWaytoneLeadLost(
+          companyId,
+          lead.id,
+          lead.stageId,
+          persistedReason?.id ?? null,
+          `${finalReasonName ? `${finalReasonName} — ` : ""}${finalCallNote}`,
+        );
       }
 
       toast.success(
-        withFollowup
-          ? "Call note, lead status & next follow-up saved."
-          : "Call note & lead status saved.",
+        isDeadStageNoFollowup
+          ? `Saved as ${selectedStatusLabel}${finalReasonName ? ` (${finalReasonName})` : ""}.`
+          : allowFollowup
+            ? "Call note, lead status & next follow-up saved."
+            : "Call note & lead status saved.",
       );
       onSaved();
       onClose();
@@ -665,6 +753,7 @@ const CallReportFormBody: React.FC<{
                   value={selectedStageValue}
                   onChange={(val) => {
                     setSelectedStageValue(val);
+                    setNoteStepCompleted(false);
                     if (error) setError(null);
                   }}
                   options={statusOptions}
@@ -685,36 +774,43 @@ const CallReportFormBody: React.FC<{
                 />
               </div>
 
-              {isLostStageSelected ? (
-                <SelectField
-                  id="call-lost-reason-select"
-                  label="Reason to Lost Lead"
+              {isNotInterestedOrLost ? (
+                <LostReasonSelector
+                  label={`Reason for ${selectedStatusLabel || "Not Interested / Lost"}`}
                   required
-                  value={lostReasonSelection}
-                  onChange={(val) => {
+                  lossReasons={lossReasons}
+                  selectedValue={lostReasonSelection}
+                  customReasonText={customLostReasonText}
+                  onSelectedValueChange={(val) => {
                     setLostReasonSelection(val);
                     if (error) setError(null);
                   }}
-                  placeholder="Select reason why lead is lost..."
-                  options={
-                    lossReasons.length > 0
-                      ? lossReasons.map((r) => ({ value: r.id, label: r.name }))
-                      : WAYTONE_LOST_REASON_PRESETS.map((r) => ({ value: r, label: r }))
-                  }
+                  onCustomReasonChange={(text) => {
+                    setCustomLostReasonText(text);
+                    if (error && text.trim()) setError(null);
+                  }}
                 />
               ) : null}
 
               <TextareaField
                 id="compulsory-call-note"
-                label="Call Note (Required before closing)"
-                required
-                rows={3}
+                label={
+                  isNotInterestedOrLost
+                    ? "Additional Note (Optional when Reason is selected)"
+                    : "Call Note (Required before closing)"
+                }
+                required={!isDeadStageNoFollowup}
+                rows={isNotInterestedOrLost ? 2 : 3}
                 value={notes}
                 onChange={(val) => {
                   setNotes(val);
                   if (error && val.trim()) setError(null);
                 }}
-                placeholder="Write a brief note about the call (spoken to parent, next action, interest)..."
+                placeholder={
+                  isNotInterestedOrLost
+                    ? "Optional remarks about why parent/student is not interested..."
+                    : "Write a brief note about the call (spoken to parent, next action, interest)..."
+                }
               />
 
               <div>
@@ -823,14 +919,25 @@ const CallReportFormBody: React.FC<{
         </div>
 
         <ModalFooter className="gap-2 sm:gap-2">
-          {!noteStepCompleted ? (
+          {isDeadStageNoFollowup || !noteStepCompleted ? (
             <>
               <Button type="button" variant="outline" size="sm" onClick={attemptBlockedClose}>
                 Close
               </Button>
-              <Button type="button" size="sm" onClick={handleSaveNoteStep}>
-                Save Call Note →
-              </Button>
+              {isDeadStageNoFollowup ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() => void submitCallRecord(false)}
+                >
+                  {isSubmitting ? "Saving..." : "Save Call Report"}
+                </Button>
+              ) : (
+                <Button type="button" size="sm" onClick={handleSaveNoteStep}>
+                  Save Call Note →
+                </Button>
+              )}
             </>
           ) : (
             <>

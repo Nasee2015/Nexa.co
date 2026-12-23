@@ -61,6 +61,7 @@ import {
   type CrmStageHistoryItem,
 } from "@/types";
 import {
+  OTHER_LOSS_REASON_VALUE,
   formatCurrencyINR,
   formatDate,
   formatDateTime,
@@ -70,8 +71,9 @@ import {
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
   WAYTONE_CALL_OUTCOME_STATUSES,
-  WAYTONE_LOST_REASON_PRESETS,
 } from "@/utils";
+import { LostReasonSelector } from "@/modules/crm/components/LostReasonSelector";
+import { createOrGetLeadLossReason } from "@/services";
 
 export const CrmLeadDetailsPage: React.FC = () => {
   const { leadId = "" } = useParams<{ leadId: string }>();
@@ -119,8 +121,11 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const [assigneeId, setAssigneeId] = React.useState("");
   const [isDemoOpen, setIsDemoOpen] = React.useState(false);
   const [isLostOpen, setIsLostOpen] = React.useState(false);
+  const [lostTargetStageId, setLostTargetStageId] = React.useState("");
+  const [lostTargetStatusLabel, setLostTargetStatusLabel] = React.useState("Lost");
   const [lossReasonId, setLossReasonId] = React.useState("");
   const [lossPresetText, setLossPresetText] = React.useState("");
+  const [lossCustomText, setLossCustomText] = React.useState("");
   const [lossNotes, setLossNotes] = React.useState("");
   const [lossError, setLossError] = React.useState<string | null>(null);
 
@@ -314,6 +319,17 @@ export const CrmLeadDetailsPage: React.FC = () => {
     if (!workspace.companyId) return;
     if (selectedValue.startsWith("call_outcome:")) {
       const outcomeLabel = selectedValue.slice("call_outcome:".length);
+      if (outcomeLabel.trim().toLowerCase() === "not interested") {
+        setLostTargetStageId(lead.stageId);
+        setLostTargetStatusLabel("Not Interested");
+        setLossReasonId("");
+        setLossPresetText("");
+        setLossCustomText("");
+        setLossNotes("");
+        setLossError(null);
+        setIsLostOpen(true);
+        return;
+      }
       try {
         await addWaytoneLeadNote(
           workspace.companyId,
@@ -342,13 +358,22 @@ export const CrmLeadDetailsPage: React.FC = () => {
       return;
     }
 
-    if (lostStage && selectedValue === lostStage.id) {
-      if (!isLeadEligibleForLostStage(lead, stageHistory)) {
+    if (
+      (lostStage && selectedValue === lostStage.id) ||
+      targetNameLower === "not interested"
+    ) {
+      if (lostStage && selectedValue === lostStage.id && !isLeadEligibleForLostStage(lead, stageHistory)) {
         toast.error(
           "Lost status is only allowed after the lead enters a Processing stage (Follow-up, Demo Booked, Demo Completed, or Interest).",
         );
         return;
       }
+      setLostTargetStageId(selectedValue);
+      setLostTargetStatusLabel(targetStageObj?.name || "Lost");
+      setLossReasonId("");
+      setLossPresetText("");
+      setLossCustomText("");
+      setLossNotes("");
       setLossError(null);
       setIsLostOpen(true);
       return;
@@ -867,78 +892,71 @@ export const CrmLeadDetailsPage: React.FC = () => {
         description="Please provide the reason why this lead was lost before closing."
         submitLabel="Confirm Lost Status"
         errorMessage={lossError}
-        onSubmit={() => {
-          if (!workspace.companyId || !lostStage) return;
-          const selectedReasonLabel = workspace.lossReasons.length > 0
-            ? workspace.lossReasons.find((r) => r.id === lossReasonId)?.name ?? ""
-            : lossPresetText;
-          const combinedReason = [selectedReasonLabel, lossNotes.trim()].filter(Boolean).join(" — ");
-          if (!combinedReason) {
-            setLossError("Please select a Lost Reason or write Closing Notes.");
+        onSubmit={async () => {
+          const targetStageId = lostTargetStageId || lostStage?.id || lead.stageId;
+          if (!workspace.companyId || !targetStageId) return;
+          const rawReason =
+            lossPresetText === OTHER_LOSS_REASON_VALUE
+              ? lossCustomText.trim()
+              : lossPresetText.trim() ||
+                workspace.lossReasons.find((r) => r.id === lossReasonId)?.name ||
+                "";
+          if (!rawReason) {
+            setLossError("Please select a Common Reason or choose Other to enter one.");
+            return;
+          }
+          if (lossPresetText === OTHER_LOSS_REASON_VALUE && lossCustomText.trim().length < 2) {
+            setLossError("Please enter the custom Reason before saving.");
             return;
           }
           setLossError(null);
-          const matchedDbReasonId =
-            lossReasonId ||
-            workspace.lossReasons.find(
-              (r) => r.name.trim().toLowerCase() === selectedReasonLabel.trim().toLowerCase(),
-            )?.id ||
-            null;
-          void markWaytoneLeadLost(
-            workspace.companyId,
-            lead.id,
-            lostStage.id,
-            matchedDbReasonId,
-            combinedReason,
-          )
-            .then(() => {
-              toast.success("Lead marked as Lost");
-              setIsLostOpen(false);
-              setLossReasonId("");
-              setLossPresetText("");
-              setLossNotes("");
-              refresh();
-              void loadHistory();
-            })
-            .catch((err) => toast.error(normalizeErrorMessage(err)));
+          try {
+            const persisted = await createOrGetLeadLossReason(workspace.companyId, rawReason);
+            const combinedReason = [persisted.name, lossNotes.trim()].filter(Boolean).join(" — ");
+            await markWaytoneLeadLost(
+              workspace.companyId,
+              lead.id,
+              targetStageId,
+              persisted.id,
+              combinedReason,
+            );
+            toast.success(`Lead marked as ${lostTargetStatusLabel || "Lost"}`);
+            setIsLostOpen(false);
+            setLossReasonId("");
+            setLossPresetText("");
+            setLossCustomText("");
+            setLossNotes("");
+            refresh();
+            void loadHistory();
+          } catch (err) {
+            toast.error(normalizeErrorMessage(err));
+          }
         }}
       >
-        {workspace.lossReasons.length > 0 ? (
-          <SelectField
-            id="lost-reason-select"
-            label="Reason to Lost Lead"
-            required
-            value={lossReasonId}
-            onChange={(val) => {
-              setLossReasonId(val);
-              if (lossError) setLossError(null);
-            }}
-            options={workspace.lossReasons.map((r) => ({ value: r.id, label: r.name }))}
-            placeholder="Select reason..."
-          />
-        ) : (
-          <SelectField
-            id="lost-reason-preset-select"
-            label="Reason to Lost Lead"
-            required
-            value={lossPresetText}
-            onChange={(val) => {
-              setLossPresetText(val);
-              if (lossError) setLossError(null);
-            }}
-            options={WAYTONE_LOST_REASON_PRESETS.map((r) => ({ value: r, label: r }))}
-            placeholder="Select reason..."
-          />
-        )}
+        <LostReasonSelector
+          label={`Reason for ${lostTargetStatusLabel || "Not Interested / Lost"}`}
+          required
+          lossReasons={workspace.lossReasons}
+          selectedValue={lossPresetText}
+          customReasonText={lossCustomText}
+          onSelectedValueChange={(val) => {
+            setLossPresetText(val);
+            if (lossError) setLossError(null);
+          }}
+          onCustomReasonChange={(txt) => {
+            setLossCustomText(txt);
+            if (lossError && txt.trim()) setLossError(null);
+          }}
+        />
         <TextareaField
           id="lost-notes-textarea"
-          label="Reason Details / Closing Notes"
+          label="Additional Notes (Optional)"
           value={lossNotes}
           onChange={(val) => {
             setLossNotes(val);
             if (lossError && val.trim()) setLossError(null);
           }}
-          placeholder="Explain why the student/parent did not join..."
+          placeholder="Optional details about why the student/parent did not join..."
         />
       </RecordFormModal>
 

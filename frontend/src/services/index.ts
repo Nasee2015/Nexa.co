@@ -13,6 +13,7 @@ export {
   createEmptyCrmMetrics,
   createEmptyCrmWorkspaceSnapshot,
   createWaytoneLead,
+  createOrGetLeadLossReason,
   executeWaytoneBatchImport,
   exportCrmLeadsToCsv,
   fetchCrmLeadAssignments,

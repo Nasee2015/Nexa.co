@@ -87,6 +87,10 @@ export {
 export { LeadKanbanBoard, type LeadKanbanBoardProps } from "./LeadKanbanBoard";
 export { LeaderboardCard, type LeaderboardCardProps } from "./LeaderboardCard";
 export {
+  LostReasonSelector,
+  type LostReasonSelectorProps,
+} from "./LostReasonSelector";
+export {
   SourcePerformanceCard,
   type SourcePerformanceCardProps,
 } from "./SourcePerformanceCard";

@@ -752,15 +752,52 @@ export const WAYTONE_CALL_OUTCOME_STATUSES = [
 ] as const;
 
 export const WAYTONE_LOST_REASON_PRESETS = [
-  "Not Interested",
   "Fee Issue",
   "Joined Another Institute",
+  "Timing / Batch Issue",
+  "Course Not Suitable",
+  "Budget Constraint",
+  "Parent Not Agreeing",
+  "Not Interested",
   "Wrong Lead / Wrong Number",
   "Switch Off / Unreachable",
   "Call Not Attending",
-  "Timing / Batch Issue",
-  "Other",
 ] as const;
+
+export const OTHER_LOSS_REASON_VALUE = "__other__";
+
+export interface CommonReasonOptionItem {
+  readonly key: string;
+  readonly name: string;
+  readonly dbId: string | null;
+}
+
+export function buildCommonReasonOptions(
+  lossReasons: ReadonlyArray<{ id: string; name: string }>,
+): CommonReasonOptionItem[] {
+  const map = new Map<string, CommonReasonOptionItem>();
+  for (const r of lossReasons) {
+    const clean = r.name.trim();
+    if (!clean || clean.toLowerCase() === "other") continue;
+    map.set(clean.toLowerCase(), {
+      key: clean,
+      name: clean,
+      dbId: r.id,
+    });
+  }
+  for (const preset of WAYTONE_LOST_REASON_PRESETS) {
+    const clean = preset.trim();
+    if (!clean || clean.toLowerCase() === "other") continue;
+    if (!map.has(clean.toLowerCase())) {
+      map.set(clean.toLowerCase(), {
+        key: clean,
+        name: clean,
+        dbId: null,
+      });
+    }
+  }
+  return Array.from(map.values());
+}
 
 const PROCESSING_STAGE_SET = new Set([
   "follow-up",

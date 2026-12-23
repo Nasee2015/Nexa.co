@@ -82,6 +82,7 @@ export {
 } from "./crm-permissions";
 export { formatCurrencyINR } from "./currency";
 export {
+  buildCommonReasonOptions,
   buildCounsellorTodayReportText,
   computeCounsellorAdmissionLeaderboard,
   computeCounsellorDailyStats,
@@ -100,6 +101,7 @@ export {
   resolveLeadCanonicalStage,
   resolveLeadStageGroup,
   summarizeDemoStudentOutcomes,
+  OTHER_LOSS_REASON_VALUE,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_DEAD_END_STAGES,
   WAYTONE_LOST_REASON_PRESETS,
@@ -109,6 +111,7 @@ export {
   WAYTONE_STUCK_STAGES,
   WAYTONE_THREE_STAGE_GROUPS,
   WAYTONE_WON_STAGES,
+  type CommonReasonOptionItem,
   type CompactCardAppearance,
   type CompactCardStatusTone,
   type CounsellorAdmissionLeaderRow,
