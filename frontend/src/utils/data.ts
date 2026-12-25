@@ -1224,3 +1224,223 @@ export function computeCounsellorDailyStats(params: {
     admissionsThisMonth: admissionMonthLeadIds.size,
   };
 }
+
+export type CounsellorOverviewPeriodKey = "today" | "week" | "month" | "year";
+
+export type CounsellorOverviewMetricKey =
+  | "assigned"
+  | "connected"
+  | "pending_calls"
+  | "processing"
+  | "stuck"
+  | "demo"
+  | "admission";
+
+export interface CounsellorOverviewMetricBucket<TLead = unknown> {
+  readonly key: CounsellorOverviewMetricKey;
+  readonly label: string;
+  readonly value: number;
+  readonly leads: readonly TLead[];
+}
+
+export interface CounsellorOverviewLeadInput {
+  readonly id: string;
+  readonly stageName?: string | null;
+  readonly status?: string | null;
+  readonly latestCallOutcome?: string | null;
+  readonly createdAt: string;
+  readonly updatedAt?: string | null;
+  readonly lastContactedAt?: string | null;
+}
+
+export function resolveCounsellorOverviewDateBounds(
+  period: CounsellorOverviewPeriodKey,
+  todayIso: string,
+  weekStartIso: string,
+  monthStartIso: string,
+): { startIso: string; endIso: string; admStartIso: string } {
+  if (period === "week") {
+    return { startIso: weekStartIso, endIso: todayIso, admStartIso: weekStartIso };
+  }
+  if (period === "month") {
+    return { startIso: monthStartIso, endIso: todayIso, admStartIso: monthStartIso };
+  }
+  if (period === "year") {
+    const yearStart = `${todayIso.slice(0, 4)}-01-01`;
+    return { startIso: yearStart, endIso: todayIso, admStartIso: yearStart };
+  }
+  return { startIso: todayIso, endIso: todayIso, admStartIso: monthStartIso };
+}
+
+export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorOverviewLeadInput>(params: {
+  period: CounsellorOverviewPeriodKey;
+  todayIso: string;
+  weekStartIso: string;
+  monthStartIso: string;
+  leads: readonly TLead[];
+  assignments: ReadonlyArray<{ leadId: string; assignedAt: string }>;
+  callLogs: ReadonlyArray<{ leadId: string; interactionDate: string }>;
+  demos: ReadonlyArray<{ leadId: string; assignedDate: string; scheduledDate?: string | null }>;
+  admissions: ReadonlyArray<{ leadId: string; paymentDate?: string | null; confirmedAt?: string | null }>;
+}): CounsellorOverviewMetricBucket<TLead>[] {
+  const { period, todayIso, weekStartIso, monthStartIso, leads, assignments, callLogs, demos, admissions } = params;
+  const { startIso, endIso, admStartIso } = resolveCounsellorOverviewDateBounds(
+    period,
+    todayIso,
+    weekStartIso,
+    monthStartIso,
+  );
+  const inRange = (d: string) => Boolean(d) && d >= startIso && d <= endIso;
+  const inAdmRange = (d: string) => Boolean(d) && d >= admStartIso && d <= endIso;
+
+  const myLeadIdSet = new Set(leads.map((l) => l.id));
+
+  const assignedLeadIds = new Set<string>();
+  for (const a of assignments) {
+    if (myLeadIdSet.has(a.leadId) && inRange(toIstDateIso(a.assignedAt))) {
+      assignedLeadIds.add(a.leadId);
+    }
+  }
+  for (const l of leads) {
+    if (inRange(toIstDateIso(l.createdAt))) {
+      assignedLeadIds.add(l.id);
+    }
+  }
+
+  const calledInRangeLeadIds = new Set<string>();
+  const calledTodayLeadIds = new Set<string>();
+  for (const c of callLogs) {
+    const day = toIstDateIso(c.interactionDate);
+    if (inRange(day)) calledInRangeLeadIds.add(c.leadId);
+    if (day === todayIso) calledTodayLeadIds.add(c.leadId);
+  }
+  for (const l of leads) {
+    if (!l.lastContactedAt) continue;
+    const day = toIstDateIso(l.lastContactedAt);
+    if (inRange(day)) calledInRangeLeadIds.add(l.id);
+    if (day === todayIso) calledTodayLeadIds.add(l.id);
+  }
+
+  const demoInRangeLeadIds = new Set<string>();
+  for (const d of demos) {
+    const day = toIstDateIso(period === "today" ? d.assignedDate : d.assignedDate || d.scheduledDate);
+    if (inRange(day)) {
+      demoInRangeLeadIds.add(d.leadId);
+    }
+  }
+
+  const admInRangeLeadIds = new Set<string>();
+  for (const a of admissions) {
+    const day = toIstDateIso(a.paymentDate || a.confirmedAt);
+    if (inAdmRange(day)) {
+      admInRangeLeadIds.add(a.leadId);
+    }
+  }
+
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+
+  const assignedLeads: TLead[] = [];
+  const connectedLeads: TLead[] = [];
+  const pendingCallLeads: TLead[] = [];
+  const processingLeads: TLead[] = [];
+  const stuckLeads: TLead[] = [];
+  const demoLeads: TLead[] = [];
+  const admissionLeads: TLead[] = [];
+
+  for (const l of leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+
+    if (assignedLeadIds.has(l.id)) {
+      assignedLeads.push(l);
+    }
+    if (calledInRangeLeadIds.has(l.id) && canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      connectedLeads.push(l);
+    }
+
+    const isExcludedFromPending =
+      isLeadClosedForCalling(l) ||
+      canonical === "Follow-up" ||
+      canonical === "Interest" ||
+      canonical === "Demo Booked" ||
+      canonical === "Demo Completed" ||
+      canonical === "Admission";
+    if (!isExcludedFromPending && !calledTodayLeadIds.has(l.id)) {
+      pendingCallLeads.push(l);
+    }
+
+    if (processingSet.has(canonical)) {
+      processingLeads.push(l);
+    }
+    if (stuckSet.has(canonical)) {
+      stuckLeads.push(l);
+    }
+
+    const isDemoStageToday =
+      (canonical === "Demo Booked" || canonical === "Demo Completed") &&
+      inRange(toIstDateIso(l.updatedAt));
+    if (demoInRangeLeadIds.has(l.id) || isDemoStageToday) {
+      demoLeads.push(l);
+    }
+
+    const isAdmStageRange =
+      canonical === "Admission" && inAdmRange(toIstDateIso(l.updatedAt));
+    if (admInRangeLeadIds.has(l.id) || isAdmStageRange) {
+      admissionLeads.push(l);
+    }
+  }
+
+  const periodSuffix =
+    period === "today"
+      ? "Today"
+      : period === "week"
+        ? "(Week)"
+        : period === "month"
+          ? "(Month)"
+          : "(Year)";
+
+  return [
+    {
+      key: "assigned",
+      label: period === "today" ? "Today Assigned Data" : `Assigned Data ${periodSuffix}`,
+      value: assignedLeads.length,
+      leads: assignedLeads,
+    },
+    {
+      key: "connected",
+      label: period === "today" ? "Connected Leads Today" : `Connected Leads ${periodSuffix}`,
+      value: connectedLeads.length,
+      leads: connectedLeads,
+    },
+    {
+      key: "pending_calls",
+      label: "Pending Calls (Assigned)",
+      value: pendingCallLeads.length,
+      leads: pendingCallLeads,
+    },
+    {
+      key: "processing",
+      label: "Processing Stage",
+      value: processingLeads.length,
+      leads: processingLeads,
+    },
+    {
+      key: "stuck",
+      label: "Stuck Stage Data",
+      value: stuckLeads.length,
+      leads: stuckLeads,
+    },
+    {
+      key: "demo",
+      label: period === "today" ? "Demo Converted Today" : `Demo Converted ${periodSuffix}`,
+      value: demoLeads.length,
+      leads: demoLeads,
+    },
+    {
+      key: "admission",
+      label: period === "today" ? "Admission This Month" : `Admission ${periodSuffix}`,
+      value: admissionLeads.length,
+      leads: admissionLeads,
+    },
+  ];
+}

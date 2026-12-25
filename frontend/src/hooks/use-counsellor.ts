@@ -32,6 +32,7 @@ import {
   buildYesterdayTopPerformerSlides,
   computeCounsellorDailyStats,
   computeCounsellorOverallScoreboard,
+  computeCounsellorOverviewMetricBuckets,
   computeCounsellorPeriodReport,
   formatDate,
   getIstDateOffsetIso,
@@ -42,8 +43,10 @@ import {
   isLeadLostOrNotInterested,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
+  resolveCounsellorOverviewDateBounds,
   resolveLeadCanonicalStage,
   toIstDateIso,
+  type CounsellorOverviewPeriodKey,
 } from "@/utils";
 import { useAuth } from "./use-auth";
 import { useCrmRoleOperations } from "./use-crm-role-data";
@@ -109,6 +112,9 @@ export function useCounsellorData() {
   const [sourceFilter, setSourceFilter] = useState("all");
   const [leadDateFilter, setLeadDateFilter] = useState("");
   const [hideLostLeads, setHideLostLeads] = useState(true);
+
+  // Overview period selector (Today | Week | Month | Year)
+  const [overviewPeriod, setOverviewPeriod] = useState<CounsellorOverviewPeriodKey>("today");
 
   // Reports state (Day | Week | Month | Total | Custom)
   const [reportPreset, setReportPreset] = useState<CounsellorReportPeriod>("day");
@@ -736,6 +742,81 @@ export function useCounsellorData() {
     workspace.leads,
   ]);
 
+  const overviewMetricBuckets = useMemo(() => {
+    const scopedAdmissions =
+      effectiveUserId && isCounsellorScoped
+        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
+        : admissions;
+    return computeCounsellorOverviewMetricBuckets({
+      period: overviewPeriod,
+      todayIso,
+      weekStartIso: getIstDateOffsetIso(-6),
+      monthStartIso: getIstMonthStartIso(),
+      leads: myLeads,
+      assignments: leadAssignments,
+      callLogs: myCallLogs,
+      demos: myDemos,
+      admissions: scopedAdmissions,
+    });
+  }, [
+    admissions,
+    effectiveUserId,
+    isCounsellorScoped,
+    leadAssignments,
+    myCallLogs,
+    myDemos,
+    myLeads,
+    overviewPeriod,
+    todayIso,
+  ]);
+
+  const overviewGraphData = useMemo(() => {
+    const bounds = resolveCounsellorOverviewDateBounds(
+      overviewPeriod,
+      todayIso,
+      getIstDateOffsetIso(-6),
+      getIstMonthStartIso(),
+    );
+    const chartPreset: CounsellorReportPeriod =
+      overviewPeriod === "today"
+        ? "day"
+        : overviewPeriod === "week"
+          ? "week"
+          : overviewPeriod === "month"
+            ? "month"
+            : "total";
+    const scopedAdmissions =
+      effectiveUserId && isCounsellorScoped
+        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
+        : admissions;
+    const series = buildCounsellorReportSeries({
+      preset: chartPreset,
+      startIso: bounds.startIso,
+      endIso: bounds.endIso,
+      leads: myLeads,
+      assignments: leadAssignments,
+      callLogs: myCallLogs,
+      demos: myDemos,
+      admissions: scopedAdmissions,
+    });
+    return {
+      preset: chartPreset,
+      startIso: bounds.startIso,
+      endIso: bounds.endIso,
+      series,
+    };
+  }, [
+    admissions,
+    effectiveUserId,
+    isCounsellorScoped,
+    leadAssignments,
+    myCallLogs,
+    myDemos,
+    myLeads,
+    overviewPeriod,
+    todayIso,
+  ]);
+
   const exportIndividualReport = useCallback(
     (format: "csv" | "xlsx") => {
       const headers = ["Metric", "Value", "Period"];
@@ -814,6 +895,10 @@ export function useCounsellorData() {
     reportMetrics: reportData.metrics,
     reportSeries: reportData.series,
     reportComparison: reportData.comparison,
+    overviewPeriod,
+    setOverviewPeriod,
+    overviewMetricBuckets,
+    overviewGraphData,
     scoreboardPeriod,
     setScoreboardPeriod,
     scoreboardEntries,

@@ -101,6 +101,8 @@ import {
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_THREE_STAGE_GROUPS,
+  type CounsellorOverviewMetricKey,
+  type CounsellorOverviewPeriodKey,
 } from "@/utils";
 
 export type CounsellorSection =
@@ -250,7 +252,18 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
   const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
   const [showTodayCalls, setShowTodayCalls] = React.useState(false);
+  const [selectedMetricKey, setSelectedMetricKey] =
+    React.useState<CounsellorOverviewMetricKey | null>(null);
+  const [showOverviewGraph, setShowOverviewGraph] = React.useState(false);
   const [toCallSearch, setToCallSearch] = React.useState("");
+
+  const selectedOverviewBucket = React.useMemo(
+    () =>
+      selectedMetricKey
+        ? data.overviewMetricBuckets.find((b) => b.key === selectedMetricKey) ?? null
+        : null,
+    [data.overviewMetricBuckets, selectedMetricKey],
+  );
   const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>([]);
   const [copiedTodayReport, setCopiedTodayReport] = React.useState(false);
 
@@ -1054,65 +1067,145 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 ) : null}
               </div>
 
-              {/* Section 2: Compact Metrics Report Grid */}
-              <section
-                aria-label="Academic Counsellor Quick Stats"
-                className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7"
-              >
-                {[
-                  {
-                    label: "Today Assigned Data",
-                    value: data.overview.todayAssignedData,
-                    tone: "text-foreground",
-                  },
-                  {
-                    label: "Connected Leads Today",
-                    value: data.overview.connectedLeadsToday,
-                    tone: "text-primary",
-                  },
-                  {
-                    label: "Pending Calls (Assigned)",
-                    value: data.overview.pendingCallsTodayAssigned,
-                    tone:
-                      data.overview.pendingCallsTodayAssigned > 0
-                        ? "text-amber-700"
-                        : "text-foreground",
-                  },
-                  {
-                    label: "Processing Stage",
-                    value: data.overview.processingStageCount,
-                    tone: "text-foreground",
-                  },
-                  {
-                    label: "Stuck Stage Data",
-                    value: data.overview.stuckStageCount,
-                    tone:
-                      data.overview.stuckStageCount > 0 ? "text-slate-900" : "text-foreground",
-                  },
-                  {
-                    label: "Demo Converted Today",
-                    value: data.overview.demoConvertedToday,
-                    tone: "text-amber-700",
-                  },
-                  {
-                    label: "Admission This Month",
-                    value: data.overview.admissionsThisMonth,
-                    tone: "text-emerald-700",
-                  },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="rounded-lg border border-border bg-card px-2.5 py-1.5 shadow-2xs"
-                  >
-                    <p className="truncate text-[10px] font-medium leading-tight text-muted-foreground">
-                      {stat.label}
-                    </p>
-                    <p className={cn("mt-0.5 text-base font-bold leading-tight tabular-nums", stat.tone)}>
-                      {stat.value}
-                    </p>
+              {/* Section 2: Period Filter (Today · Week · Month · Year), Graph Switch & Clickable Metrics */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(
+                      [
+                        { key: "today", label: "Today" },
+                        { key: "week", label: "Week" },
+                        { key: "month", label: "Month" },
+                        { key: "year", label: "Year" },
+                      ] as Array<{ key: CounsellorOverviewPeriodKey; label: string }>
+                    ).map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => data.setOverviewPeriod(tab.key)}
+                        className={cn(
+                          "rounded-md px-2.5 py-1 text-xs font-semibold transition-colors",
+                          data.overviewPeriod === tab.key
+                            ? "bg-primary text-primary-foreground shadow-2xs"
+                            : "bg-secondary/60 text-foreground hover:bg-secondary",
+                        )}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </section>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground">
+                    <Switch
+                      checked={showOverviewGraph}
+                      onCheckedChange={setShowOverviewGraph}
+                      aria-label="Toggle Overview Graph"
+                    />
+                    <span>Graph</span>
+                  </label>
+                </div>
+
+                <section
+                  aria-label="Academic Counsellor Quick Stats"
+                  className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7"
+                >
+                  {data.overviewMetricBuckets.map((stat) => {
+                    const isSelected = selectedMetricKey === stat.key;
+                    const tone =
+                      stat.key === "connected"
+                        ? "text-primary"
+                        : stat.key === "pending_calls" && stat.value > 0
+                          ? "text-amber-700"
+                          : stat.key === "demo"
+                            ? "text-amber-700"
+                            : stat.key === "admission"
+                              ? "text-emerald-700"
+                              : stat.key === "stuck" && stat.value > 0
+                                ? "text-slate-900"
+                                : "text-foreground";
+                    return (
+                      <button
+                        key={stat.key}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          setSelectedMetricKey((prev) => (prev === stat.key ? null : stat.key))
+                        }
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1.5 text-left shadow-2xs transition-colors",
+                          isSelected
+                            ? "border-primary bg-blue-50/70 ring-1 ring-primary"
+                            : "border-border bg-card hover:border-primary/40 hover:bg-secondary/40",
+                        )}
+                      >
+                        <p className="truncate text-[10px] font-medium leading-tight text-muted-foreground">
+                          {stat.label}
+                        </p>
+                        <p className={cn("mt-0.5 text-base font-bold leading-tight tabular-nums", tone)}>
+                          {stat.value}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </section>
+
+                {selectedOverviewBucket ? (
+                  <section
+                    aria-label={`${selectedOverviewBucket.label} Leads`}
+                    className="space-y-1.5 rounded-lg border border-primary/30 bg-card p-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-bold text-foreground sm:text-sm">
+                          {selectedOverviewBucket.label} ({selectedOverviewBucket.leads.length})
+                        </h3>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSelectedMetricKey(null)}
+                        className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        Close
+                      </Button>
+                    </div>
+                    {selectedOverviewBucket.leads.length === 0 ? (
+                      <div className="rounded-md border border-dashed border-border px-3 py-3 text-center text-xs text-muted-foreground">
+                        No leads in {selectedOverviewBucket.label} for this period.
+                      </div>
+                    ) : (
+                      <div className="grid gap-1.5 md:grid-cols-2">
+                        {selectedOverviewBucket.leads.map((lead) => (
+                          <CompactLeadCard
+                            key={lead.id}
+                            lead={lead}
+                            isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                            onCall={setCallLead}
+                            onWhatsApp={setWaLead}
+                            onStageChange={handleStageChange}
+                            isUpdatingStage={updatingStageLeadId === lead.id}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                ) : null}
+
+                {showOverviewGraph ? (
+                  <CounsellorReportGraphCard
+                    preset={data.overviewGraphData.preset}
+                    startIso={data.overviewGraphData.startIso}
+                    endIso={data.overviewGraphData.endIso}
+                    chartType={data.overviewGraphData.series.chartType}
+                    metrics={data.overviewGraphData.series.metrics}
+                    buckets={data.overviewGraphData.series.buckets}
+                    todaySummary={data.reportComparison.today}
+                    weekSummary={data.reportComparison.week}
+                    monthSummary={data.reportComparison.month}
+                  />
+                ) : null}
+              </div>
 
               {/* Section 3: Today Calls Switch Bar (Collapsed by default; opens inline on switch or full queue via button) */}
               <section aria-label="Today Calls" className="space-y-1.5">

@@ -144,7 +144,7 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
         ? `Weekdays Line Chart (${formatDate(startIso)} – ${formatDate(endIso)}) — ${activeSeriesName}.`
         : preset === "month"
           ? `Monthly Line Chart (${formatDate(startIso)} – ${formatDate(endIso)}) — ${activeSeriesName}.`
-          : `Trend Line Chart (${preset === "total" ? "All Time" : `${formatDate(startIso)} – ${formatDate(endIso)}`}) — ${activeSeriesName}.`;
+          : `Trend Line Chart (${preset === "total" && startIso === "1970-01-01" ? "All Time" : `${formatDate(startIso)} – ${formatDate(endIso)}`}) — ${activeSeriesName}.`;
 
   return (
     <div className="space-y-3">
