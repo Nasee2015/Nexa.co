@@ -41,6 +41,7 @@ import {
   RecordFormModal,
   SelectField,
   StatusBadge,
+  Switch,
   TextareaField,
   TextInputField,
   type DataTableColumn,
@@ -248,6 +249,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     data.yesterdayTopSlides[topSlideIndex % Math.max(1, slidesCount)] ?? data.yesterdayTopSlides[0];
 
   const [myLeadsView, setMyLeadsView] = React.useState<"cards" | "table">("cards");
+  const [showTodayCalls, setShowTodayCalls] = React.useState(false);
   const [toCallSearch, setToCallSearch] = React.useState("");
   const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>([]);
   const [copiedTodayReport, setCopiedTodayReport] = React.useState(false);
@@ -1112,61 +1114,77 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 ))}
               </section>
 
-              {/* Section 3: To Call Today (Under Metrics Report) */}
-              <section aria-label="To Call Today" className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-1.5 text-xs font-bold text-foreground sm:text-sm">
+              {/* Section 3: Today Calls Switch Bar (Collapsed by default; opens inline on switch or full queue via button) */}
+              <section aria-label="Today Calls" className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                  <div className="flex items-center gap-1.5">
                     <PhoneCall className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" aria-hidden="true" />
-                    To Call Today ({data.toCallTodayLeads.length})
+                    <h2 className="text-xs font-bold text-foreground sm:text-sm">
+                      Today Calls ({data.toCallTodayLeads.length})
+                    </h2>
                     {data.overview.overdueCount > 0 ? (
                       <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
                         {data.overview.overdueCount} Overdue
                       </Badge>
                     ) : null}
-                  </h2>
-                  <Button
-                    asChild
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-7 shrink-0 border-primary/35 px-2.5 text-xs font-semibold text-primary hover:bg-secondary"
-                  >
-                    <Link to="/counsellor/to-call">
-                      View all ({data.toCallLeads.length}) →
-                    </Link>
-                  </Button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-border bg-white" />New</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-600" />Admission</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-violet-300 bg-violet-100" />Vacation</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-red-600" />Dead End</span>
-                  <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-zinc-400 bg-zinc-200" />Stuck</span>
-                </div>
-
-                {data.toCallTodayLeads.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border bg-card px-3 py-3 text-center text-xs text-muted-foreground">
-                    No calls pending today. Tap &quot;Grab Next 10 Leads&quot; above to pick new enquiries.
                   </div>
-                ) : (
-                  <div className="grid gap-1.5 md:grid-cols-2">
-                    {data.toCallTodayLeads.slice(0, 8).map((lead) => (
-                      <CompactLeadCard
-                        key={lead.id}
-                        lead={lead}
-                        isOverdue={data.overdueLeadIdSet.has(lead.id)}
-                        onCall={setCallLead}
-                        onWhatsApp={setWaLead}
-                        onStageChange={handleStageChange}
-                        isUpdatingStage={updatingStageLeadId === lead.id}
+                  <div className="flex items-center gap-2.5">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground">
+                      <Switch
+                        checked={showTodayCalls}
+                        onCheckedChange={setShowTodayCalls}
+                        aria-label="Toggle Today Calls"
                       />
-                    ))}
+                      <span>Today Calls</span>
+                    </label>
+                    <Button
+                      asChild
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 shrink-0 border-primary/35 px-2.5 text-xs font-semibold text-primary hover:bg-secondary"
+                    >
+                      <Link to="/counsellor/to-call">
+                        View all ({data.toCallLeads.length}) →
+                      </Link>
+                    </Button>
                   </div>
-                )}
+                </div>
+
+                {showTodayCalls ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-border bg-white" />New</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-600" />Admission</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-violet-300 bg-violet-100" />Vacation</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-red-600" />Dead End</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-zinc-400 bg-zinc-200" />Stuck</span>
+                    </div>
+
+                    {data.toCallTodayLeads.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-card px-3 py-3 text-center text-xs text-muted-foreground">
+                        No calls pending today. Tap &quot;Grab Next 10 Leads&quot; above to pick new enquiries.
+                      </div>
+                    ) : (
+                      <div className="grid gap-1.5 md:grid-cols-2">
+                        {data.toCallTodayLeads.slice(0, 8).map((lead) => (
+                          <CompactLeadCard
+                            key={lead.id}
+                            lead={lead}
+                            isOverdue={data.overdueLeadIdSet.has(lead.id)}
+                            onCall={setCallLead}
+                            onWhatsApp={setWaLead}
+                            onStageChange={handleStageChange}
+                            isUpdatingStage={updatingStageLeadId === lead.id}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : null}
               </section>
 
               {/* Section 4: Compact My Lead Pipeline Summary */}
