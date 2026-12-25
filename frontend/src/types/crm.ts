@@ -132,6 +132,7 @@ export interface CrmLeadRecord {
   readonly nextFollowupTime: string;
   readonly lastContactedAt?: string | null;
   readonly latestCallOutcome?: string;
+  readonly enteredProcessing?: boolean;
   readonly notes: string;
   readonly lossReasonId: string | null;
   readonly lossReasonName: string;

@@ -58,6 +58,7 @@ import {
   GrabNext10Modal,
   LeadDeleteRequestModal,
   LostReasonSelector,
+  PostProcessingTrackerCard,
   RescheduleFollowupCalendarModal,
   ScheduleDemoModal,
   ScheduleFollowupModal,
@@ -99,6 +100,7 @@ import {
   OTHER_LOSS_REASON_VALUE,
   resolveLeadCanonicalStage,
   resolveLeadStageGroup,
+  shouldHideNotInterestedOption,
   toIstDateIso,
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
@@ -545,9 +547,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       header: "Status",
       cell: (row) => {
         const displayStage = resolveLeadCanonicalStage(row);
-        const rowOptions = LEAD_STATUS_CHOICES.filter(
-          (s) => s !== "Lost" || isLeadEligibleForLostStage(row),
-        ).map((s) => ({ value: s, label: formatLeadStatusOptionLabel(s) }));
+        const hideNotInterested = shouldHideNotInterestedOption(row);
+        const rowOptions = LEAD_STATUS_CHOICES.filter((s) => {
+          if (s === "Lost") return isLeadEligibleForLostStage(row) || displayStage === "Lost";
+          if (s === "Not Interested" && hideNotInterested && displayStage !== "Not Interested") {
+            return false;
+          }
+          return true;
+        }).map((s) => ({ value: s, label: formatLeadStatusOptionLabel(s) }));
         return (
           <div className="w-36">
             <SelectField
@@ -1370,6 +1377,14 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   </Link>
                 </div>
               ) : null}
+
+              <PostProcessingTrackerCard
+                title="After-Processing Conversion Tracker"
+                subtitle="Out of your leads that entered Processing Stage: Active vs Lost vs Admission"
+                leads={data.myLeads}
+                demos={data.myDemos}
+                admissions={data.admissions}
+              />
             </>
           ) : null}
 
@@ -1990,6 +2005,18 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                 todaySummary={data.reportComparison.today}
                 weekSummary={data.reportComparison.week}
                 monthSummary={data.reportComparison.month}
+              />
+
+              <PostProcessingTrackerCard
+                title="Post-Processing Lost vs Admission Conversion"
+                subtitle="Tracks all leads that reached Processing Stage -> converted to Lost or Admission"
+                leads={
+                  data.selectedReportStaffId !== "all"
+                    ? data.workspace.leads.filter((l) => l.assignedTo === data.selectedReportStaffId)
+                    : data.myLeads
+                }
+                demos={data.myDemos}
+                admissions={data.admissions}
               />
             </div>
           ) : null}

@@ -989,16 +989,19 @@ const PROCESSING_STAGE_SET = new Set([
   "interested",
 ]);
 
-export function isLeadEligibleForLostStage(
+export function hasLeadEnteredProcessingStage(
   lead: {
     stageName?: string | null;
     status?: string | null;
+    enteredProcessing?: boolean;
   },
   stageHistory?: ReadonlyArray<{ fromStageName?: string | null; toStageName?: string | null }>,
 ): boolean {
+  if (lead.enteredProcessing) {
+    return true;
+  }
   const stageLower = (lead.stageName ?? "").trim().toLowerCase();
-  const statusLower = (lead.status ?? "").trim().toLowerCase();
-  if (stageLower === "lost" || statusLower === "lost" || PROCESSING_STAGE_SET.has(stageLower)) {
+  if (stageLower === "lost" || PROCESSING_STAGE_SET.has(stageLower)) {
     return true;
   }
   if (stageHistory && stageHistory.length > 0) {
@@ -1009,6 +1012,38 @@ export function isLeadEligibleForLostStage(
     );
   }
   return false;
+}
+
+export function shouldHideNotInterestedOption(
+  lead: {
+    stageName?: string | null;
+    status?: string | null;
+    enteredProcessing?: boolean;
+  },
+  stageHistory?: ReadonlyArray<{ fromStageName?: string | null; toStageName?: string | null }>,
+): boolean {
+  return hasLeadEnteredProcessingStage(lead, stageHistory);
+}
+
+export function isLeadEligibleForLostStage(
+  lead: {
+    stageName?: string | null;
+    status?: string | null;
+    enteredProcessing?: boolean;
+  },
+  stageHistory?: ReadonlyArray<{ fromStageName?: string | null; toStageName?: string | null }>,
+): boolean {
+  if (hasLeadEnteredProcessingStage(lead, stageHistory)) {
+    return true;
+  }
+  const stageLower = (lead.stageName ?? "").trim().toLowerCase();
+  const statusLower = (lead.status ?? "").trim().toLowerCase();
+  return (
+    statusLower === "lost" &&
+    stageLower !== "not interested" &&
+    stageLower !== "wrong lead" &&
+    stageLower !== "wrong data"
+  );
 }
 
 export function isLeadLostOrNotInterested(lead: {
@@ -1548,4 +1583,90 @@ export function getLeadCardStageSortOrder(lead: {
   if (canonical === "Interest") return 2;
   if (canonical === "Follow-up") return 3;
   return 4;
+}
+
+export interface PostProcessingOutcomeSummary<TLead = unknown> {
+  readonly totalEnteredProcessing: number;
+  readonly stillInProcessing: number;
+  readonly convertedToLost: number;
+  readonly convertedToAdmission: number;
+  readonly otherPostProcessing: number;
+  readonly lostRate: number;
+  readonly admissionRate: number;
+  readonly activeProcessingLeads: readonly TLead[];
+  readonly lostLeads: readonly TLead[];
+  readonly admissionLeads: readonly TLead[];
+}
+
+export function computePostProcessingOutcomes<
+  TLead extends {
+    id: string;
+    stageName?: string | null;
+    status?: string | null;
+    latestCallOutcome?: string | null;
+    enteredProcessing?: boolean;
+  },
+>(params: {
+  leads: readonly TLead[];
+  demos?: ReadonlyArray<{ leadId: string }>;
+  admissions?: ReadonlyArray<{ leadId: string }>;
+}): PostProcessingOutcomeSummary<TLead> {
+  const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
+  const demoLeadIdSet = new Set((params.demos ?? []).map((d) => d.leadId));
+  const admLeadIdSet = new Set((params.admissions ?? []).map((a) => a.leadId));
+
+  const activeProcessingLeads: TLead[] = [];
+  const lostLeads: TLead[] = [];
+  const admissionLeads: TLead[] = [];
+  let otherPostProcessing = 0;
+
+  for (const l of params.leads) {
+    const canonical = resolveLeadCanonicalStage(l);
+    const hasEntered =
+      Boolean(l.enteredProcessing) ||
+      processingSet.has(canonical) ||
+      canonical === "Lost" ||
+      demoLeadIdSet.has(l.id);
+
+    if (processingSet.has(canonical)) {
+      activeProcessingLeads.push(l);
+      continue;
+    }
+
+    if (canonical === "Lost" || (canonical === "Not Interested" && Boolean(l.enteredProcessing))) {
+      lostLeads.push(l);
+      continue;
+    }
+
+    if ((canonical === "Admission" || admLeadIdSet.has(l.id)) && hasEntered) {
+      admissionLeads.push(l);
+      continue;
+    }
+
+    if (hasEntered) {
+      otherPostProcessing += 1;
+    }
+  }
+
+  const totalEnteredProcessing =
+    activeProcessingLeads.length + lostLeads.length + admissionLeads.length + otherPostProcessing;
+  const lostRate =
+    totalEnteredProcessing > 0 ? Math.round((lostLeads.length / totalEnteredProcessing) * 100) : 0;
+  const admissionRate =
+    totalEnteredProcessing > 0
+      ? Math.round((admissionLeads.length / totalEnteredProcessing) * 100)
+      : 0;
+
+  return {
+    totalEnteredProcessing,
+    stillInProcessing: activeProcessingLeads.length,
+    convertedToLost: lostLeads.length,
+    convertedToAdmission: admissionLeads.length,
+    otherPostProcessing,
+    lostRate,
+    admissionRate,
+    activeProcessingLeads,
+    lostLeads,
+    admissionLeads,
+  };
 }

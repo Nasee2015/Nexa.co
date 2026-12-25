@@ -35,6 +35,7 @@ import {
   normalizeErrorMessage,
   resolveDefaultDirectContactSourceValue,
   resolveLeadCanonicalStage,
+  shouldHideNotInterestedOption,
   validateEmail,
   validateNumberRange,
   validatePhone,
@@ -125,11 +126,16 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
   const stageOptions = React.useMemo(() => {
     const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
     const allowLost = mode === "edit" && Boolean(initialLead) && isLeadEligibleForLostStage(initialLead ?? {});
+    const hideNotInterested =
+      mode === "edit" && Boolean(initialLead) && shouldHideNotInterestedOption(initialLead ?? {});
     const sorted = [...stages]
       .filter((s) => {
         const lower = s.name.trim().toLowerCase();
         if (!canonicalLower.has(lower)) return false;
         if ((lower === "lost" || s.isLostStage) && !allowLost) return false;
+        if (lower === "not interested" && hideNotInterested && initialLead?.stageName?.trim().toLowerCase() !== "not interested") {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -140,6 +146,9 @@ const LeadFormModalInstance: React.FC<LeadFormModalProps> = ({
     }));
     for (const canonical of WAYTONE_CRM_STAGE_NAMES) {
       if (canonical === "Lost" && !allowLost) continue;
+      if (canonical === "Not Interested" && hideNotInterested && initialLead?.stageName?.trim().toLowerCase() !== "not interested") {
+        continue;
+      }
       if (!byLower.has(canonical.toLowerCase())) {
         items.push({ value: `name:${canonical}`, label: formatLeadStatusOptionLabel(canonical) });
       }

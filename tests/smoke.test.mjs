@@ -88,6 +88,9 @@ try {
     isLeadEligibleForLostStage,
     isLeadInVacationStage,
     isLeadLostOrNotInterested,
+    hasLeadEnteredProcessingStage,
+    shouldHideNotInterestedOption,
+    computePostProcessingOutcomes,
     matchesLeadStatusFilter,
     resolveLeadCanonicalStage,
     summarizeDemoStudentOutcomes,
@@ -1758,6 +1761,48 @@ try {
         .join(","),
       "c-new,c-demo,c-int,c-fup,c-stuck",
     )
+
+    // Processing stage -> hide Not Interested / allow Lost; plus post-processing Lost vs Admission tracker
+    const preProcLead = { id: "pp0", stageName: "New Enquiry", status: "Open", enteredProcessing: false }
+    const activeProcLead = { id: "pp1", stageName: "Follow-up", status: "Open", enteredProcessing: true }
+    const lostAfterProcLead = { id: "pp2", stageName: "Lost", status: "Lost", enteredProcessing: true }
+    const admissionAfterProcLead = { id: "pp3", stageName: "Admission", status: "Converted", enteredProcessing: true }
+    const directNotInterestedLead = { id: "pp4", stageName: "Not Interested", status: "Lost", enteredProcessing: false }
+    const movedBackAfterProcLead = { id: "pp5", stageName: "Busy", status: "Open", enteredProcessing: true }
+
+    assert.equal(hasLeadEnteredProcessingStage(preProcLead), false)
+    assert.equal(shouldHideNotInterestedOption(preProcLead), false)
+    assert.equal(isLeadEligibleForLostStage(preProcLead), false)
+
+    assert.equal(hasLeadEnteredProcessingStage(activeProcLead), true)
+    assert.equal(shouldHideNotInterestedOption(activeProcLead), true)
+    assert.equal(isLeadEligibleForLostStage(activeProcLead), true)
+
+    assert.equal(shouldHideNotInterestedOption(movedBackAfterProcLead), true)
+    assert.equal(isLeadEligibleForLostStage(movedBackAfterProcLead), true)
+
+    assert.equal(shouldHideNotInterestedOption(directNotInterestedLead), false)
+    assert.equal(isLeadEligibleForLostStage(directNotInterestedLead), false)
+
+    const postProcSummary = computePostProcessingOutcomes({
+      leads: [
+        preProcLead,
+        activeProcLead,
+        lostAfterProcLead,
+        admissionAfterProcLead,
+        directNotInterestedLead,
+        movedBackAfterProcLead,
+      ],
+    })
+    assert.equal(postProcSummary.totalEnteredProcessing, 4)
+    assert.equal(postProcSummary.stillInProcessing, 1)
+    assert.equal(postProcSummary.convertedToLost, 1)
+    assert.equal(postProcSummary.convertedToAdmission, 1)
+    assert.equal(postProcSummary.otherPostProcessing, 1)
+    assert.equal(postProcSummary.lostRate, 25)
+    assert.equal(postProcSummary.admissionRate, 25)
+    assert.equal(postProcSummary.lostLeads.map((l) => l.id).join(","), "pp2")
+    assert.equal(postProcSummary.admissionLeads.map((l) => l.id).join(","), "pp3")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

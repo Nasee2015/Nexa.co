@@ -71,6 +71,7 @@ import {
   hasCrmPermission,
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
+  shouldHideNotInterestedOption,
   WAYTONE_CALL_OUTCOME_STATUSES,
 } from "@/utils";
 import { LostReasonSelector } from "@/modules/crm/components/LostReasonSelector";
@@ -238,11 +239,16 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const stageStatusOptions = React.useMemo(() => {
     const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
     const canMarkLost = lead ? isLeadEligibleForLostStage(lead, stageHistory) : false;
+    const hideNotInterested = lead ? shouldHideNotInterestedOption(lead, stageHistory) : false;
+    const leadStageLower = (lead?.stageName ?? "").trim().toLowerCase();
     const base = [...workspace.stages]
       .filter((s) => {
         const lower = s.name.trim().toLowerCase();
         if (!canonicalLower.has(lower)) return false;
         if ((lower === "lost" || s.isLostStage) && !canMarkLost) return false;
+        if (lower === "not interested" && hideNotInterested && leadStageLower !== "not interested") {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -256,6 +262,9 @@ export const CrmLeadDetailsPage: React.FC = () => {
       existingLower.add("call in vacation / 3 month later");
     }
     for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
+      if (hideNotInterested && extra.toLowerCase() === "not interested" && leadStageLower !== "not interested") {
+        continue;
+      }
       if (!existingLower.has(extra.toLowerCase())) {
         base.push({ value: `call_outcome:${extra}`, label: extra });
       }

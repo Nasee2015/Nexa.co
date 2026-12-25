@@ -38,6 +38,7 @@ import {
   CounsellorLeadingPointsCard,
   LeadDeleteApprovalCard,
   LeadFormModal,
+  PostProcessingTrackerCard,
   SourcePieChartCard,
 } from "@/modules/crm";
 import { fetchCrmLeadAssignments } from "@/services";
@@ -483,6 +484,24 @@ export const CeoDashboardPage: React.FC<CeoDashboardPageProps> = ({
               admissions={roleOps.admissions}
             />
           </div>
+
+          <PostProcessingTrackerCard
+            title="Post-Processing Lost vs Admission Tracker"
+            subtitle={
+              validSelectedOverviewStaffIds.length > 0
+                ? "Filtered by selected staff — Processing Stage leads converted to Lost vs Admission"
+                : "Company-wide Processing Stage leads converted to Lost vs Admission"
+            }
+            leads={
+              validSelectedOverviewStaffIds.length > 0
+                ? workspace.leads.filter(
+                    (l) => l.assignedTo && validSelectedOverviewStaffIds.includes(l.assignedTo),
+                  )
+                : workspace.leads
+            }
+            demos={roleOps.demos}
+            admissions={roleOps.admissions}
+          />
         </>
       ) : null}
 

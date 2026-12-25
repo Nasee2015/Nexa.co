@@ -56,6 +56,7 @@ import {
   MarketingOverviewCurvedGraphCard,
   MarketingPerformanceGraphCard,
   MultiCounsellorAssignModal,
+  PostProcessingTrackerCard,
   SourcePerformanceCard,
   SourcePieChartCard,
   WorkAssignmentModal,
@@ -966,6 +967,14 @@ export const MarketingManagerDashboardPage: React.FC<MarketingManagerDashboardPa
                 staffDirectory={data.roleOps.staffDirectory}
                 leads={data.teamLeads}
                 callLogs={data.roleOps.callLogs}
+                demos={data.roleOps.demos}
+                admissions={data.roleOps.admissions}
+              />
+
+              <PostProcessingTrackerCard
+                title="Post-Processing Lost vs Admission Tracker"
+                subtitle="Tracks team leads that entered Processing Stage -> Lost vs Admission"
+                leads={data.staffScopedLeads}
                 demos={data.roleOps.demos}
                 admissions={data.roleOps.admissions}
               />

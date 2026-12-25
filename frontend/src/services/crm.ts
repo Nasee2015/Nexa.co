@@ -301,6 +301,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     importJobsRes,
     auditRes,
     callOutcomeRes,
+    stageHistoryRes,
   ] = await Promise.all([
     supabase
       .from("pipeline_stages")
@@ -361,6 +362,11 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       .eq("interaction_type", "Call")
       .order("interaction_date", { ascending: false })
       .limit(500),
+    supabase
+      .from("lead_stage_history")
+      .select("lead_id, from_stage_id, to_stage_id")
+      .eq("company_id", companyId)
+      .limit(4000),
   ]);
 
   if (leadsRes.error && isMissingSchemaError(leadsRes.error)) {
@@ -415,6 +421,39 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     }
   }
 
+  const processingStageIdSet = new Set(
+    stages
+      .filter((s) => {
+        const lower = s.name.trim().toLowerCase();
+        return (
+          lower === "follow-up" ||
+          lower === "follow up" ||
+          lower === "followup" ||
+          lower === "demo booked" ||
+          lower === "demo scheduled" ||
+          lower === "to demo" ||
+          lower === "demo completed" ||
+          lower === "interest" ||
+          lower === "interested"
+        );
+      })
+      .map((s) => s.id),
+  );
+  const enteredProcessingLeadIds = new Set<string>();
+  for (const sh of stageHistoryRes.data ?? []) {
+    if (
+      (sh.to_stage_id && processingStageIdSet.has(sh.to_stage_id)) ||
+      (sh.from_stage_id && processingStageIdSet.has(sh.from_stage_id))
+    ) {
+      enteredProcessingLeadIds.add(sh.lead_id);
+    }
+  }
+  for (const fu of followupsRes.data ?? []) {
+    if (fu.lead_id) {
+      enteredProcessingLeadIds.add(fu.lead_id);
+    }
+  }
+
   const leads: CrmLeadRecord[] = (leadsRes.data ?? []).map((rawRow) => {
     const row = rawRow as RawRelationRecord;
     const contact = (row.contacts as RawRelationRecord | null) ?? null;
@@ -454,6 +493,10 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       nextFollowupTime: asString(row.next_followup_time),
       lastContactedAt: asString(row.last_contacted_at) || null,
       latestCallOutcome: latestCallOutcomeByLeadId.get(asString(row.id)) ?? "",
+      enteredProcessing:
+        enteredProcessingLeadIds.has(asString(row.id)) ||
+        processingStageIdSet.has(asString(row.stage_id)) ||
+        (stageById.get(asString(row.stage_id)) ?? "").trim().toLowerCase() === "lost",
       notes: asString(row.notes),
       lossReasonId: asString(row.loss_reason_id) || null,
       lossReasonName: reasonById.get(asString(row.loss_reason_id)) ?? "",

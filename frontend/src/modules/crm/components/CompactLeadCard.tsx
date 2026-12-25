@@ -12,6 +12,7 @@ import {
   isLeadEligibleForLostStage,
   resolveCompactCardAppearance,
   resolveLeadCanonicalStage,
+  shouldHideNotInterestedOption,
   toIstDateIso,
 } from "@/utils";
 
@@ -52,12 +53,19 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
     Boolean(effectiveFollowupIso) && (isOverdue || effectiveFollowupIso < todayIst);
   const isDueToday = Boolean(effectiveFollowupIso) && effectiveFollowupIso === todayIst;
 
+  const hideNotInterested = shouldHideNotInterestedOption(lead);
   const stageChoices = React.useMemo(
     () =>
-      WAYTONE_CRM_STAGE_NAMES.filter(
-        (stageName) => stageName !== "Lost" || canMoveToLost || canonicalStage === "Lost",
-      ),
-    [canMoveToLost, canonicalStage],
+      WAYTONE_CRM_STAGE_NAMES.filter((stageName) => {
+        if (stageName === "Lost") {
+          return canMoveToLost || canonicalStage === "Lost";
+        }
+        if (stageName === "Not Interested" && hideNotInterested && canonicalStage !== "Not Interested") {
+          return false;
+        }
+        return true;
+      }),
+    [canMoveToLost, canonicalStage, hideNotInterested],
   );
 
   return (

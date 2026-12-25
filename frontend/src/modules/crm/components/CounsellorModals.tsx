@@ -57,6 +57,7 @@ import {
   normalizeErrorMessage,
   OTHER_LOSS_REASON_VALUE,
   resolveDefaultDirectContactSourceValue,
+  shouldHideNotInterestedOption,
   toTelHref,
   validateAndNormalizeIndianMobile,
   validateRequired,
@@ -415,6 +416,8 @@ const CallReportFormBody: React.FC<{
   onClose,
   onSaved,
 }) => {
+  const hideNotInterested = shouldHideNotInterestedOption(lead);
+  const leadStageLower = (lead.stageName ?? "").trim().toLowerCase();
   const sortedStages = React.useMemo(() => {
     const canonicalLower = new Set(WAYTONE_CRM_STAGE_NAMES.map((s) => s.toLowerCase()));
     return [...stages]
@@ -424,10 +427,13 @@ const CallReportFormBody: React.FC<{
         if (lower === "lost" || s.isLostStage) {
           return isLeadEligibleForLostStage(lead);
         }
+        if (lower === "not interested" && hideNotInterested && leadStageLower !== "not interested") {
+          return false;
+        }
         return true;
       })
       .sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [lead, stages]);
+  }, [hideNotInterested, lead, leadStageLower, stages]);
   const statusOptions = React.useMemo(() => {
     const opts =
       sortedStages.length > 0
@@ -445,12 +451,15 @@ const CallReportFormBody: React.FC<{
       lowerSet.add("call in vacation");
     }
     for (const extra of WAYTONE_CALL_OUTCOME_STATUSES) {
+      if (hideNotInterested && extra.toLowerCase() === "not interested" && leadStageLower !== "not interested") {
+        continue;
+      }
       if (!lowerSet.has(extra.toLowerCase())) {
         opts.push({ value: `call_outcome:${extra}`, label: extra });
       }
     }
     return opts;
-  }, [lead.stageId, lead.stageName, sortedStages]);
+  }, [hideNotInterested, lead.stageId, lead.stageName, leadStageLower, sortedStages]);
 
   const [selectedStageValue, setSelectedStageValue] = React.useState(lead.stageId);
   const [lostReasonSelection, setLostReasonSelection] = React.useState("");
@@ -626,9 +635,11 @@ const CallReportFormBody: React.FC<{
         ? "Call in Vacation"
         : chosenNameLower === "interest" || chosenNameLower === "interested"
           ? "Interested"
-          : chosenNameLower === "lost" || chosenNameLower === "not interested"
-            ? "Not Interested"
-            : "Connected";
+          : chosenNameLower === "lost"
+            ? "Lost"
+            : chosenNameLower === "not interested"
+              ? "Not Interested"
+              : "Connected";
 
     try {
       let persistedReason: { id: string | null; name: string } | null = null;
