@@ -1252,7 +1252,7 @@ try {
     })
     assert.equal(dailyStats.todayAssignedData, 2) // l1 + l3 assigned today
     assert.equal(dailyStats.connectedLeadsToday, 3) // l3 + l4 + l6 (excludes l2 Stuck & l1 Pending)
-    assert.equal(dailyStats.pendingCallsTodayAssigned, 2) // l1 (New Enquiry) + l7 (Stuck not called today)
+    assert.equal(dailyStats.pendingCallsTodayAssigned, 1) // l1 (New Enquiry untouched; excludes l7 Stuck & called leads)
     assert.equal(dailyStats.processingStageCount, 2) // Follow-up (l3) + Demo Booked (l4)
     assert.equal(dailyStats.stuckStageCount, 2) // Switch Off (l2) + Call Not Attending (l7)
     assert.equal(dailyStats.demoConvertedToday, 1)
@@ -1715,6 +1715,7 @@ try {
       admissions: [{ leadId: "o4", paymentDate: "2026-12-19", confirmedAt: "2026-12-19" }],
     })
     assert.equal(ovToday.find((b) => b.key === "assigned")?.leads.map((l) => l.id).join(","), "o1")
+    assert.equal(ovToday.find((b) => b.key === "pending_calls")?.leads.map((l) => l.id).join(","), "o1")
     assert.equal(ovToday.find((b) => b.key === "connected")?.leads.map((l) => l.id).join(","), "o2,o5")
     assert.equal(ovToday.find((b) => b.key === "processing")?.leads.map((l) => l.id).join(","), "o2")
     assert.equal(ovToday.find((b) => b.key === "stuck")?.leads.map((l) => l.id).join(","), "o3")

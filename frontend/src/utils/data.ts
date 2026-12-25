@@ -1142,14 +1142,19 @@ export function computeCounsellorDailyStats(params: {
   }
 
   const calledTodayLeadIds = new Set<string>();
+  const calledEverLeadIds = new Set<string>();
   for (const c of callLogs) {
+    calledEverLeadIds.add(c.leadId);
     if (toIstDateIso(c.interactionDate) === todayIso) {
       calledTodayLeadIds.add(c.leadId);
     }
   }
   for (const l of leads) {
-    if (l.lastContactedAt && toIstDateIso(l.lastContactedAt) === todayIso) {
-      calledTodayLeadIds.add(l.id);
+    if (l.lastContactedAt) {
+      calledEverLeadIds.add(l.id);
+      if (toIstDateIso(l.lastContactedAt) === todayIso) {
+        calledTodayLeadIds.add(l.id);
+      }
     }
   }
 
@@ -1201,15 +1206,14 @@ export function computeCounsellorDailyStats(params: {
       connectedLeadsToday += 1;
     }
 
-    // Pending calls in assigned leads: open non-Follow-up/non-Demo leads not yet dialed today
-    const isExcludedFromPendingCalls =
-      isLeadClosedForCalling(l) ||
-      canonical === "Follow-up" ||
-      canonical === "Interest" ||
-      canonical === "Demo Booked" ||
-      canonical === "Demo Completed" ||
-      canonical === "Admission";
-    if (!isExcludedFromPendingCalls && !calledTodayLeadIds.has(l.id)) {
+    // Pending calls in assigned leads = Assigned Data - Connected - Processing - Admission - Stuck - Dead/Vacation (currently not tried to contact yet)
+    const isUntouchedPending =
+      !isLeadClosedForCalling(l) &&
+      !processingSet.has(canonical) &&
+      !stuckSet.has(canonical) &&
+      canonical === "New Enquiry" &&
+      !calledEverLeadIds.has(l.id);
+    if (isUntouchedPending) {
       pendingCallsTodayAssigned += 1;
     }
   }
@@ -1309,17 +1313,17 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
   }
 
   const calledInRangeLeadIds = new Set<string>();
-  const calledTodayLeadIds = new Set<string>();
+  const calledEverLeadIds = new Set<string>();
   for (const c of callLogs) {
+    calledEverLeadIds.add(c.leadId);
     const day = toIstDateIso(c.interactionDate);
     if (inRange(day)) calledInRangeLeadIds.add(c.leadId);
-    if (day === todayIso) calledTodayLeadIds.add(c.leadId);
   }
   for (const l of leads) {
     if (!l.lastContactedAt) continue;
+    calledEverLeadIds.add(l.id);
     const day = toIstDateIso(l.lastContactedAt);
     if (inRange(day)) calledInRangeLeadIds.add(l.id);
-    if (day === todayIso) calledTodayLeadIds.add(l.id);
   }
 
   const demoInRangeLeadIds = new Set<string>();
@@ -1361,14 +1365,14 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
       connectedLeads.push(l);
     }
 
-    const isExcludedFromPending =
-      isLeadClosedForCalling(l) ||
-      canonical === "Follow-up" ||
-      canonical === "Interest" ||
-      canonical === "Demo Booked" ||
-      canonical === "Demo Completed" ||
-      canonical === "Admission";
-    if (!isExcludedFromPending && !calledTodayLeadIds.has(l.id)) {
+    // Pending Calls = Assigned leads currently NOT yet tried to contact (excludes Connected, Processing, Admission, Stuck, Dead, Vacation)
+    const isUntouchedPending =
+      !isLeadClosedForCalling(l) &&
+      !processingSet.has(canonical) &&
+      !stuckSet.has(canonical) &&
+      canonical === "New Enquiry" &&
+      !calledEverLeadIds.has(l.id);
+    if (isUntouchedPending) {
       pendingCallLeads.push(l);
     }
 
