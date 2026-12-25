@@ -1704,6 +1704,7 @@ try {
         { id: "o2", stageName: "Follow-up", status: "Open", createdAt: "2026-12-18T06:00:00Z", updatedAt: "2026-12-22T07:00:00Z", lastContactedAt: "2026-12-22T07:00:00Z" },
         { id: "o3", stageName: "Busy", status: "Open", createdAt: "2026-12-18T06:00:00Z", updatedAt: "2026-12-22T08:00:00Z", lastContactedAt: "2026-12-22T08:00:00Z" },
         { id: "o4", stageName: "Admission", status: "Converted", createdAt: "2026-12-05T06:00:00Z", updatedAt: "2026-12-19T08:00:00Z", lastContactedAt: "2026-12-19T08:00:00Z" },
+        { id: "o5", stageName: "Not Interested", status: "Lost", createdAt: "2026-12-18T06:00:00Z", updatedAt: "2026-12-22T09:00:00Z", lastContactedAt: "2026-12-22T09:00:00Z" },
       ],
       assignments: [],
       callLogs: [
@@ -1714,9 +1715,10 @@ try {
       admissions: [{ leadId: "o4", paymentDate: "2026-12-19", confirmedAt: "2026-12-19" }],
     })
     assert.equal(ovToday.find((b) => b.key === "assigned")?.leads.map((l) => l.id).join(","), "o1")
-    assert.equal(ovToday.find((b) => b.key === "connected")?.leads.map((l) => l.id).join(","), "o2")
+    assert.equal(ovToday.find((b) => b.key === "connected")?.leads.map((l) => l.id).join(","), "o2,o5")
     assert.equal(ovToday.find((b) => b.key === "processing")?.leads.map((l) => l.id).join(","), "o2")
     assert.equal(ovToday.find((b) => b.key === "stuck")?.leads.map((l) => l.id).join(","), "o3")
+    assert.equal(ovToday.find((b) => b.key === "dead")?.leads.map((l) => l.id).join(","), "o5")
     assert.equal(ovToday.find((b) => b.key === "admission")?.leads.map((l) => l.id).join(","), "o4")
   })
 

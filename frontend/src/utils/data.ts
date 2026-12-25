@@ -1233,6 +1233,7 @@ export type CounsellorOverviewMetricKey =
   | "pending_calls"
   | "processing"
   | "stuck"
+  | "dead"
   | "demo"
   | "admission";
 
@@ -1339,12 +1340,14 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
 
   const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
   const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
 
   const assignedLeads: TLead[] = [];
   const connectedLeads: TLead[] = [];
   const pendingCallLeads: TLead[] = [];
   const processingLeads: TLead[] = [];
   const stuckLeads: TLead[] = [];
+  const deadLeads: TLead[] = [];
   const demoLeads: TLead[] = [];
   const admissionLeads: TLead[] = [];
 
@@ -1374,6 +1377,9 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
     }
     if (stuckSet.has(canonical)) {
       stuckLeads.push(l);
+    }
+    if (deadSet.has(canonical) || (l.status ?? "").trim().toLowerCase() === "lost") {
+      deadLeads.push(l);
     }
 
     const isDemoStageToday =
@@ -1429,6 +1435,12 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
       label: "Stuck Stage Data",
       value: stuckLeads.length,
       leads: stuckLeads,
+    },
+    {
+      key: "dead",
+      label: "Dead Stage Data",
+      value: deadLeads.length,
+      leads: deadLeads,
     },
     {
       key: "demo",
