@@ -34,6 +34,7 @@ import {
   computeCounsellorOverallScoreboard,
   computeCounsellorOverviewMetricBuckets,
   computeCounsellorPeriodReport,
+  computeCounsellorTodayCallSets,
   formatDate,
   getIstDateOffsetIso,
   getIstMonthStartIso,
@@ -340,46 +341,19 @@ export function useCounsellorData() {
     [myLeads],
   );
 
-  // Determine overdue & today lead sets cleanly in Asia/Kolkata IST
-  const overdueLeadIdSet = useMemo(() => {
-    const ids = new Set<string>();
-    for (const f of myFollowups) {
-      if (f.status !== "Scheduled") continue;
-      if (closedLeadIdSet.has(f.leadId)) continue;
-      const d = toIstDateIso(f.scheduledDate || f.followupDate);
-      if (d && d < todayIso) {
-        ids.add(f.leadId);
-      }
-    }
-    for (const l of myLeads) {
-      if (isLeadClosedForCalling(l)) continue;
-      const nd = toIstDateIso(l.nextFollowupDate);
-      if (nd && nd < todayIso) {
-        ids.add(l.id);
-      }
-    }
-    return ids;
-  }, [closedLeadIdSet, myFollowups, myLeads, todayIso]);
-
-  const dueTodayLeadIdSet = useMemo(() => {
-    const ids = new Set<string>();
-    for (const f of myFollowups) {
-      if (f.status !== "Scheduled") continue;
-      if (closedLeadIdSet.has(f.leadId)) continue;
-      const d = toIstDateIso(f.scheduledDate || f.followupDate);
-      if (d === todayIso) {
-        ids.add(f.leadId);
-      }
-    }
-    for (const l of myLeads) {
-      if (isLeadClosedForCalling(l)) continue;
-      const nd = toIstDateIso(l.nextFollowupDate);
-      if (nd === todayIso) {
-        ids.add(l.id);
-      }
-    }
-    return ids;
-  }, [closedLeadIdSet, myFollowups, myLeads, todayIso]);
+  // Determine overdue, due-today & Today Calls cleanly in Asia/Kolkata IST:
+  // excludes closed/vacation/stuck leads from follow-up overdue alerts and ignores stale left-over dates
+  const todayCallSets = useMemo(
+    () =>
+      computeCounsellorTodayCallSets({
+        todayIso,
+        leads: myLeads,
+        followups: myFollowups,
+      }),
+    [myFollowups, myLeads, todayIso],
+  );
+  const overdueLeadIdSet = todayCallSets.overdueLeadIdSet;
+  const dueTodayLeadIdSet = todayCallSets.dueTodayLeadIdSet;
 
   const toCallLeads = useMemo(() => {
     return myLeads
@@ -409,16 +383,10 @@ export function useCounsellorData() {
       });
   }, [dueTodayLeadIdSet, myLeads, overdueLeadIdSet, priorityFilter]);
 
-  // "ഇന്ന് വിളിക്കേണ്ടവർ / To Call Today" prioritizes overdue + today + new leads not yet called
-  const toCallTodayLeads = useMemo(() => {
-    return toCallLeads.filter(
-      (l) =>
-        overdueLeadIdSet.has(l.id) ||
-        dueTodayLeadIdSet.has(l.id) ||
-        l.stageName === "New Enquiry" ||
-        !l.lastContactedAt,
-    );
-  }, [dueTodayLeadIdSet, overdueLeadIdSet, toCallLeads]);
+  const toCallTodayLeads = useMemo(
+    () => toCallLeads.filter((l) => todayCallSets.toCallTodayIds.has(l.id)),
+    [toCallLeads, todayCallSets.toCallTodayIds],
+  );
 
   const targetCounsellorName = inspectedStaff?.fullName ?? session?.fullName;
   const targetMembershipId = inspectedStaff?.membershipId ?? session?.membershipId;

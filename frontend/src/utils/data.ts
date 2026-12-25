@@ -1460,3 +1460,71 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
     },
   ];
 }
+
+export interface TodayCallSetsResult {
+  readonly overdueLeadIdSet: Set<string>;
+  readonly dueTodayLeadIdSet: Set<string>;
+  readonly toCallTodayIds: Set<string>;
+}
+
+export function computeCounsellorTodayCallSets(params: {
+  todayIso: string;
+  leads: ReadonlyArray<{
+    id: string;
+    stageName?: string | null;
+    status?: string | null;
+    latestCallOutcome?: string | null;
+    nextFollowupDate?: string | null;
+  }>;
+  followups: ReadonlyArray<{
+    leadId: string;
+    status?: string | null;
+    scheduledDate?: string | null;
+    followupDate?: string | null;
+  }>;
+}): TodayCallSetsResult {
+  const { todayIso, leads, followups } = params;
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+
+  const latestScheduledByLead = new Map<string, string>();
+  for (const f of followups) {
+    if (f.status !== "Scheduled") continue;
+    const d = toIstDateIso(f.scheduledDate || f.followupDate);
+    if (!d) continue;
+    const prev = latestScheduledByLead.get(f.leadId);
+    if (!prev || d > prev) {
+      latestScheduledByLead.set(f.leadId, d);
+    }
+  }
+
+  const overdueLeadIdSet = new Set<string>();
+  const dueTodayLeadIdSet = new Set<string>();
+  const toCallTodayIds = new Set<string>();
+
+  for (const l of leads) {
+    if (isLeadClosedForCalling(l)) continue;
+
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical === "New Enquiry") {
+      toCallTodayIds.add(l.id);
+    }
+
+    if (stuckSet.has(canonical)) {
+      continue;
+    }
+
+    const effectiveDate =
+      toIstDateIso(l.nextFollowupDate) || latestScheduledByLead.get(l.id) || "";
+    if (!effectiveDate) continue;
+
+    if (effectiveDate < todayIso) {
+      overdueLeadIdSet.add(l.id);
+      toCallTodayIds.add(l.id);
+    } else if (effectiveDate === todayIso) {
+      dueTodayLeadIdSet.add(l.id);
+      toCallTodayIds.add(l.id);
+    }
+  }
+
+  return { overdueLeadIdSet, dueTodayLeadIdSet, toCallTodayIds };
+}

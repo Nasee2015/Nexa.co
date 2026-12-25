@@ -75,6 +75,7 @@ try {
     computeCounsellorDailyStats,
     computeCounsellorOverviewMetricBuckets,
     computeCounsellorPeriodReport,
+    computeCounsellorTodayCallSets,
     resolveCeoPeriodBounds,
     resolveCompactCardAppearance,
     resolveLeadStageGroup,
@@ -1721,6 +1722,25 @@ try {
     assert.equal(ovToday.find((b) => b.key === "stuck")?.leads.map((l) => l.id).join(","), "o3")
     assert.equal(ovToday.find((b) => b.key === "dead")?.leads.map((l) => l.id).join(","), "o5")
     assert.equal(ovToday.find((b) => b.key === "admission")?.leads.map((l) => l.id).join(","), "o4")
+
+    // Today Calls strict calculation: excludes Stuck leads, ignores stale follow-up rows when lead date moved forward, includes New Enquiry & active Overdue/Today follow-ups
+    const todaySets = computeCounsellorTodayCallSets({
+      todayIso: "2026-12-26",
+      leads: [
+        { id: "t1", stageName: "Follow-up", status: "Open", nextFollowupDate: "2026-12-24" }, // Overdue active follow-up
+        { id: "t2", stageName: "Follow-up", status: "Open", nextFollowupDate: "2026-12-26" }, // Due today
+        { id: "t3", stageName: "Follow-up", status: "Open", nextFollowupDate: "2026-12-29" }, // Future date even if stale followup exists
+        { id: "t4", stageName: "Call Not Attending", status: "Open", latestCallOutcome: "Call Not Attending", nextFollowupDate: "2026-12-22" }, // Stuck (excluded from Today Calls & Overdue)
+        { id: "t5", stageName: "New Enquiry", status: "Open", latestCallOutcome: "Busy", nextFollowupDate: "2026-12-20" }, // Raw New Enquiry but Busy outcome -> Stuck (excluded)
+        { id: "t6", stageName: "New Enquiry", status: "Open", latestCallOutcome: "" }, // True untouched New Enquiry (included)
+      ],
+      followups: [
+        { leadId: "t3", status: "Scheduled", scheduledDate: "2026-12-23" }, // Stale scheduled row overridden by lead.nextFollowupDate 2026-12-29
+      ],
+    })
+    assert.equal([...todaySets.overdueLeadIdSet].join(","), "t1")
+    assert.equal([...todaySets.dueTodayLeadIdSet].join(","), "t2")
+    assert.equal([...todaySets.toCallTodayIds].sort().join(","), "t1,t2,t6")
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

@@ -90,6 +90,7 @@ export {
   computeCounsellorAdmissionLeaderboard,
   computeCounsellorDailyStats,
   computeCounsellorOverviewMetricBuckets,
+  computeCounsellorTodayCallSets,
   computeSourcePieBreakdown,
   extractAvailableLeadSources,
   filterCollection,
