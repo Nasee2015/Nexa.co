@@ -1465,6 +1465,7 @@ export interface TodayCallSetsResult {
   readonly overdueLeadIdSet: Set<string>;
   readonly dueTodayLeadIdSet: Set<string>;
   readonly toCallTodayIds: Set<string>;
+  readonly followupDateByLeadId: Map<string, string>;
 }
 
 export function computeCounsellorTodayCallSets(params: {
@@ -1500,6 +1501,7 @@ export function computeCounsellorTodayCallSets(params: {
   const overdueLeadIdSet = new Set<string>();
   const dueTodayLeadIdSet = new Set<string>();
   const toCallTodayIds = new Set<string>();
+  const followupDateByLeadId = new Map<string, string>();
 
   for (const l of leads) {
     if (isLeadClosedForCalling(l)) continue;
@@ -1517,6 +1519,8 @@ export function computeCounsellorTodayCallSets(params: {
       toIstDateIso(l.nextFollowupDate) || latestScheduledByLead.get(l.id) || "";
     if (!effectiveDate) continue;
 
+    followupDateByLeadId.set(l.id, effectiveDate);
+
     if (effectiveDate < todayIso) {
       overdueLeadIdSet.add(l.id);
       toCallTodayIds.add(l.id);
@@ -1526,5 +1530,5 @@ export function computeCounsellorTodayCallSets(params: {
     }
   }
 
-  return { overdueLeadIdSet, dueTodayLeadIdSet, toCallTodayIds };
+  return { overdueLeadIdSet, dueTodayLeadIdSet, toCallTodayIds, followupDateByLeadId };
 }

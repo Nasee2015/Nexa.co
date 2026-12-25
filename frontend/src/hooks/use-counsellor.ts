@@ -880,6 +880,7 @@ export function useCounsellorData() {
     toCallTodayLeads,
     overdueLeadIdSet,
     dueTodayLeadIdSet,
+    followupDateByLeadId: todayCallSets.followupDateByLeadId,
     stageSummary,
     myCallLogs,
     myFollowups,
