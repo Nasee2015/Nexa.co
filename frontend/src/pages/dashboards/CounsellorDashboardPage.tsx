@@ -264,7 +264,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         : null,
     [data.overviewMetricBuckets, selectedMetricKey],
   );
-  const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>([]);
+  const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>(() =>
+    searchParams.get("view") === "processing_pending"
+      ? ["Not Started Stage", "Processing Stage"]
+      : [],
+  );
   const [copiedTodayReport, setCopiedTodayReport] = React.useState(false);
 
   // First-time dismissible onboarding hint per user
@@ -1240,8 +1244,16 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       size="sm"
                       className="h-7 shrink-0 border-primary/35 px-2.5 text-xs font-semibold text-primary hover:bg-secondary"
                     >
-                      <Link to="/counsellor/to-call">
-                        View all ({data.toCallLeads.length}) →
+                      <Link
+                        to="/counsellor/to-call?view=processing_pending"
+                        onClick={() =>
+                          setToCallStatusFilters(["Not Started Stage", "Processing Stage"])
+                        }
+                      >
+                        View all (
+                        {data.overview.processingStageCount +
+                          data.overview.pendingCallsTodayAssigned}
+                        ) →
                       </Link>
                     </Button>
                   </div>
