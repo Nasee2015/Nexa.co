@@ -1057,7 +1057,7 @@ export async function rescheduleWaytoneFollowup(
 
   const timestamp = buildFollowupTimestampIso(scheduledDate, scheduledTime);
 
-  const { error } = await supabase
+  const { data: updatedRow, error } = await supabase
     .from("lead_followups")
     .update({
       status: "Scheduled",
@@ -1067,9 +1067,89 @@ export async function rescheduleWaytoneFollowup(
       notes: notes.trim(),
     })
     .eq("id", followupId)
-    .eq("company_id", companyId);
+    .eq("company_id", companyId)
+    .select("lead_id")
+    .maybeSingle();
 
   if (error) throw new Error(error.message);
+
+  if (updatedRow?.lead_id) {
+    await supabase
+      .from("leads")
+      .update({
+        next_followup_date: scheduledDate,
+        next_followup_time: scheduledTime || null,
+      })
+      .eq("id", updatedRow.lead_id)
+      .eq("company_id", companyId);
+  }
+}
+
+export async function rescheduleLeadFollowupDate(params: {
+  companyId: string;
+  leadId: string;
+  scheduledDate: string;
+  assignedTo?: string | null;
+  notes?: string;
+}): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const cleanDate = params.scheduledDate.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error("Please select a valid follow-up date.");
+  }
+
+  const timestamp = buildFollowupTimestampIso(cleanDate, "");
+  const cleanNote = (params.notes ?? "").trim();
+
+  const { error: leadErr } = await supabase
+    .from("leads")
+    .update({
+      next_followup_date: cleanDate,
+      next_followup_time: null,
+    })
+    .eq("id", params.leadId)
+    .eq("company_id", params.companyId);
+
+  if (leadErr) {
+    throw new Error(leadErr.message);
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    status: "Scheduled",
+    followup_date: timestamp,
+    scheduled_date: cleanDate,
+    scheduled_time: null,
+  };
+  if (cleanNote) {
+    updatePayload.notes = cleanNote;
+  }
+
+  const { data: updatedRows, error: fuErr } = await supabase
+    .from("lead_followups")
+    .update(updatePayload)
+    .eq("company_id", params.companyId)
+    .eq("lead_id", params.leadId)
+    .eq("status", "Scheduled")
+    .select("id");
+
+  if (!fuErr && (!updatedRows || updatedRows.length === 0)) {
+    const { data: userData } = await supabase.auth.getUser();
+    await supabase.from("lead_followups").insert({
+      company_id: params.companyId,
+      lead_id: params.leadId,
+      assigned_to: params.assignedTo || userData.user?.id || null,
+      followup_date: timestamp,
+      scheduled_date: cleanDate,
+      scheduled_time: null,
+      followup_type: "Call",
+      status: "Scheduled",
+      notes: cleanNote || "Rescheduled follow-up date",
+      created_by: userData.user?.id ?? null,
+    });
+  }
 }
 
 export async function addWaytoneLeadNote(

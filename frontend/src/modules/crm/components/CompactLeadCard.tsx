@@ -22,6 +22,7 @@ export interface CompactLeadCardProps {
   onCall: (lead: CrmLeadRecord) => void;
   onWhatsApp: (lead: CrmLeadRecord) => void;
   onStageChange?: (lead: CrmLeadRecord, targetLabel: string) => void;
+  onFollowupDateClick?: (lead: CrmLeadRecord, currentFollowupIso: string) => void;
   isUpdatingStage?: boolean;
 }
 
@@ -32,6 +33,7 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
   onCall,
   onWhatsApp,
   onStageChange,
+  onFollowupDateClick,
   isUpdatingStage = false,
 }) => {
   const displayName = lead.studentName?.trim() || lead.parentName?.trim() || lead.leadName;
@@ -152,27 +154,75 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
         >
           <div className="flex min-w-0 items-center gap-1">
             {effectiveFollowupIso ? (
-              <span
-                data-testid={`compact-card-followup-${lead.id}`}
-                data-overdue={isDueOver ? "true" : "false"}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
-                  isDueOver
-                    ? appearance.isDarkBg
-                      ? "border-red-300/60 bg-red-950/70 font-semibold text-red-100"
-                      : "border-red-300 bg-red-50 font-semibold text-red-600"
-                    : isDueToday
+              onFollowupDateClick ? (
+                <button
+                  type="button"
+                  data-testid={`compact-card-followup-${lead.id}`}
+                  data-overdue={isDueOver ? "true" : "false"}
+                  title="Click to open calendar and reschedule follow-up date"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFollowupDateClick(lead, effectiveFollowupIso);
+                  }}
+                  className={cn(
+                    "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] leading-none tabular-nums transition-opacity hover:opacity-80",
+                    isDueOver
                       ? appearance.isDarkBg
-                        ? "border-white/40 bg-white/15 font-semibold text-white"
-                        : "border-blue-300 bg-blue-50 font-semibold text-primary"
-                      : appearance.isDarkBg
-                        ? "border-white/25 bg-white/10 font-medium text-white/90"
-                        : "border-slate-300/70 bg-white/75 font-medium text-slate-600",
+                        ? "border-red-300/60 bg-red-950/70 font-semibold text-red-100"
+                        : "border-red-300 bg-red-50 font-semibold text-red-600"
+                      : isDueToday
+                        ? appearance.isDarkBg
+                          ? "border-white/40 bg-white/15 font-semibold text-white"
+                          : "border-blue-300 bg-blue-50 font-semibold text-primary"
+                        : appearance.isDarkBg
+                          ? "border-white/25 bg-white/10 font-medium text-white/90"
+                          : "border-slate-300/70 bg-white/75 font-medium text-slate-600",
+                  )}
+                >
+                  <Calendar className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <span>{formatDate(effectiveFollowupIso)}</span>
+                </button>
+              ) : (
+                <span
+                  data-testid={`compact-card-followup-${lead.id}`}
+                  data-overdue={isDueOver ? "true" : "false"}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
+                    isDueOver
+                      ? appearance.isDarkBg
+                        ? "border-red-300/60 bg-red-950/70 font-semibold text-red-100"
+                        : "border-red-300 bg-red-50 font-semibold text-red-600"
+                      : isDueToday
+                        ? appearance.isDarkBg
+                          ? "border-white/40 bg-white/15 font-semibold text-white"
+                          : "border-blue-300 bg-blue-50 font-semibold text-primary"
+                        : appearance.isDarkBg
+                          ? "border-white/25 bg-white/10 font-medium text-white/90"
+                          : "border-slate-300/70 bg-white/75 font-medium text-slate-600",
+                  )}
+                >
+                  <Calendar className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <span>{formatDate(effectiveFollowupIso)}</span>
+                </span>
+              )
+            ) : onFollowupDateClick ? (
+              <button
+                type="button"
+                title="Click to schedule follow-up date"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFollowupDateClick(lead, "");
+                }}
+                className={cn(
+                  "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-dashed px-1.5 py-0.5 text-[10px] leading-none transition-opacity hover:opacity-80",
+                  appearance.isDarkBg
+                    ? "border-white/30 text-white/75"
+                    : "border-slate-300 text-slate-500 hover:border-primary/40 hover:text-primary",
                 )}
               >
                 <Calendar className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                <span>{formatDate(effectiveFollowupIso)}</span>
-              </span>
+                <span>Set F/U</span>
+              </button>
             ) : (
               <span
                 className={cn(

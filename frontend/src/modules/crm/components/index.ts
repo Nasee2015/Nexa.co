@@ -43,8 +43,10 @@ export { CrmReportsSection, type CrmReportsSectionProps } from "./CrmReportsSect
 export { DemoReportModal, type DemoReportModalProps } from "./DemoReportModal";
 export {
   CompleteFollowupModal,
+  RescheduleFollowupCalendarModal,
   ScheduleFollowupModal,
   type CompleteFollowupModalProps,
+  type RescheduleFollowupCalendarModalProps,
   type ScheduleFollowupModalProps,
 } from "./FollowupModals";
 export {

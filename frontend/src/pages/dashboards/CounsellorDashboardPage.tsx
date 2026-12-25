@@ -58,6 +58,7 @@ import {
   GrabNext10Modal,
   LeadDeleteRequestModal,
   LostReasonSelector,
+  RescheduleFollowupCalendarModal,
   ScheduleDemoModal,
   ScheduleFollowupModal,
   WhatsAppFollowupModal,
@@ -235,6 +236,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [lostSaving, setLostSaving] = React.useState(false);
   const [completeFollowup, setCompleteFollowup] = React.useState<CrmFollowupItem | null>(null);
   const [scheduleFollowupLeadId, setScheduleFollowupLeadId] = React.useState<string | null>(null);
+  const [rescheduleCalendarLead, setRescheduleCalendarLead] = React.useState<CrmLeadRecord | null>(null);
   const [selfAssigningId, setSelfAssigningId] = React.useState<string | null>(null);
   const [updatingStageLeadId, setUpdatingStageLeadId] = React.useState<string | null>(null);
   const [topSlideIndex, setTopSlideIndex] = React.useState(0);
@@ -1196,6 +1198,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                             onCall={setCallLead}
                             onWhatsApp={setWaLead}
                             onStageChange={handleStageChange}
+                            onFollowupDateClick={(targetLead) => setRescheduleCalendarLead(targetLead)}
                             isUpdatingStage={updatingStageLeadId === lead.id}
                           />
                         ))}
@@ -1292,6 +1295,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                             onCall={setCallLead}
                             onWhatsApp={setWaLead}
                             onStageChange={handleStageChange}
+                            onFollowupDateClick={(targetLead) => setRescheduleCalendarLead(targetLead)}
                             isUpdatingStage={updatingStageLeadId === lead.id}
                           />
                         ))}
@@ -1558,6 +1562,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                           onCall={setCallLead}
                           onWhatsApp={setWaLead}
                           onStageChange={handleStageChange}
+                          onFollowupDateClick={(targetLead) => setRescheduleCalendarLead(targetLead)}
                           isUpdatingStage={updatingStageLeadId === lead.id}
                         />
                       ))}
@@ -1771,6 +1776,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       onCall={setCallLead}
                       onWhatsApp={setWaLead}
                       onStageChange={handleStageChange}
+                      onFollowupDateClick={(targetLead) => setRescheduleCalendarLead(targetLead)}
                       isUpdatingStage={updatingStageLeadId === lead.id}
                     />
                   ))}
@@ -2285,6 +2291,20 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         }
         employees={data.workspace.employees}
         defaultAssigneeId={data.session?.userId ?? null}
+        onSaved={data.refreshAll}
+      />
+
+      <RescheduleFollowupCalendarModal
+        lead={rescheduleCalendarLead}
+        currentFollowupDate={
+          rescheduleCalendarLead
+            ? data.followupDateByLeadId.get(rescheduleCalendarLead.id) ??
+              rescheduleCalendarLead.nextFollowupDate
+            : null
+        }
+        companyId={data.workspace.companyId}
+        defaultAssigneeId={data.session?.userId ?? null}
+        onOpenChange={(o) => !o && setRescheduleCalendarLead(null)}
         onSaved={data.refreshAll}
       />
 

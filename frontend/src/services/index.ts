@@ -22,6 +22,7 @@ export {
   markWaytoneLeadLost,
   normalizeLeadSourceName,
   reassignWaytoneLead,
+  rescheduleLeadFollowupDate,
   rescheduleWaytoneFollowup,
   resolveOrCreateWaytoneLeadSource,
   resolveSourceSelectionToId,
