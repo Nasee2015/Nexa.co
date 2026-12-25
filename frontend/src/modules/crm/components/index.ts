@@ -124,3 +124,4 @@ export {
   MarketingOverviewCurvedGraphCard,
   type MarketingOverviewCurvedGraphCardProps,
 } from "./MarketingOverviewCurvedGraphCard";
+export { TeamChatWidget, type TeamChatWidgetProps } from "./TeamChatWidget";

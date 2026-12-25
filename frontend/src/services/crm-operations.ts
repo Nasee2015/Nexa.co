@@ -38,6 +38,9 @@ import type {
   MarketingCampaignStatus,
   StaffAccountAuditRecord,
   StaffAccountRecord,
+  TeamChatMessageRecord,
+  TeamChatMessageType,
+  TeamChatStatus,
   WaytoneAuthRole,
 } from "@/types";
 import {
@@ -2253,4 +2256,139 @@ export async function recordMarketingCampaignReportUpdate(
   if (updateErr) {
     throw new Error(updateErr.message);
   }
+}
+
+function mapTeamChatRow(row: Record<string, unknown>): TeamChatMessageRecord {
+  const rawType = String(row.message_type ?? "report_issue").toLowerCase();
+  const rawStatus = String(row.status ?? "Open");
+  const status: TeamChatStatus =
+    rawStatus === "In Review" || rawStatus === "Resolved" ? rawStatus : "Open";
+  return {
+    id: String(row.id ?? ""),
+    companyId: String(row.company_id ?? ""),
+    senderId: row.sender_id ? String(row.sender_id) : null,
+    senderName: String(row.sender_name ?? "Staff"),
+    senderRole: String(row.sender_role ?? ""),
+    messageType: rawType === "request_feature" ? "request_feature" : "report_issue",
+    messageText: String(row.message_text ?? ""),
+    status,
+    createdAt: String(row.created_at ?? new Date().toISOString()),
+  };
+}
+
+export async function fetchTeamChatMessages(
+  companyId: string,
+  limit = 60,
+): Promise<TeamChatMessageRecord[]> {
+  if (!supabase || !companyId) return [];
+
+  const { data: rpcRows, error: rpcErr } = await supabase.rpc("fetch_team_chat_messages", {
+    p_company_id: companyId,
+    p_limit: limit,
+  });
+
+  if (!rpcErr && Array.isArray(rpcRows)) {
+    return rpcRows
+      .map((r) => mapTeamChatRow(r as Record<string, unknown>))
+      .reverse();
+  }
+
+  const { data: tableRows, error: tableErr } = await supabase
+    .from("team_chat_messages")
+    .select("*")
+    .eq("company_id", companyId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (tableErr || !Array.isArray(tableRows)) {
+    return [];
+  }
+
+  return tableRows
+    .map((r) => mapTeamChatRow(r as Record<string, unknown>))
+    .reverse();
+}
+
+export async function sendTeamChatMessage(params: {
+  companyId: string;
+  senderName: string;
+  senderRole?: string;
+  messageType: TeamChatMessageType;
+  messageText: string;
+}): Promise<TeamChatMessageRecord> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const cleanText = params.messageText.trim();
+  if (!cleanText) {
+    throw new Error("Please write a message before sending.");
+  }
+  const cleanName = params.senderName.trim() || "Staff";
+
+  const { data: rpcRow, error: rpcErr } = await supabase.rpc("send_team_chat_message", {
+    p_company_id: params.companyId,
+    p_sender_name: cleanName,
+    p_message_type: params.messageType,
+    p_message_text: cleanText,
+  });
+
+  if (!rpcErr && rpcRow) {
+    return mapTeamChatRow(rpcRow as Record<string, unknown>);
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  const { data: insRow, error: insErr } = await supabase
+    .from("team_chat_messages")
+    .insert({
+      company_id: params.companyId,
+      sender_id: userData.user?.id ?? null,
+      sender_name: cleanName,
+      sender_role: params.senderRole ?? "",
+      message_type: params.messageType,
+      message_text: cleanText,
+      status: "Open",
+    })
+    .select("*")
+    .single();
+
+  if (insErr || !insRow) {
+    throw new Error(rpcErr?.message ?? insErr?.message ?? "Unable to send team message.");
+  }
+
+  return mapTeamChatRow(insRow as Record<string, unknown>);
+}
+
+export async function updateTeamChatMessageStatus(params: {
+  companyId: string;
+  messageId: string;
+  status: TeamChatStatus;
+}): Promise<TeamChatMessageRecord> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { data: rpcRow, error: rpcErr } = await supabase.rpc("update_team_chat_status", {
+    p_company_id: params.companyId,
+    p_message_id: params.messageId,
+    p_status: params.status,
+  });
+
+  if (!rpcErr && rpcRow) {
+    return mapTeamChatRow(rpcRow as Record<string, unknown>);
+  }
+
+  const { data: updRow, error: updErr } = await supabase
+    .from("team_chat_messages")
+    .update({ status: params.status })
+    .eq("company_id", params.companyId)
+    .eq("id", params.messageId)
+    .select("*")
+    .single();
+
+  if (updErr || !updRow) {
+    throw new Error(rpcErr?.message ?? updErr?.message ?? "Unable to update message status.");
+  }
+
+  return mapTeamChatRow(updRow as Record<string, unknown>);
 }

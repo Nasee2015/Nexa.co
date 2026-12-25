@@ -341,3 +341,18 @@ export interface CrmBatchImportResult {
   readonly duplicateCount: number;
   readonly errorRows: Array<{ rowNumber: number; reason: string; raw: Record<string, string> }>;
 }
+
+export type TeamChatMessageType = "report_issue" | "request_feature";
+export type TeamChatStatus = "Open" | "In Review" | "Resolved";
+
+export interface TeamChatMessageRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly senderId: string | null;
+  readonly senderName: string;
+  readonly senderRole: string;
+  readonly messageType: TeamChatMessageType;
+  readonly messageText: string;
+  readonly status: TeamChatStatus;
+  readonly createdAt: string;
+}

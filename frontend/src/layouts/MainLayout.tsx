@@ -32,6 +32,7 @@ import { EmptyState } from "@/components/common/EmptyState";
 import { SearchInput } from "@/components/common/SearchInput";
 import { useApp, useAuth, useTheme } from "@/hooks";
 import { WAYTONE_ORGANIZATION } from "@/services";
+import { TeamChatWidget } from "@/modules/crm/components/TeamChatWidget";
 import { cn } from "@/utils";
 import {
   DESIGN_SYSTEM_NAV_META,
@@ -581,12 +582,13 @@ export const MainLayout: React.FC = () => {
           </header>
 
           {/* Responsive Main Content Surface */}
-          <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          <main className="flex-1 p-4 pb-20 sm:p-6 sm:pb-20 lg:p-8 lg:pb-20">
             <div className="mx-auto w-full max-w-7xl space-y-6">
               <Outlet />
             </div>
           </main>
         </div>
+        <TeamChatWidget isSidebarCollapsed={isSidebarCollapsed} />
       </div>
     </TooltipProvider>
   );

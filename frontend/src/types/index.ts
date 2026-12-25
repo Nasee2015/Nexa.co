@@ -74,6 +74,9 @@ export type {
   CrmRoleKey,
   CrmStageHistoryItem,
   CrmWorkspaceSnapshot,
+  TeamChatMessageRecord,
+  TeamChatMessageType,
+  TeamChatStatus,
   WaytoneCrmStageName,
 } from "./crm";
 export type {
