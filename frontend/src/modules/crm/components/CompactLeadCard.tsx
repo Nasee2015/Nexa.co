@@ -65,7 +65,7 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
       className={cn(
         "rounded-md border px-2 py-1 transition-colors",
         appearance.containerClass,
-        (isOverdue || isDueOver) && "ring-1 ring-red-500/35 border-red-400/45",
+        (isOverdue || isDueOver) && "ring-1 ring-red-500/15 border-red-500/15",
       )}
     >
       <div className="flex items-center justify-between gap-1.5">

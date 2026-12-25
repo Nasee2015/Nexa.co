@@ -1532,3 +1532,20 @@ export function computeCounsellorTodayCallSets(params: {
 
   return { overdueLeadIdSet, dueTodayLeadIdSet, toCallTodayIds, followupDateByLeadId };
 }
+
+/**
+ * Counsellor card display priority order:
+ * 0: New Enquiry -> 1: Demo (Booked/Completed) -> 2: Interest -> 3: Follow-up -> 4: Others
+ */
+export function getLeadCardStageSortOrder(lead: {
+  stageName?: string | null;
+  status?: string | null;
+  latestCallOutcome?: string | null;
+}): number {
+  const canonical = resolveLeadCanonicalStage(lead);
+  if (canonical === "New Enquiry") return 0;
+  if (canonical === "Demo Booked" || canonical === "Demo Completed") return 1;
+  if (canonical === "Interest") return 2;
+  if (canonical === "Follow-up") return 3;
+  return 4;
+}

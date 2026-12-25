@@ -80,6 +80,7 @@ try {
     resolveCompactCardAppearance,
     resolveLeadStageGroup,
     resolveDefaultDirectContactSourceValue,
+    getLeadCardStageSortOrder,
     computeSourcePieBreakdown,
     extractAvailableLeadSources,
     computeCounsellorAdmissionLeaderboard,
@@ -1741,6 +1742,22 @@ try {
     assert.equal([...todaySets.overdueLeadIdSet].join(","), "t1")
     assert.equal([...todaySets.dueTodayLeadIdSet].join(","), "t2")
     assert.equal([...todaySets.toCallTodayIds].sort().join(","), "t1,t2,t6")
+
+    // Card display order: New Enquiry -> Demo -> Interest -> Follow-up -> Others
+    const cardSample = [
+      { id: "c-stuck", stageName: "Busy", status: "Open" },
+      { id: "c-fup", stageName: "Follow-up", status: "Open" },
+      { id: "c-int", stageName: "Interest", status: "Open" },
+      { id: "c-demo", stageName: "Demo Booked", status: "Open" },
+      { id: "c-new", stageName: "New Enquiry", status: "Open" },
+    ]
+    assert.equal(
+      [...cardSample]
+        .sort((a, b) => getLeadCardStageSortOrder(a) - getLeadCardStageSortOrder(b))
+        .map((x) => x.id)
+        .join(","),
+      "c-new,c-demo,c-int,c-fup,c-stuck",
+    )
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

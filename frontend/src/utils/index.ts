@@ -96,6 +96,7 @@ export {
   filterCollection,
   formatFileSize,
   formatLeadStatusOptionLabel,
+  getLeadCardStageSortOrder,
   isLeadClosedForCalling,
   isLeadEligibleForLostStage,
   isLeadInVacationStage,

@@ -91,6 +91,7 @@ import {
   formatDateTime,
   formatLeadStatusOptionLabel,
   formatPhoneNumber,
+  getLeadCardStageSortOrder,
   isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
@@ -257,13 +258,17 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [showOverviewGraph, setShowOverviewGraph] = React.useState(false);
   const [toCallSearch, setToCallSearch] = React.useState("");
 
-  const selectedOverviewBucket = React.useMemo(
-    () =>
-      selectedMetricKey
-        ? data.overviewMetricBuckets.find((b) => b.key === selectedMetricKey) ?? null
-        : null,
-    [data.overviewMetricBuckets, selectedMetricKey],
-  );
+  const selectedOverviewBucket = React.useMemo(() => {
+    if (!selectedMetricKey) return null;
+    const found = data.overviewMetricBuckets.find((b) => b.key === selectedMetricKey) ?? null;
+    if (!found) return null;
+    return {
+      ...found,
+      leads: [...found.leads].sort(
+        (a, b) => getLeadCardStageSortOrder(a) - getLeadCardStageSortOrder(b),
+      ),
+    };
+  }, [data.overviewMetricBuckets, selectedMetricKey]);
   const [toCallStatusFilters, setToCallStatusFilters] = React.useState<string[]>(() =>
     searchParams.get("view") === "processing_pending"
       ? ["Not Started Stage", "Processing Stage"]
@@ -1263,9 +1268,9 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   <>
                     <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-border bg-white" />New</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-emerald-600" />Admission</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs border border-violet-300 bg-violet-100" />Vacation</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-xs bg-red-600" />Dead End</span>
@@ -1535,9 +1540,9 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-1.5 px-0.5 text-[10px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-border bg-white" />New Enquiry</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
-                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-yellow-300 bg-yellow-100" />Demo</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-emerald-300 bg-emerald-100" />Interest</span>
+                      <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-sky-200 bg-sky-100" />Follow-up</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-emerald-600" />Admission</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs border border-violet-300 bg-violet-100" />Vacation Data</span>
                       <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-xs bg-red-600" />Dead End</span>

@@ -38,6 +38,7 @@ import {
   formatDate,
   getIstDateOffsetIso,
   getIstMonthStartIso,
+  getLeadCardStageSortOrder,
   getTodayIstIso,
   isLeadClosedForCalling,
   isLeadInVacationStage,
@@ -312,6 +313,10 @@ export function useCounsellorData() {
         if (!hay.includes(q)) return false;
       }
       return true;
+    }).sort((a, b) => {
+      const sr = getLeadCardStageSortOrder(a) - getLeadCardStageSortOrder(b);
+      if (sr !== 0) return sr;
+      return (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt);
     });
   }, [hideLostLeads, leadDateFilter, myLeads, priorityFilter, searchQuery, sourceFilter, statusFilters]);
 
@@ -365,6 +370,9 @@ export function useCounsellorData() {
         return true;
       })
       .sort((a, b) => {
+        const stageRankDiff = getLeadCardStageSortOrder(a) - getLeadCardStageSortOrder(b);
+        if (stageRankDiff !== 0) return stageRankDiff;
+
         const aOverdue = overdueLeadIdSet.has(a.id) ? 1 : 0;
         const bOverdue = overdueLeadIdSet.has(b.id) ? 1 : 0;
         if (aOverdue !== bOverdue) return bOverdue - aOverdue;
