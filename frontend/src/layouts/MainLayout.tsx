@@ -588,7 +588,7 @@ export const MainLayout: React.FC = () => {
             </div>
           </main>
         </div>
-        <TeamChatWidget isSidebarCollapsed={isSidebarCollapsed} />
+        <TeamChatWidget />
       </div>
     </TooltipProvider>
   );

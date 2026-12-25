@@ -19,7 +19,7 @@ import type { TeamChatMessageRecord, TeamChatMessageType, TeamChatStatus } from 
 import { cn, formatDateTime, normalizeErrorMessage } from "@/utils";
 
 export interface TeamChatWidgetProps {
-  readonly isSidebarCollapsed?: boolean;
+  readonly className?: string;
 }
 
 const ROLE_DISPLAY_LABEL: Record<string, string> = {
@@ -35,9 +35,7 @@ const NEXT_STATUS_CYCLE: Record<TeamChatStatus, TeamChatStatus> = {
   Resolved: "Open",
 };
 
-export const TeamChatWidget: React.FC<TeamChatWidgetProps> = ({
-  isSidebarCollapsed = false,
-}) => {
+export const TeamChatWidget: React.FC<TeamChatWidgetProps> = ({ className }) => {
   const { session } = useAuth();
   const [isOpen, setIsOpen] = React.useState(false);
   const [selectedType, setSelectedType] = React.useState<TeamChatMessageType>("report_issue");
@@ -93,8 +91,6 @@ export const TeamChatWidget: React.FC<TeamChatWidgetProps> = ({
   if (!session) {
     return null;
   }
-
-  const leftOffsetClass = isSidebarCollapsed ? "lg:left-[88px]" : "lg:left-[268px]";
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -152,7 +148,7 @@ export const TeamChatWidget: React.FC<TeamChatWidgetProps> = ({
   };
 
   return (
-    <div className={cn("fixed bottom-4 left-4 z-40", leftOffsetClass)}>
+    <div className={cn("fixed bottom-4 right-4 z-40 flex flex-col items-end", className)}>
       {isOpen ? (
         <section
           aria-label="Chat With Team"
@@ -374,7 +370,7 @@ export const TeamChatWidget: React.FC<TeamChatWidgetProps> = ({
         </section>
       ) : null}
 
-      {/* Floating Chat Launcher Button under the Left Corner */}
+      {/* Floating Chat Launcher Button in the Bottom-Right Corner */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
