@@ -1088,6 +1088,7 @@ export interface CounsellorTodayReportSummary {
   readonly dateLabel: string;
   readonly counsellorName: string;
   readonly todayAssignedData: number;
+  readonly attemptedCallsToday?: number;
   readonly connectedLeadsToday: number;
   readonly pendingCallsTodayAssigned: number;
   readonly processingStageCount: number;
@@ -1104,6 +1105,7 @@ export function buildCounsellorTodayReportText(
     `Name :- ${summary.counsellorName}`,
     "",
     `Today assigned data :- ${summary.todayAssignedData}`,
+    `Attempted calls today :- ${summary.attemptedCallsToday ?? 0}`,
     `Connected leads today :- ${summary.connectedLeadsToday}`,
     `Pending Calls :- ${summary.pendingCallsTodayAssigned}`,
     `Followup data (Processing stage data) :- ${summary.processingStageCount}`,
@@ -1115,6 +1117,7 @@ export function buildCounsellorTodayReportText(
 
 export interface CounsellorDailyStats {
   readonly todayAssignedData: number;
+  readonly attemptedCallsToday: number;
   readonly connectedLeadsToday: number;
   readonly pendingCallsTodayAssigned: number;
   readonly processingStageCount: number;
@@ -1198,6 +1201,7 @@ export function computeCounsellorDailyStats(params: {
   let processingStageCount = 0;
   let stuckStageCount = 0;
   let pendingCallsTodayAssigned = 0;
+  let attemptedCallsToday = 0;
   let connectedLeadsToday = 0;
 
   const demoTodayLeadIds = new Set<string>();
@@ -1236,6 +1240,10 @@ export function computeCounsellorDailyStats(params: {
       }
     }
 
+    if (calledTodayLeadIds.has(l.id)) {
+      attemptedCallsToday += 1;
+    }
+
     // Connected Leads Today = leads worked today MINUS pending (New Enquiry) MINUS Stuck (Switch Off, Busy, Call Not Responding, Call Not Attending)
     if (calledTodayLeadIds.has(l.id) && canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
       connectedLeadsToday += 1;
@@ -1255,6 +1263,7 @@ export function computeCounsellorDailyStats(params: {
 
   return {
     todayAssignedData: todayAssignedLeadIds.size,
+    attemptedCallsToday,
     connectedLeadsToday,
     pendingCallsTodayAssigned,
     processingStageCount,
@@ -1268,6 +1277,7 @@ export type CounsellorOverviewPeriodKey = "today" | "week" | "month" | "year";
 
 export type CounsellorOverviewMetricKey =
   | "assigned"
+  | "attempted"
   | "connected"
   | "pending_calls"
   | "processing"
@@ -1382,6 +1392,7 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
   const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
 
   const assignedLeads: TLead[] = [];
+  const attemptedLeads: TLead[] = [];
   const connectedLeads: TLead[] = [];
   const pendingCallLeads: TLead[] = [];
   const processingLeads: TLead[] = [];
@@ -1395,6 +1406,9 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
 
     if (assignedLeadIds.has(l.id)) {
       assignedLeads.push(l);
+    }
+    if (calledInRangeLeadIds.has(l.id)) {
+      attemptedLeads.push(l);
     }
     if (calledInRangeLeadIds.has(l.id) && canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
       connectedLeads.push(l);
@@ -1450,6 +1464,12 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
       label: period === "today" ? "Today Assigned Data" : `Assigned Data ${periodSuffix}`,
       value: assignedLeads.length,
       leads: assignedLeads,
+    },
+    {
+      key: "attempted",
+      label: period === "today" ? "Attempted Calls Today" : `Attempted Calls ${periodSuffix}`,
+      value: attemptedLeads.length,
+      leads: attemptedLeads,
     },
     {
       key: "connected",

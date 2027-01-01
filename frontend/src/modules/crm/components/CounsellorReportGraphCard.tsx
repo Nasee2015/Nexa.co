@@ -33,6 +33,7 @@ export interface CounsellorReportGraphCardProps {
 type SeriesKey =
   | "all"
   | "assignedLeads"
+  | "attemptedCalls"
   | "connectedLeads"
   | "processingLeads"
   | "stuckLeads"
@@ -46,6 +47,13 @@ const SERIES_DEFS = [
     shortLabel: "Assigned",
     color: "#64748B",
     dotClass: "bg-slate-500",
+  },
+  {
+    key: "attemptedCalls" as const,
+    label: "Attempted Calls",
+    shortLabel: "Attempted",
+    color: "#4338CA",
+    dotClass: "bg-indigo-700",
   },
   {
     key: "connectedLeads" as const,
@@ -108,6 +116,7 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
 
   const hasAnyMetricValue =
     metrics.assignedLeads > 0 ||
+    metrics.attemptedCalls > 0 ||
     metrics.connectedLeads > 0 ||
     metrics.processingLeads > 0 ||
     metrics.stuckLeads > 0 ||
@@ -181,8 +190,8 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
             </div>
           </div>
 
-          {/* 6 Metric Summary Cards (clickable to isolate a graph) */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {/* 7 Metric Summary Cards (clickable to isolate a graph) */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             {SERIES_DEFS.map((item) => {
               const active = selectedMetric === item.key;
               return (
@@ -584,6 +593,12 @@ export const CounsellorReportGraphCard: React.FC<CounsellorReportGraphCardProps>
                   <td className="py-2 px-3 text-right font-bold tabular-nums">{todaySummary.assignedLeads}</td>
                   <td className="py-2 px-3 text-right font-bold tabular-nums">{weekSummary.assignedLeads}</td>
                   <td className="py-2 pl-3 text-right font-bold tabular-nums">{monthSummary.assignedLeads}</td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-3 font-medium text-indigo-700">Attempted Calls</td>
+                  <td className="py-2 px-3 text-right font-bold text-indigo-700 tabular-nums">{todaySummary.attemptedCalls}</td>
+                  <td className="py-2 px-3 text-right font-bold text-indigo-700 tabular-nums">{weekSummary.attemptedCalls}</td>
+                  <td className="py-2 pl-3 text-right font-bold text-indigo-700 tabular-nums">{monthSummary.attemptedCalls}</td>
                 </tr>
                 <tr>
                   <td className="py-2 pr-3 font-medium text-primary">Total Connected Leads</td>

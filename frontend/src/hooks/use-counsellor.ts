@@ -524,6 +524,7 @@ export function useCounsellorData() {
       vacationCount,
       myTotalPoints: pointSummary.totalPoints,
       todayAssignedData: dailyStats.todayAssignedData,
+      attemptedCallsToday: dailyStats.attemptedCallsToday,
       connectedLeadsToday: dailyStats.connectedLeadsToday,
       pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
       processingStageCount: dailyStats.processingStageCount,
@@ -534,6 +535,7 @@ export function useCounsellorData() {
         dateLabel: formatDate(todayIso),
         counsellorName: inspectedStaff?.fullName ?? session?.fullName ?? "Academic Counsellor",
         todayAssignedData: dailyStats.todayAssignedData,
+        attemptedCallsToday: dailyStats.attemptedCallsToday,
         connectedLeadsToday: dailyStats.connectedLeadsToday,
         pendingCallsTodayAssigned: dailyStats.pendingCallsTodayAssigned,
         processingStageCount: dailyStats.processingStageCount,
@@ -800,6 +802,7 @@ export function useCounsellorData() {
       const m = reportData.metrics;
       const rows = [
         ["Total Assigned Leads", String(m.assignedLeads), rangeLabel],
+        ["Attempted Calls", String(m.attemptedCalls), rangeLabel],
         ["Total Connected Leads", String(m.connectedLeads), rangeLabel],
         ["Processing Stage Data", String(m.processingLeads), rangeLabel],
         ["Stuck Stage Data", String(m.stuckLeads), rangeLabel],

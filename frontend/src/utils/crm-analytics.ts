@@ -595,6 +595,7 @@ export function buildMarketingPeriodSeries(params: {
 
 export interface CounsellorPeriodReportMetrics {
   readonly assignedLeads: number;
+  readonly attemptedCalls: number;
   readonly connectedLeads: number;
   readonly processingLeads: number;
   readonly stuckLeads: number;
@@ -608,6 +609,7 @@ export interface CounsellorReportGraphBucket {
   readonly key: string;
   readonly label: string;
   readonly assignedLeads: number;
+  readonly attemptedCalls: number;
   readonly connectedLeads: number;
   readonly processingLeads: number;
   readonly stuckLeads: number;
@@ -661,12 +663,14 @@ export function computeCounsellorPeriodReport(params: {
     }
   }
 
-  // 2. Total Connected Leads in period (worked/called in period, excluding New Enquiry & Stuck Stage)
+  // 2. Total Attempted & Connected Leads in period
+  const attemptedLeadIds = new Set<string>();
   const connectedLeadIds = new Set<string>();
   for (const c of params.callLogs) {
     if (!inRange(toIsoDay(c.interactionDate))) continue;
     const lead = scopedLeadMap.get(c.leadId);
     if (!lead) continue;
+    attemptedLeadIds.add(lead.id);
     const canonical = resolveLeadCanonicalStage(lead);
     if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
       connectedLeadIds.add(lead.id);
@@ -674,6 +678,7 @@ export function computeCounsellorPeriodReport(params: {
   }
   for (const l of params.leads) {
     if (!l.lastContactedAt || !inRange(toIsoDay(l.lastContactedAt))) continue;
+    attemptedLeadIds.add(l.id);
     const canonical = resolveLeadCanonicalStage(l);
     if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
       connectedLeadIds.add(l.id);
@@ -750,6 +755,7 @@ export function computeCounsellorPeriodReport(params: {
 
   return {
     assignedLeads: assignedLeadIds.size,
+    attemptedCalls: attemptedLeadIds.size,
     connectedLeads: connectedLeadIds.size,
     processingLeads: processingLeadsPeriodIds.size,
     stuckLeads: stuckLeadsPeriodIds.size,
@@ -792,6 +798,7 @@ export function buildCounsellorReportSeries(params: {
           key: start,
           label: formatIsoDayLabel(start),
           assignedLeads: metrics.assignedLeads,
+          attemptedCalls: metrics.attemptedCalls,
           connectedLeads: metrics.connectedLeads,
           processingLeads: metrics.processingLeads,
           stuckLeads: metrics.stuckLeads,
@@ -811,6 +818,7 @@ export function buildCounsellorReportSeries(params: {
     {
       label: string;
       assignedSet: Set<string>;
+      attemptedSet: Set<string>;
       connectedSet: Set<string>;
       processingSet: Set<string>;
       stuckSet: Set<string>;
@@ -825,6 +833,7 @@ export function buildCounsellorReportSeries(params: {
     const created = {
       label,
       assignedSet: new Set<string>(),
+      attemptedSet: new Set<string>(),
       connectedSet: new Set<string>(),
       processingSet: new Set<string>(),
       stuckSet: new Set<string>(),
@@ -880,6 +889,7 @@ export function buildCounsellorReportSeries(params: {
     const canonical = resolveLeadCanonicalStage(lead);
     const { key, label } = getKeyAndLabel(day);
     const bucket = ensureBucket(key, label);
+    bucket.attemptedSet.add(lead.id);
     if (processingStageSet.has(canonical)) {
       bucket.processingSet.add(lead.id);
     } else if (stuckSet.has(canonical)) {
@@ -904,9 +914,11 @@ export function buildCounsellorReportSeries(params: {
 
     const callDay = toIsoDay(l.lastContactedAt);
     if (!callDay || !inRange(callDay)) continue;
-    if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
     const { key, label } = getKeyAndLabel(callDay);
-    ensureBucket(key, label).connectedSet.add(l.id);
+    const callBucket = ensureBucket(key, label);
+    callBucket.attemptedSet.add(l.id);
+    if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
+    callBucket.connectedSet.add(l.id);
   }
 
   for (const d of params.demos) {
@@ -944,6 +956,7 @@ export function buildCounsellorReportSeries(params: {
       key,
       label: bucket.label,
       assignedLeads: bucket.assignedSet.size,
+      attemptedCalls: bucket.attemptedSet.size,
       connectedLeads: bucket.connectedSet.size,
       processingLeads: bucket.processingSet.size,
       stuckLeads: bucket.stuckSet.size,

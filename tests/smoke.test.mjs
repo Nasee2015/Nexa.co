@@ -1213,6 +1213,7 @@ try {
       dateLabel: "21 Dec 2026",
       counsellorName: "Rahmath",
       todayAssignedData: 10,
+      attemptedCallsToday: 15,
       connectedLeadsToday: 12,
       pendingCallsTodayAssigned: 4,
       processingStageCount: 3,
@@ -1223,6 +1224,7 @@ try {
     assert.ok(todayReportTxt.includes("Date :- 21 Dec 2026"))
     assert.ok(todayReportTxt.includes("Name :- Rahmath"))
     assert.ok(todayReportTxt.includes("Today assigned data :- 10"))
+    assert.ok(todayReportTxt.includes("Attempted calls today :- 15"))
     assert.ok(todayReportTxt.includes("Connected leads today :- 12"))
     assert.ok(todayReportTxt.includes("Pending Calls :- 4"))
     assert.ok(todayReportTxt.includes("Followup data (Processing stage data) :- 3"))
@@ -1256,6 +1258,7 @@ try {
       admissions: [{ leadId: "l5", paymentDate: "2026-12-15", confirmedAt: "2026-12-15T11:00:00Z" }],
     })
     assert.equal(dailyStats.todayAssignedData, 2) // l1 + l3 assigned today
+    assert.equal(dailyStats.attemptedCallsToday, 4) // l2 + l3 + l4 + l6 called today (connected + stuck + dead)
     assert.equal(dailyStats.connectedLeadsToday, 3) // l3 + l4 + l6 (excludes l2 Stuck & l1 Pending)
     assert.equal(dailyStats.pendingCallsTodayAssigned, 1) // l1 (New Enquiry untouched; excludes l7 Stuck & called leads)
     assert.equal(dailyStats.processingStageCount, 2) // Follow-up (l3) + Demo Booked (l4)
@@ -1299,6 +1302,7 @@ try {
     })
     assert.equal(dayReport.chartType, "bar")
     assert.equal(dayReport.metrics.assignedLeads, 1)
+    assert.equal(dayReport.metrics.attemptedCalls, 4) // r2, r3, r4, r5 called today
     assert.equal(dayReport.metrics.connectedLeads, 3) // r3, r4, r5 (excludes r1 New Enquiry & r2 Switch Off)
     assert.equal(dayReport.metrics.processingLeads, 2) // r3 Follow-up + r4 Demo Booked
     assert.equal(dayReport.metrics.stuckLeads, 1) // r2 Switch Off
@@ -1720,6 +1724,7 @@ try {
       admissions: [{ leadId: "o4", paymentDate: "2026-12-19", confirmedAt: "2026-12-19" }],
     })
     assert.equal(ovToday.find((b) => b.key === "assigned")?.leads.map((l) => l.id).join(","), "o1")
+    assert.equal(ovToday.find((b) => b.key === "attempted")?.leads.map((l) => l.id).join(","), "o2,o3,o5")
     assert.equal(ovToday.find((b) => b.key === "pending_calls")?.leads.map((l) => l.id).join(","), "o1")
     assert.equal(ovToday.find((b) => b.key === "connected")?.leads.map((l) => l.id).join(","), "o2,o5")
     assert.equal(ovToday.find((b) => b.key === "processing")?.leads.map((l) => l.id).join(","), "o2")

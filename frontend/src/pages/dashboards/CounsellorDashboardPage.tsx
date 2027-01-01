@@ -1124,13 +1124,15 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
                 <section
                   aria-label="Academic Counsellor Quick Stats"
-                  className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-8"
+                  className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-5"
                 >
                   {data.overviewMetricBuckets.map((stat) => {
                     const isSelected = selectedMetricKey === stat.key;
                     const tone =
-                      stat.key === "connected"
-                        ? "text-primary"
+                      stat.key === "attempted"
+                        ? "text-indigo-700"
+                        : stat.key === "connected"
+                          ? "text-primary"
                         : stat.key === "pending_calls" && stat.value > 0
                           ? "text-amber-700"
                           : stat.key === "dead" && stat.value > 0
