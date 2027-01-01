@@ -28,6 +28,7 @@ import { toast } from "@/hooks";
 import { executeWaytoneBatchImport } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import type {
+  CrmAdmissionPhoneReference,
   CrmBatchImportResult,
   CrmEmployeeOption,
   CrmEvaluatedImportRow,
@@ -43,6 +44,7 @@ import {
   buildImportErrorCsv,
   buildLeadImportTemplateCsv,
   buildLeadImportTemplateXlsx,
+  collectAdmissionPhoneReferences,
   CRM_IMPORT_TARGET_FIELDS,
   CRM_TEMPLATE_HEADERS,
   CRM_TEMPLATE_SAMPLE_ILLUSTRATION,
@@ -58,6 +60,7 @@ export interface LeadBulkImportWizardProps {
   isAuthenticated?: boolean;
   roleKey: CrmRoleKey;
   existingLeads: readonly CrmLeadRecord[];
+  existingAdmissionPhones?: readonly CrmAdmissionPhoneReference[];
   sources: readonly CrmLeadSource[];
   employees: readonly CrmEmployeeOption[];
   staffDirectory?: readonly StaffAccountRecord[];
@@ -79,6 +82,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   isAuthenticated = false,
   roleKey,
   existingLeads,
+  existingAdmissionPhones,
   sources,
   employees,
   staffDirectory,
@@ -214,10 +218,15 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       return;
     }
     setParseError(null);
+    const resolvedAdmissionRefs =
+      existingAdmissionPhones && existingAdmissionPhones.length > 0
+        ? existingAdmissionPhones
+        : collectAdmissionPhoneReferences({ leads: existingLeads });
     const evaluated = evaluateImportRows({
       rows: rawRows,
       mapping,
       existingLeads,
+      existingAdmissionPhones: resolvedAdmissionRefs,
       knownCourses: courses,
       knownEmployees: employees,
     });
@@ -254,6 +263,11 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   const totalRecords = evaluatedRows.length;
   const validRowsList = evaluatedRows.filter((r) => r.bucket === "new");
   const duplicateRowsList = evaluatedRows.filter((r) => r.bucket === "duplicate");
+  const alreadyAdmittedDuplicateCount = duplicateRowsList.filter((r) =>
+    r.existingDuplicateMatches.some(
+      (m) => m.matchSource === "already_admission" || m.matchSource === "current_student",
+    ),
+  ).length;
   const invalidRowsList = evaluatedRows.filter((r) => r.bucket === "invalid");
   const confirmedDuplicateImports = duplicateRowsList.filter(
     (r) => r.duplicateResolution === "import_as_new_enquiry",
@@ -419,12 +433,23 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
           );
         }
         if (row.bucket === "duplicate") {
+          const firstMatch = row.existingDuplicateMatches[0];
+          const isAdmissionMatch =
+            firstMatch?.matchSource === "already_admission" ||
+            firstMatch?.matchSource === "current_student";
           return (
             <div className="flex flex-wrap items-center gap-2">
+              {isAdmissionMatch ? (
+                <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                  Already Admission
+                </Badge>
+              ) : null}
               <span className="text-xs text-muted-foreground">
                 {row.inFileDuplicateOfRow
                   ? `Matches uploaded row #${row.inFileDuplicateOfRow}`
-                  : `Matches existing lead "${row.existingDuplicateMatches[0]?.leadName ?? ""}"`}
+                  : isAdmissionMatch
+                    ? `${firstMatch.matchReason} — "${firstMatch.leadName}"`
+                    : `Matches existing lead "${firstMatch?.leadName ?? ""}"`}
               </span>
               <Button
                 type="button"
@@ -686,10 +711,13 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
               <div className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-0.5 text-xs">
                   <p className="font-semibold text-foreground">
-                    {duplicateRowsList.length} Possible Duplicate Phone Record(s) Detected
+                    {duplicateRowsList.length} Duplicate Phone Record(s) Detected
+                    {alreadyAdmittedDuplicateCount > 0
+                      ? ` (${alreadyAdmittedDuplicateCount} Already Admission / Current Student)`
+                      : ""}
                   </p>
                   <p className="text-muted-foreground">
-                    A parent may enquire for multiple children. Duplicates are skipped by default unless explicitly confirmed below; existing leads are never overwritten.
+                    Matching numbers from existing leads and Already Admission / Current Students are flagged and removed/skipped by default so admitted students are not called again.
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">

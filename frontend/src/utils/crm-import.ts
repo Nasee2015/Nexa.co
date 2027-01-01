@@ -1,8 +1,11 @@
 import { strToU8, zipSync } from "fflate";
 import { readSheet } from "read-excel-file/universal";
 import type {
+  CrmAdmissionPhoneReference,
+  CrmCurrentStudentRecord,
   CrmDuplicateMatch,
   CrmEmployeeOption,
+  CrmEvaluatedAdmissionImportRow,
   CrmEvaluatedImportRow,
   CrmImportColumnMapping,
   CrmLeadPriority,
@@ -31,6 +34,26 @@ export const CRM_TEMPLATE_SAMPLE_ILLUSTRATION = [
   "Optional",
   "Optional",
   "Optional",
+] as const;
+
+export const CRM_ADMISSION_TEMPLATE_HEADERS = [
+  "Phone Number",
+  "Student Name",
+  "Parent Name",
+  "Course / Batch",
+  "Student Class",
+  "Fees Paid",
+  "Notes",
+] as const;
+
+export const CRM_ADMISSION_TEMPLATE_SAMPLE_ROW = [
+  "9876543210",
+  "Amina K",
+  "Rahman K",
+  "Plus Two Tuition",
+  "12th",
+  "15000",
+  "Current batch student",
 ] as const;
 
 export interface IndianMobileValidationResult {
@@ -352,10 +375,76 @@ function normalizePriorityInput(raw: string): CrmLeadPriority {
   return "Medium";
 }
 
+function isLeadAlreadyAdmittedStage(lead: Pick<CrmLeadRecord, "stageName" | "latestCallOutcome" | "status">): boolean {
+  const stageLower = lead.stageName.trim().toLowerCase();
+  const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+  if (outcomeLower === "already admission done" || stageLower === "already admission done") {
+    return true;
+  }
+  return stageLower === "admission" || lead.status === "Converted" || lead.status === "Won";
+}
+
+export function collectAdmissionPhoneReferences(params: {
+  leads: readonly Pick<CrmLeadRecord, "id" | "primaryPhone" | "normalizedPhone" | "studentName" | "leadName" | "stageName" | "latestCallOutcome" | "status">[];
+  currentStudents?: readonly Pick<CrmCurrentStudentRecord, "id" | "phone" | "normalizedPhone" | "studentName" | "parentName">[];
+  admissionRecords?: ReadonlyArray<{ id: string; leadId: string; studentName: string; admissionNotes?: string }>;
+}): CrmAdmissionPhoneReference[] {
+  const refs: CrmAdmissionPhoneReference[] = [];
+  const leadPhoneMap = new Map<string, string>();
+  for (const l of params.leads) {
+    const phone = l.normalizedPhone || l.primaryPhone;
+    if (phone) leadPhoneMap.set(l.id, phone);
+    if (!isLeadAlreadyAdmittedStage(l)) continue;
+    const key = canonicalPhoneComparisonKey(phone);
+    if (!key) continue;
+    const stageLower = l.stageName.trim().toLowerCase();
+    const outcomeLower = (l.latestCallOutcome ?? "").trim().toLowerCase();
+    const isAlreadyDone =
+      outcomeLower === "already admission done" || stageLower === "already admission done";
+    refs.push({
+      id: l.id,
+      phone: key,
+      studentName: l.studentName || l.leadName,
+      sourceLabel: isAlreadyDone ? "Already Admission Done" : "Admission Won",
+      kind: isAlreadyDone ? "already_admission" : "admission_won",
+    });
+  }
+
+  for (const s of params.currentStudents ?? []) {
+    const key = canonicalPhoneComparisonKey(s.normalizedPhone || s.phone);
+    if (!key) continue;
+    refs.push({
+      id: s.id,
+      phone: key,
+      studentName: s.studentName || s.parentName || "Current Student",
+      sourceLabel: "Current Student",
+      kind: "current_student",
+    });
+  }
+
+  for (const adm of params.admissionRecords ?? []) {
+    const leadPhone = leadPhoneMap.get(adm.leadId) ?? "";
+    const metaPhoneMatch = adm.admissionNotes?.match(/phone=([^\s;\]]+)/i)?.[1] ?? "";
+    const validMetaPhone = metaPhoneMatch && metaPhoneMatch !== "-" ? metaPhoneMatch : "";
+    const key = canonicalPhoneComparisonKey(validMetaPhone || leadPhone);
+    if (!key) continue;
+    refs.push({
+      id: adm.id,
+      phone: key,
+      studentName: adm.studentName,
+      sourceLabel: "Admission Won",
+      kind: "admission_won",
+    });
+  }
+
+  return refs;
+}
+
 export function findDuplicateLeadsInMemory(
   existingLeads: readonly CrmLeadRecord[],
   candidatePhone: string,
   candidateEmail = "",
+  existingAdmissions: readonly CrmAdmissionPhoneReference[] = [],
 ): CrmDuplicateMatch[] {
   const normPhone = canonicalPhoneComparisonKey(candidatePhone);
   const normEmail = candidateEmail.trim().toLowerCase();
@@ -365,6 +454,8 @@ export function findDuplicateLeadsInMemory(
   }
 
   const matches: CrmDuplicateMatch[] = [];
+  const matchedKeys = new Set<string>();
+
   for (const lead of existingLeads) {
     const leadNormPhone = canonicalPhoneComparisonKey(
       lead.normalizedPhone || lead.primaryPhone,
@@ -373,16 +464,56 @@ export function findDuplicateLeadsInMemory(
     const emailMatch = Boolean(normEmail && lead.email && lead.email.toLowerCase() === normEmail);
 
     if (phoneMatch || emailMatch) {
+      const admittedLead = isLeadAlreadyAdmittedStage(lead);
+      const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+      const stageLower = lead.stageName.trim().toLowerCase();
+      const isAlreadyDone =
+        outcomeLower === "already admission done" || stageLower === "already admission done";
       matches.push({
         leadId: lead.id,
         leadName: lead.leadName,
         primaryPhone: lead.primaryPhone,
         studentName: lead.studentName,
+        matchSource: admittedLead ? "already_admission" : "lead",
+        matchReason: admittedLead
+          ? isAlreadyDone
+            ? "Already Admission Done (Existing Student)"
+            : "Admission Won (Existing Student)"
+          : phoneMatch && emailMatch
+            ? "Phone & Email"
+            : phoneMatch
+              ? "Phone Number"
+              : "Email",
+      });
+      if (phoneMatch) matchedKeys.add(lead.id);
+    }
+  }
+
+  if (normPhone) {
+    for (const ref of existingAdmissions) {
+      const refNorm = canonicalPhoneComparisonKey(ref.phone);
+      if (!refNorm || refNorm !== normPhone) continue;
+      if (ref.id && matchedKeys.has(ref.id)) continue;
+      const alreadyCapturedSameKind = matches.some(
+        (m) => m.matchSource && m.matchSource !== "lead" && canonicalPhoneComparisonKey(m.primaryPhone) === refNorm,
+      );
+      if (alreadyCapturedSameKind) continue;
+      matches.push({
+        leadId: ref.id || `student-${refNorm}`,
+        leadName: ref.studentName || ref.sourceLabel || "Current Student",
+        primaryPhone: ref.phone,
+        studentName: ref.studentName || "",
+        matchSource: ref.kind === "current_student" ? "current_student" : "already_admission",
         matchReason:
-          phoneMatch && emailMatch ? "Phone & Email" : phoneMatch ? "Phone Number" : "Email",
+          ref.kind === "current_student"
+            ? "Current Student / Already Admission (Skipped Duplicate)"
+            : ref.kind === "admission_won"
+              ? "Admission Won Student (Skipped Duplicate)"
+              : "Already Admission Done (Skipped Duplicate)",
       });
     }
   }
+
   return matches;
 }
 
@@ -390,6 +521,7 @@ export interface EvaluateImportParams {
   rows: Record<string, string>[];
   mapping: CrmImportColumnMapping;
   existingLeads: readonly CrmLeadRecord[];
+  existingAdmissionPhones?: readonly CrmAdmissionPhoneReference[];
   knownCourses?: readonly string[];
   knownEmployees?: readonly CrmEmployeeOption[];
 }
@@ -398,6 +530,7 @@ export function evaluateImportRows({
   rows,
   mapping,
   existingLeads,
+  existingAdmissionPhones = [],
   knownEmployees = [],
 }: EvaluateImportParams): CrmEvaluatedImportRow[] {
   const emailValidator = validateEmail("Email");
@@ -509,6 +642,7 @@ export function evaluateImportRows({
       existingLeads,
       mapped.primaryPhone,
       mapped.email,
+      existingAdmissionPhones,
     );
 
     const hasDuplicate =
@@ -643,4 +777,156 @@ export function buildLeadImportTemplateCsv(
     ? [[...CRM_TEMPLATE_SAMPLE_ILLUSTRATION]]
     : [];
   return buildCsvDocument([...CRM_TEMPLATE_HEADERS], rows);
+}
+
+export function buildAdmissionImportTemplateXlsx(
+  options: { includeSampleRow?: boolean } = {},
+): Uint8Array {
+  const sheetRows: string[][] = [
+    [...CRM_ADMISSION_TEMPLATE_HEADERS],
+    ...(options.includeSampleRow ? [[...CRM_ADMISSION_TEMPLATE_SAMPLE_ROW]] : []),
+  ];
+  return buildXlsxWorkbook("Waytone Current Students", sheetRows);
+}
+
+export function buildAdmissionImportTemplateCsv(
+  options: { includeSampleRow?: boolean } = { includeSampleRow: true },
+): string {
+  const rows: string[][] = options.includeSampleRow
+    ? [[...CRM_ADMISSION_TEMPLATE_SAMPLE_ROW]]
+    : [];
+  return buildCsvDocument([...CRM_ADMISSION_TEMPLATE_HEADERS], rows);
+}
+
+const ADMISSION_CELL_PICKER = (
+  raw: Record<string, string>,
+  candidates: readonly string[],
+): string => {
+  const entries = Object.entries(raw);
+  for (const alias of candidates) {
+    const found = entries.find(
+      ([header]) => header.trim().toLowerCase().replace(/\s+/g, " ") === alias,
+    );
+    if (found && found[1]?.trim()) return found[1].trim();
+  }
+  return "";
+};
+
+export function evaluateAdmissionImportRows(params: {
+  rows: Record<string, string>[];
+  existingAdmissionPhones: readonly CrmAdmissionPhoneReference[];
+}): CrmEvaluatedAdmissionImportRow[] {
+  const existingPhoneMap = new Map<string, CrmAdmissionPhoneReference>();
+  for (const ref of params.existingAdmissionPhones) {
+    const key = canonicalPhoneComparisonKey(ref.phone);
+    if (key && !existingPhoneMap.has(key)) {
+      existingPhoneMap.set(key, ref);
+    }
+  }
+
+  const seenInFile = new Map<string, number>();
+
+  return params.rows.map((raw, index) => {
+    const rowNumber = index + 2;
+    const rawPhone = ADMISSION_CELL_PICKER(raw, [
+      "phone number",
+      "phone",
+      "mobile",
+      "mobile number",
+      "contact",
+      "contact number",
+      "primary phone",
+      "whatsapp",
+      "whatsapp number",
+    ]);
+    const studentName = ADMISSION_CELL_PICKER(raw, [
+      "student name",
+      "student",
+      "candidate name",
+      "child name",
+      "name",
+    ]);
+    const parentName = ADMISSION_CELL_PICKER(raw, [
+      "parent name",
+      "parent",
+      "guardian name",
+      "guardian",
+      "father name",
+      "mother name",
+    ]);
+    const courseOrBatch = ADMISSION_CELL_PICKER(raw, [
+      "course / batch",
+      "course",
+      "course interested",
+      "interested course",
+      "package",
+      "package name",
+      "batch",
+      "program",
+    ]);
+    const gradeClass = ADMISSION_CELL_PICKER(raw, [
+      "student class",
+      "class",
+      "grade",
+      "grade / class",
+      "standard",
+    ]);
+    const feesPaid = ADMISSION_CELL_PICKER(raw, [
+      "fees paid",
+      "paid amount",
+      "fee paid",
+      "fees",
+      "amount",
+    ]);
+    const notes = ADMISSION_CELL_PICKER(raw, [
+      "notes",
+      "note",
+      "remarks",
+      "comment",
+    ]);
+
+    const phoneCheck = validateAndNormalizeIndianMobile(rawPhone);
+    const validationErrors: string[] = [];
+    if (!phoneCheck.isValid) {
+      validationErrors.push(phoneCheck.error ?? "Invalid Phone Number.");
+    }
+
+    const normalizedKey = phoneCheck.isValid
+      ? canonicalPhoneComparisonKey(phoneCheck.normalized)
+      : "";
+
+    let duplicateReason = "";
+    if (validationErrors.length === 0 && normalizedKey) {
+      const priorRow = seenInFile.get(normalizedKey);
+      if (priorRow !== undefined) {
+        duplicateReason = `Duplicate of uploaded row #${priorRow}`;
+      } else {
+        seenInFile.set(normalizedKey, rowNumber);
+        const matchedExisting = existingPhoneMap.get(normalizedKey);
+        if (matchedExisting) {
+          const nameInfo = matchedExisting.studentName ? ` (${matchedExisting.studentName})` : "";
+          duplicateReason = `Already exists in ${matchedExisting.sourceLabel || "Students / Admissions"}${nameInfo}`;
+        }
+      }
+    }
+
+    const bucket: CrmEvaluatedAdmissionImportRow["bucket"] =
+      validationErrors.length > 0 ? "invalid" : duplicateReason ? "duplicate" : "new";
+
+    return {
+      rowNumber,
+      raw,
+      phone: phoneCheck.isValid ? phoneCheck.normalized : rawPhone,
+      normalizedPhone: normalizedKey,
+      studentName: studentName || parentName || (normalizedKey ? `Student ${normalizedKey}` : ""),
+      parentName,
+      courseOrBatch,
+      gradeClass,
+      feesPaid,
+      notes,
+      bucket,
+      validationErrors,
+      duplicateReason,
+    };
+  });
 }

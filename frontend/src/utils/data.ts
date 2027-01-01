@@ -1,3 +1,10 @@
+import type {
+  CrmAdmissionRecord,
+  CrmCurrentStudentRecord,
+  CrmLeadRecord,
+  CrmUnifiedStudentEntry,
+} from "@/types";
+import { formatAdmissionInvoiceNumber, parseAdmissionInvoiceMeta } from "./admission-invoice";
 import { toIstDateIso } from "./date";
 
 export interface PaginationSlice<T> {
@@ -1817,4 +1824,159 @@ export function summarizeAvailableLeadsBySource<
         b.lockedCount - a.lockedCount ||
         a.sourceName.localeCompare(b.sourceName),
     );
+}
+
+function lastTenPhoneDigits(raw: string | null | undefined): string {
+  const digits = (raw ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+/**
+ * Combines New Admission Won leads/records, Already Admission Done leads, and
+ * Current Students (bulk/admitted student records) into one deduplicated directory.
+ */
+export function buildUnifiedStudentDirectory(params: {
+  leads: readonly Pick<
+    CrmLeadRecord,
+    | "id"
+    | "studentId"
+    | "leadName"
+    | "parentName"
+    | "primaryPhone"
+    | "normalizedPhone"
+    | "studentName"
+    | "gradeClass"
+    | "courseInterested"
+    | "assignedToName"
+    | "stageName"
+    | "status"
+    | "latestCallOutcome"
+    | "notes"
+    | "createdAt"
+    | "updatedAt"
+  >[];
+  admissionRecords: readonly CrmAdmissionRecord[];
+  currentStudents: readonly CrmCurrentStudentRecord[];
+}): CrmUnifiedStudentEntry[] {
+  const entries: CrmUnifiedStudentEntry[] = [];
+  const leadById = new Map(params.leads.map((l) => [l.id, l]));
+  const handledLeadIds = new Set<string>();
+  const handledStudentIds = new Set<string>();
+  const handledNewAdmissionPhones = new Set<string>();
+
+  for (const adm of params.admissionRecords) {
+    const lead = leadById.get(adm.leadId);
+    const meta = parseAdmissionInvoiceMeta(adm.admissionNotes);
+    const phone = meta.phoneNumber || lead?.primaryPhone || "";
+    const normalizedPhone = lastTenPhoneDigits(phone || lead?.normalizedPhone);
+    if (lead && resolveLeadCanonicalStage(lead) === "Already Admission Done") {
+      continue;
+    }
+
+    handledLeadIds.add(adm.leadId);
+    if (lead?.studentId) handledStudentIds.add(lead.studentId);
+    if (normalizedPhone) handledNewAdmissionPhones.add(normalizedPhone);
+
+    const grossPackage = meta.grossPackageAmount ?? adm.packageAmount;
+    const discountAmount = meta.discountAmount ?? 0;
+
+    entries.push({
+      key: `adm-${adm.id}`,
+      kind: "new_admission",
+      studentName: adm.studentName || lead?.studentName || lead?.leadName || "Admitted Student",
+      parentName: adm.parentName || lead?.parentName || "",
+      phone,
+      normalizedPhone,
+      courseOrClass:
+        adm.packageName ||
+        [lead?.courseInterested, lead?.gradeClass].filter(Boolean).join(" · "),
+      admissionDate: adm.paymentDate || toIstDateIso(adm.confirmedAt) || "",
+      counsellorName: adm.counsellorName || lead?.assignedToName || "—",
+      packageAmount: grossPackage,
+      discountAmount,
+      feesPaid: adm.paidAmount,
+      balanceAmount: adm.balanceAmount,
+      paymentMode: adm.paymentMode || "Cash",
+      notes: meta.cleanNotes || lead?.notes || "",
+      leadId: adm.leadId,
+      admissionId: adm.id,
+      invoiceNumber: formatAdmissionInvoiceNumber(
+        adm.id,
+        adm.paymentDate || toIstDateIso(adm.confirmedAt),
+      ),
+    });
+  }
+
+  for (const lead of params.leads) {
+    if (handledLeadIds.has(lead.id)) continue;
+    const canonical = resolveLeadCanonicalStage(lead);
+    const isAlreadyAdm = canonical === "Already Admission Done";
+    const isWonAdm =
+      !isAlreadyAdm &&
+      (canonical === "Admission" ||
+        lead.status === "Converted" ||
+        lead.status === "Won");
+
+    if (!isAlreadyAdm && !isWonAdm) continue;
+
+    handledLeadIds.add(lead.id);
+    if (lead.studentId) handledStudentIds.add(lead.studentId);
+    const normalizedPhone = lastTenPhoneDigits(lead.normalizedPhone || lead.primaryPhone);
+    if (isWonAdm && normalizedPhone) {
+      handledNewAdmissionPhones.add(normalizedPhone);
+    }
+
+    entries.push({
+      key: `lead-${lead.id}`,
+      kind: isAlreadyAdm ? "already_admission" : "new_admission",
+      studentName: lead.studentName || lead.leadName || lead.parentName || "Student",
+      parentName: lead.parentName || "",
+      phone: lead.primaryPhone || "",
+      normalizedPhone,
+      courseOrClass: [lead.courseInterested, lead.gradeClass].filter(Boolean).join(" · "),
+      admissionDate: toIstDateIso(lead.updatedAt || lead.createdAt) || "",
+      counsellorName: lead.assignedToName || "—",
+      packageAmount: 0,
+      discountAmount: 0,
+      feesPaid: 0,
+      balanceAmount: 0,
+      paymentMode: "",
+      notes: lead.notes || "",
+      leadId: lead.id,
+    });
+  }
+
+  const seenCurrentStudentPhones = new Set<string>();
+  for (const student of params.currentStudents) {
+    if (handledStudentIds.has(student.id)) continue;
+    const normalizedPhone = lastTenPhoneDigits(student.normalizedPhone || student.phone);
+    if (normalizedPhone && handledNewAdmissionPhones.has(normalizedPhone)) {
+      continue;
+    }
+    if (normalizedPhone && seenCurrentStudentPhones.has(normalizedPhone)) {
+      continue;
+    }
+    if (normalizedPhone) seenCurrentStudentPhones.add(normalizedPhone);
+
+    entries.push({
+      key: `cur-${student.id}`,
+      kind: "current_student",
+      studentName: student.studentName || student.parentName || "Current Student",
+      parentName: student.parentName || "",
+      phone: student.phone || "",
+      normalizedPhone,
+      courseOrClass: student.gradeClass || "",
+      admissionDate: toIstDateIso(student.createdAt) || "",
+      counsellorName: "Institute Record",
+      packageAmount: 0,
+      discountAmount: 0,
+      feesPaid: 0,
+      balanceAmount: 0,
+      paymentMode: "",
+      notes: "",
+      sourceTableId: student.id,
+    });
+  }
+
+  return entries.sort((a, b) => b.admissionDate.localeCompare(a.admissionDate));
 }

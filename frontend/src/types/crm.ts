@@ -300,6 +300,7 @@ export interface CrmDuplicateMatch {
   readonly primaryPhone: string;
   readonly studentName: string;
   readonly matchReason: string;
+  readonly matchSource?: "lead" | "already_admission" | "current_student";
 }
 
 export interface CrmMappedLeadRow {
@@ -356,4 +357,64 @@ export interface TeamChatMessageRecord {
   readonly messageText: string;
   readonly status: TeamChatStatus;
   readonly createdAt: string;
+}
+
+export interface CrmAdmissionPhoneReference {
+  readonly id?: string;
+  readonly phone: string;
+  readonly studentName?: string;
+  readonly sourceLabel?: string;
+  readonly kind: "already_admission" | "current_student" | "admission_won";
+}
+
+export interface CrmCurrentStudentRecord {
+  readonly id: string;
+  readonly companyId: string;
+  readonly contactId: string | null;
+  readonly studentName: string;
+  readonly parentName: string;
+  readonly phone: string;
+  readonly normalizedPhone: string;
+  readonly gradeClass: string;
+  readonly status: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CrmUnifiedStudentEntry {
+  readonly key: string;
+  readonly kind: "new_admission" | "already_admission" | "current_student";
+  readonly studentName: string;
+  readonly parentName: string;
+  readonly phone: string;
+  readonly normalizedPhone: string;
+  readonly courseOrClass: string;
+  readonly admissionDate: string;
+  readonly counsellorName: string;
+  readonly packageAmount: number;
+  readonly discountAmount: number;
+  readonly feesPaid: number;
+  readonly balanceAmount: number;
+  readonly paymentMode: string;
+  readonly notes: string;
+  readonly leadId?: string;
+  readonly admissionId?: string;
+  readonly invoiceNumber?: string;
+  readonly sourceTableId?: string;
+}
+
+export interface CrmEvaluatedAdmissionImportRow {
+  readonly rowNumber: number;
+  readonly raw: Record<string, string>;
+  readonly phone: string;
+  readonly normalizedPhone: string;
+  readonly studentName: string;
+  readonly parentName: string;
+  readonly courseOrBatch: string;
+  readonly gradeClass: string;
+  readonly feesPaid: string;
+  readonly notes: string;
+  readonly bucket: "new" | "duplicate" | "invalid";
+  readonly validationErrors: string[];
+  readonly duplicateReason: string;
 }

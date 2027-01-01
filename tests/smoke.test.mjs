@@ -39,6 +39,11 @@ try {
     parseCsvContent,
     parseSpreadsheetFile,
     autoSuggestColumnMapping,
+    buildAdmissionImportTemplateCsv,
+    buildAdmissionImportTemplateXlsx,
+    buildUnifiedStudentDirectory,
+    collectAdmissionPhoneReferences,
+    evaluateAdmissionImportRows,
     evaluateImportRows,
     buildImportErrorCsv,
     buildLeadImportTemplateCsv,
@@ -200,9 +205,10 @@ try {
       assert.equal(allPaths.includes(removedPath), false, `Removed path ${removedPath} must not exist`)
     }
     assert.equal(DESIGN_SYSTEM_NAV_META.path, "/design-system")
-    assert.equal(WAYTONE_CRM_SUBMENUS.length, 10)
+    assert.equal(WAYTONE_CRM_SUBMENUS.length, 11)
     assert.equal(resolveRouteMeta("/crm").title, "CRM Dashboard")
     assert.equal(resolveRouteMeta("/crm/leads").title, "All Leads")
+    assert.equal(resolveRouteMeta("/crm/students").title, "Students")
     assert.equal(resolveRouteMeta("/crm/faqs").title, "FAQ Management")
     assert.equal(resolveRouteMeta("/admin/users").title, "User & Role Management")
     assert.equal(resolveRouteMeta("/crm/import").title, "Import Leads")
@@ -541,11 +547,12 @@ try {
       "My Profile",
     ])
 
-    // Marketing Head exact 12-item sidebar & date filter math
+    // Marketing Head 13-item sidebar & date filter math
     const mhExpectedSidebar = [
       "Dashboard",
       "Team Management",
       "CRM Leads",
+      "Students",
       "Lead Assignment",
       "Work Assignment",
       "Call Tracking",
@@ -1980,6 +1987,133 @@ try {
     assert.equal(postProcSummary.admissionRate, 25)
     assert.equal(postProcSummary.lostLeads.map((l) => l.id).join(","), "pp2")
     assert.equal(postProcSummary.admissionLeads.map((l) => l.id).join(","), "pp3")
+
+    // Unified Students Directory + Bulk Admission Validation + New Lead Upload Already-Admission Dedup
+    const sampleStudentsLeads = [
+      {
+        id: "st_won_1",
+        studentId: "stu_won_1",
+        leadName: "Fathima S",
+        parentName: "Siddique",
+        primaryPhone: "9876543210",
+        normalizedPhone: "9876543210",
+        studentName: "Fathima S",
+        gradeClass: "12th",
+        courseInterested: "Plus Two Tuition",
+        assignedToName: "Rahmath",
+        stageName: "Admission",
+        status: "Converted",
+        latestCallOutcome: "",
+        notes: "",
+        createdAt: "2027-01-01T09:00:00Z",
+        updatedAt: "2027-01-01T10:00:00Z",
+      },
+      {
+        id: "st_already_1",
+        studentId: null,
+        leadName: "Nihal K",
+        parentName: "Karim",
+        primaryPhone: "9123456789",
+        normalizedPhone: "9123456789",
+        studentName: "Nihal K",
+        gradeClass: "10th",
+        courseInterested: "SSLC",
+        assignedToName: "Archana",
+        stageName: "Already Admission Done",
+        status: "Converted",
+        latestCallOutcome: "Already Admission Done",
+        notes: "Joined last semester",
+        createdAt: "2027-01-01T09:00:00Z",
+        updatedAt: "2027-01-01T10:00:00Z",
+      },
+    ]
+    const sampleAdmissions = [
+      {
+        id: "adm_rec_1",
+        leadId: "st_won_1",
+        counsellorId: "u1",
+        counsellorName: "Rahmath",
+        studentName: "Fathima S",
+        parentName: "Siddique",
+        packageName: "Plus Two Tuition",
+        packageAmount: 20000,
+        paidAmount: 15000,
+        balanceAmount: 5000,
+        paymentDate: "2027-01-01",
+        paymentMode: "UPI",
+        transactionReference: "TXN99",
+        admissionNotes: "[INV-META phone=9876543210 gross=22000 discount=2000]",
+        confirmedAt: "2027-01-01T10:00:00Z",
+      },
+    ]
+    const sampleCurrentStudents = [
+      {
+        id: "cur_1",
+        companyId: "c1",
+        contactId: "con_1",
+        studentName: "Diya M",
+        parentName: "Manoj",
+        phone: "9988776655",
+        normalizedPhone: "9988776655",
+        gradeClass: "8th · Foundation",
+        status: "Admitted",
+        createdAt: "2027-01-01T08:00:00Z",
+        updatedAt: "2027-01-01T08:00:00Z",
+      },
+    ]
+    const unifiedStudents = buildUnifiedStudentDirectory({
+      leads: sampleStudentsLeads,
+      admissionRecords: sampleAdmissions,
+      currentStudents: sampleCurrentStudents,
+    })
+    assert.deepEqual(
+      unifiedStudents.map((s) => `${s.kind}:${s.normalizedPhone}`).sort(),
+      [
+        "already_admission:9123456789",
+        "current_student:9988776655",
+        "new_admission:9876543210",
+      ],
+    )
+    assert.equal(unifiedStudents.find((s) => s.normalizedPhone === "9876543210")?.discountAmount, 2000)
+
+    const admRefs = collectAdmissionPhoneReferences({
+      leads: sampleStudentsLeads,
+      admissionRecords: sampleAdmissions,
+      currentStudents: sampleCurrentStudents,
+    })
+    const newLeadUploadCheck = evaluateImportRows({
+      rows: [
+        { "Phone Number": "+91 99887 76655", "Student Name": "Diya Repeat" }, // Current Student -> duplicate/skip
+        { "Phone Number": "9123456789", "Student Name": "Nihal Repeat" }, // Already Admission Done -> duplicate/skip
+        { "Phone Number": "9447001122", "Student Name": "Fresh Lead" }, // Brand new lead
+      ],
+      mapping: { "Phone Number": "primaryPhone", "Student Name": "studentName" },
+      existingLeads: [],
+      existingAdmissionPhones: admRefs,
+    })
+    assert.equal(newLeadUploadCheck[0].bucket, "duplicate")
+    assert.equal(newLeadUploadCheck[0].duplicateResolution, "skip")
+    assert.equal(newLeadUploadCheck[0].existingDuplicateMatches[0]?.matchSource, "current_student")
+    assert.equal(newLeadUploadCheck[1].bucket, "duplicate")
+    assert.equal(newLeadUploadCheck[1].duplicateResolution, "skip")
+    assert.equal(newLeadUploadCheck[1].existingDuplicateMatches[0]?.matchSource, "already_admission")
+    assert.equal(newLeadUploadCheck[2].bucket, "new")
+
+    const bulkAdmEval = evaluateAdmissionImportRows({
+      rows: [
+        { "Phone Number": "9988776655", "Student Name": "Diya M" }, // Already in Current Students -> duplicate
+        { "Phone Number": "9001122334", "Student Name": "Rohan R", "Course / Batch": "10th Batch" }, // Valid new
+        { "Phone Number": "9001122334", "Student Name": "Rohan R Dup" }, // In-file duplicate
+        { "Phone Number": "12345", "Student Name": "Bad Phone" }, // Invalid
+      ],
+      existingAdmissionPhones: admRefs,
+    })
+    assert.equal(bulkAdmEval[0].bucket, "duplicate")
+    assert.equal(bulkAdmEval[1].bucket, "new")
+    assert.equal(bulkAdmEval[2].bucket, "duplicate")
+    assert.equal(bulkAdmEval[3].bucket, "invalid")
+    assert.ok(buildAdmissionImportTemplateCsv({ includeSampleRow: true }).includes("Course / Batch"))
+    assert.ok(buildAdmissionImportTemplateXlsx({ includeSampleRow: false }).byteLength > 100)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

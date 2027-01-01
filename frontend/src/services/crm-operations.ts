@@ -5,6 +5,7 @@ import type {
   CrmAvailableDemoBookedStudent,
   CrmAvailableUnassignedLead,
   CrmCallLogRecord,
+  CrmCurrentStudentRecord,
   CrmDemoBookingRecord,
   CrmDemoMentorLeaderboardEntry,
   CrmDemoReportHistoryRecord,
@@ -12,6 +13,7 @@ import type {
   CrmDemoReportRecord,
   CrmDemoStatusHistoryRecord,
   CrmEmployeeOption,
+  CrmEvaluatedAdmissionImportRow,
   CrmFaqQuestionRecord,
   CrmFaqRecord,
   CrmLeadAcquisitionCostRecord,
@@ -46,6 +48,7 @@ import type {
 import {
   getTodayIstIso,
   isLeadGrabLockedForUser,
+  resolveLeadCanonicalStage,
   resolveWaytoneRoleFromDbName,
   toIstDateIso,
   WAYTONE_ROLE_DB_NAMES,
@@ -53,6 +56,7 @@ import {
   type CounsellorOverallScoreboardRow,
   type CounsellorRankingCriterion,
 } from "@/utils";
+import { changeWaytoneLeadStage } from "./crm";
 import { supabase } from "./supabase";
 
 export interface CrmCallStatsSummary {
@@ -2428,4 +2432,200 @@ export async function updateTeamChatMessageStatus(params: {
   }
 
   return mapTeamChatRow(updRow as Record<string, unknown>);
+}
+
+export async function fetchCurrentInstituteStudents(
+  companyId: string,
+): Promise<CrmCurrentStudentRecord[]> {
+  if (!supabase || !companyId) return [];
+
+  const { data, error } = await supabase
+    .from("students")
+    .select(
+      "id, company_id, contact_id, student_name, grade_class, status, created_at, updated_at, contacts(id, contact_name, phone, normalized_phone)",
+    )
+    .eq("company_id", companyId)
+    .eq("status", "Admitted")
+    .order("created_at", { ascending: false });
+
+  if (error || !data) {
+    return [];
+  }
+
+  return (data as Array<Record<string, unknown>>).map((row) => {
+    const rawContact = Array.isArray(row.contacts) ? row.contacts[0] : row.contacts;
+    const contact = (rawContact && typeof rawContact === "object" ? rawContact : null) as Record<
+      string,
+      unknown
+    > | null;
+    const phone = String(contact?.phone ?? "").trim();
+    const normalizedPhone = String(contact?.normalized_phone ?? phone).trim();
+
+    return {
+      id: String(row.id),
+      companyId: String(row.company_id),
+      contactId: row.contact_id ? String(row.contact_id) : null,
+      studentName: String(row.student_name ?? "").trim(),
+      parentName: String(contact?.contact_name ?? "").trim(),
+      phone,
+      normalizedPhone,
+      gradeClass: String(row.grade_class ?? "").trim(),
+      status: String(row.status ?? "Admitted"),
+      createdAt: String(row.created_at ?? ""),
+      updatedAt: String(row.updated_at ?? ""),
+    };
+  });
+}
+
+export interface BulkCurrentStudentUploadResult {
+  readonly totalRows: number;
+  readonly importedCount: number;
+  readonly skippedDuplicateCount: number;
+  readonly failedCount: number;
+  readonly syncedExistingLeadCount: number;
+  readonly errorRows: Array<{ rowNumber: number; reason: string; raw: Record<string, string> }>;
+}
+
+export async function executeBulkCurrentStudentUpload(params: {
+  companyId: string;
+  rows: readonly CrmEvaluatedAdmissionImportRow[];
+  existingLeads: readonly CrmLeadRecord[];
+}): Promise<BulkCurrentStudentUploadResult> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const { data: userRes } = await supabase.auth.getUser();
+  const createdBy = userRes.user?.id ?? null;
+
+  const openLeadsByPhone = new Map<string, CrmLeadRecord[]>();
+  for (const lead of params.existingLeads) {
+    const key = (lead.normalizedPhone || lead.primaryPhone).replace(/\D/g, "").slice(-10);
+    if (!key) continue;
+    const canonical = resolveLeadCanonicalStage(lead);
+    if (
+      canonical === "Admission" ||
+      canonical === "Already Admission Done" ||
+      lead.status === "Lost"
+    ) {
+      continue;
+    }
+    const list = openLeadsByPhone.get(key) ?? [];
+    list.push(lead);
+    openLeadsByPhone.set(key, list);
+  }
+
+  let importedCount = 0;
+  let skippedDuplicateCount = 0;
+  let failedCount = 0;
+  let syncedExistingLeadCount = 0;
+  const errorRows: Array<{ rowNumber: number; reason: string; raw: Record<string, string> }> = [];
+
+  for (const row of params.rows) {
+    if (row.bucket === "invalid") {
+      failedCount += 1;
+      errorRows.push({
+        rowNumber: row.rowNumber,
+        reason: row.validationErrors.join(" "),
+        raw: row.raw,
+      });
+      continue;
+    }
+
+    if (row.bucket === "duplicate") {
+      skippedDuplicateCount += 1;
+      continue;
+    }
+
+    try {
+      const contactName = (row.parentName || row.studentName || `Student ${row.normalizedPhone}`).trim();
+      let contactId: string | null = null;
+
+      if (row.normalizedPhone) {
+        const { data: existingContacts } = await supabase
+          .from("contacts")
+          .select("id")
+          .eq("company_id", params.companyId)
+          .eq("normalized_phone", row.normalizedPhone)
+          .limit(1);
+        if (existingContacts && existingContacts.length > 0) {
+          contactId = String(existingContacts[0].id);
+        }
+      }
+
+      if (!contactId) {
+        const { data: insertedContact, error: contactErr } = await supabase
+          .from("contacts")
+          .insert({
+            company_id: params.companyId,
+            contact_name: contactName,
+            phone: row.phone,
+            whatsapp_number: row.phone,
+            contact_type: row.parentName ? "Parent" : "Individual",
+          })
+          .select("id")
+          .single();
+
+        if (contactErr || !insertedContact) {
+          throw new Error(contactErr?.message ?? "Failed to save contact phone number.");
+        }
+        contactId = String(insertedContact.id);
+      }
+
+      const detailParts = [
+        row.courseOrBatch,
+        row.gradeClass,
+        row.feesPaid ? `Paid: ${row.feesPaid}` : "",
+        row.notes,
+      ]
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      const { error: studentErr } = await supabase.from("students").insert({
+        company_id: params.companyId,
+        contact_id: contactId,
+        student_name: row.studentName.trim() || contactName,
+        grade_class: detailParts.join(" · "),
+        status: "Admitted",
+        created_by: createdBy,
+      });
+
+      if (studentErr) {
+        throw new Error(studentErr.message);
+      }
+
+      importedCount += 1;
+
+      const matchingOpenLeads = openLeadsByPhone.get(row.normalizedPhone) ?? [];
+      for (const lead of matchingOpenLeads) {
+        try {
+          await changeWaytoneLeadStage(
+            params.companyId,
+            lead.id,
+            "name:Already Admission Done",
+            "Verified via Bulk Current Student / Already Admission Upload",
+          );
+          syncedExistingLeadCount += 1;
+        } catch {
+          // Non-fatal: new lead upload still blocks duplicates against public.students
+        }
+      }
+    } catch (err) {
+      failedCount += 1;
+      errorRows.push({
+        rowNumber: row.rowNumber,
+        reason: err instanceof Error ? err.message : "Database insertion failed.",
+        raw: row.raw,
+      });
+    }
+  }
+
+  return {
+    totalRows: params.rows.length,
+    importedCount,
+    skippedDuplicateCount,
+    failedCount,
+    syncedExistingLeadCount,
+    errorRows,
+  };
 }

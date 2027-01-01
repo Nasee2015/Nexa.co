@@ -4,6 +4,10 @@ export {
   type AdmissionInvoiceModalProps,
 } from "./AdmissionInvoiceModal";
 export {
+  BulkAdmissionUploadModal,
+  type BulkAdmissionUploadModalProps,
+} from "./BulkAdmissionUploadModal";
+export {
   CeoOverviewCurvedGraphCard,
   type CeoOverviewCurvedGraphCardProps,
 } from "./CeoOverviewCurvedGraphCard";

@@ -119,6 +119,15 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     allowedRoles: ["ceo", "marketing_manager"],
   },
   {
+    key: "crm-students",
+    label: "Students",
+    path: "/crm/students",
+    icon: GraduationCap,
+    description:
+      "Already Admission Done students, New Admission Won students, Current Students Data, and Bulk Admission upload.",
+    allowedRoles: ["ceo", "marketing_manager"],
+  },
+  {
     key: "crm-faqs",
     label: "FAQ Management",
     path: "/crm/faqs",
@@ -231,6 +240,14 @@ export const MARKETING_HEAD_NAV_ITEMS: NavItemConfig[] = [
     path: "/marketing/leads",
     icon: ListFilter,
     description: "Add and monitor enquiries within your sales team.",
+  },
+  {
+    key: "mh-students",
+    label: "Students",
+    path: "/crm/students",
+    icon: GraduationCap,
+    description:
+      "Already Admission Done, New Admission Won, and Current Students Data with bulk upload verification.",
   },
   {
     key: "mh-lead-assignment",

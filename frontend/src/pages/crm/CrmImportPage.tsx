@@ -13,12 +13,41 @@ import {
 } from "@/components";
 import { useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import { CrmHeaderBar, LeadBulkImportWizard } from "@/modules/crm";
-import type { CrmImportJobRecord } from "@/types";
-import { formatDateTime } from "@/utils";
+import { fetchCrmAdmissionRecords, fetchCurrentInstituteStudents } from "@/services";
+import type { CrmAdmissionRecord, CrmCurrentStudentRecord, CrmImportJobRecord } from "@/types";
+import { collectAdmissionPhoneReferences, formatDateTime } from "@/utils";
 
 export const CrmImportPage: React.FC = () => {
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
   const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
+  const [currentStudents, setCurrentStudents] = React.useState<CrmCurrentStudentRecord[]>([]);
+  const [admissionRecords, setAdmissionRecords] = React.useState<CrmAdmissionRecord[]>([]);
+
+  React.useEffect(() => {
+    if (!workspace.companyId) return;
+    let active = true;
+    void Promise.all([
+      fetchCurrentInstituteStudents(workspace.companyId),
+      fetchCrmAdmissionRecords(workspace.companyId, workspace.employees),
+    ]).then(([students, admissions]) => {
+      if (!active) return;
+      setCurrentStudents(students);
+      setAdmissionRecords(admissions);
+    });
+    return () => {
+      active = false;
+    };
+  }, [workspace.companyId, workspace.employees]);
+
+  const existingAdmissionPhones = React.useMemo(
+    () =>
+      collectAdmissionPhoneReferences({
+        leads: workspace.leads,
+        currentStudents,
+        admissionRecords,
+      }),
+    [admissionRecords, currentStudents, workspace.leads],
+  );
   const isInitialLoading =
     isLoading &&
     !workspace.schemaReady &&
@@ -73,6 +102,7 @@ export const CrmImportPage: React.FC = () => {
             isAuthenticated={workspace.isAuthenticated}
             roleKey={workspace.roleKey}
             existingLeads={workspace.leads}
+            existingAdmissionPhones={existingAdmissionPhones}
             sources={workspace.sources}
             employees={workspace.employees}
             staffDirectory={roleOps.staffDirectory}

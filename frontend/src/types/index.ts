@@ -49,12 +49,15 @@ export type {
 } from "./common";
 export { WAYTONE_CRM_STAGE_NAMES, WAYTONE_SUGGESTED_SOURCE_NAMES } from "./crm";
 export type {
+  CrmAdmissionPhoneReference,
   CrmAssignmentHistoryItem,
   CrmAssignmentType,
   CrmBatchImportResult,
+  CrmCurrentStudentRecord,
   CrmDashboardMetrics,
   CrmDuplicateMatch,
   CrmEmployeeOption,
+  CrmEvaluatedAdmissionImportRow,
   CrmEvaluatedImportRow,
   CrmFollowupItem,
   CrmFollowupStatus,
@@ -73,6 +76,7 @@ export type {
   CrmPipelineStage,
   CrmRoleKey,
   CrmStageHistoryItem,
+  CrmUnifiedStudentEntry,
   CrmWorkspaceSnapshot,
   TeamChatMessageRecord,
   TeamChatMessageType,
