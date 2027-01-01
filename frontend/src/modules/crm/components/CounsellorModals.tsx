@@ -1,5 +1,16 @@
 import * as React from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Layers, Lock, PhoneCall, Receipt, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Lock,
+  PhoneCall,
+  Receipt,
+  Sparkles,
+  Unlock,
+} from "lucide-react";
 import {
   Button,
   DatePickerField,
@@ -171,7 +182,7 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
             Grab Next 10 Leads by Lead Source
           </ModalTitle>
           <ModalDescription>
-            Select a Lead Source below to grab up to 10 unassigned leads into your account. Protected batches reserved for other counsellors show a Lock icon.
+            Available Lead Sources with Lock / Unlock status are shown below. Click the Grab button beside any unlocked source to claim up to 10 leads.
           </ModalDescription>
         </ModalHeader>
 
@@ -201,14 +212,27 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         {isFullyLocked ? (
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
-                        ) : null}
+                          <span
+                            title="Locked — restricted to selected Academic Counsellors"
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-slate-100 text-slate-600"
+                          >
+                            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                        ) : (
+                          <span
+                            title="Unlocked — open to grab leads"
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 text-emerald-700"
+                          >
+                            <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                        )}
                         <span className="text-sm font-bold text-foreground">
                           {bucket.sourceName}
                         </span>
                         {bucket.availableCount > 0 ? (
-                          <span className="rounded-full border border-primary/25 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
-                            {bucket.availableCount} available
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 tabular-nums">
+                            <Unlock className="h-3 w-3" aria-hidden="true" />
+                            Unlocked · {bucket.availableCount} available
                           </span>
                         ) : null}
                         {bucket.lockedCount > 0 ? (
@@ -217,18 +241,13 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
                             className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums"
                           >
                             <Lock className="h-3 w-3" aria-hidden="true" />
-                            {bucket.lockedCount} protected
+                            Locked · {bucket.lockedCount} protected
                           </span>
                         ) : null}
                       </div>
                       {isFullyLocked ? (
-                        <p className="mt-0.5 text-[11px] text-slate-500">
+                        <p className="mt-0.5 pl-8 text-[11px] text-slate-500">
                           Protected data — grab access is restricted to selected Academic Counsellors.
-                        </p>
-                      ) : bucket.courseNames.length > 0 ? (
-                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                          Courses: {bucket.courseNames.slice(0, 4).join(" · ")}
-                          {bucket.courseNames.length > 4 ? ` +${bucket.courseNames.length - 4} more` : ""}
                         </p>
                       ) : null}
                     </div>

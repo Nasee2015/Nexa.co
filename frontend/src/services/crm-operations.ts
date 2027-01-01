@@ -1031,7 +1031,7 @@ export async function fetchCrmInteractionNotes(
 
 export async function fetchAvailableUnassignedLeads(
   companyId: string,
-  limit = 100,
+  limit = 5000,
 ): Promise<CrmAvailableUnassignedLead[]> {
   if (!supabase) return [];
 

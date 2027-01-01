@@ -175,7 +175,7 @@ export function useCounsellorData() {
 
     let cancelled = false;
     Promise.all([
-      fetchAvailableUnassignedLeads(companyId, 200),
+      fetchAvailableUnassignedLeads(companyId, 5000),
       fetchCrmCallLogs(companyId, workspace.employees),
       fetchDemoReports(companyId),
       fetchCrmPackages(companyId),
