@@ -1,4 +1,9 @@
 export {
+  AdmissionInvoiceModal,
+  AdmissionInvoiceView,
+  type AdmissionInvoiceModalProps,
+} from "./AdmissionInvoiceModal";
+export {
   CeoOverviewCurvedGraphCard,
   type CeoOverviewCurvedGraphCardProps,
 } from "./CeoOverviewCurvedGraphCard";

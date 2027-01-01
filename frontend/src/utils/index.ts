@@ -1,4 +1,13 @@
 export {
+  buildAdmissionInvoiceHtml,
+  buildAdmissionNotesWithInvoiceMeta,
+  calculateAdmissionFeeSummary,
+  formatAdmissionInvoiceNumber,
+  parseAdmissionInvoiceMeta,
+  type AdmissionFeeCalculation,
+  type AdmissionInvoiceData,
+} from "./admission-invoice";
+export {
   hasAuthRolePermission,
   mapAuthRoleToCrmRoleKey,
   resolveStaffDashboardPath,

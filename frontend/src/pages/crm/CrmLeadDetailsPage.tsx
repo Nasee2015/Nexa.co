@@ -7,6 +7,7 @@ import {
   History,
   IndianRupee,
   MessageSquarePlus,
+  Receipt,
   Trash2,
   UserCheck,
   XCircle,
@@ -37,6 +38,8 @@ import {
 } from "@/components";
 import { toast, useAuth, useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import {
+  AdmissionInvoiceModal,
+  ConfirmAdmissionModal,
   LeadDeleteRequestModal,
   LeadFormModal,
   ScheduleDemoModal,
@@ -45,6 +48,7 @@ import {
 import {
   addWaytoneLeadNote,
   changeWaytoneLeadStage,
+  fetchCrmPackages,
   fetchLeadAcquisitionCosts,
   fetchLeadCostAuditHistory,
   fetchWaytoneLeadDetails,
@@ -58,10 +62,13 @@ import {
   type CrmInteractionItem,
   type CrmLeadAcquisitionCostRecord,
   type CrmLeadCostAuditRecord,
+  type CrmPackageOption,
   type CrmStageHistoryItem,
 } from "@/types";
 import {
   OTHER_LOSS_REASON_VALUE,
+  calculateAdmissionFeeSummary,
+  formatAdmissionInvoiceNumber,
   formatCurrencyINR,
   formatDate,
   formatDateTime,
@@ -71,8 +78,10 @@ import {
   hasCrmPermission,
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
+  parseAdmissionInvoiceMeta,
   shouldHideNotInterestedOption,
   WAYTONE_CALL_OUTCOME_STATUSES,
+  type AdmissionInvoiceData,
 } from "@/utils";
 import { LostReasonSelector } from "@/modules/crm/components/LostReasonSelector";
 import { createOrGetLeadLossReason } from "@/services";
@@ -122,6 +131,9 @@ export const CrmLeadDetailsPage: React.FC = () => {
   const [isReassignOpen, setIsReassignOpen] = React.useState(false);
   const [assigneeId, setAssigneeId] = React.useState("");
   const [isDemoOpen, setIsDemoOpen] = React.useState(false);
+  const [isAdmissionOpen, setIsAdmissionOpen] = React.useState(false);
+  const [packages, setPackages] = React.useState<CrmPackageOption[]>([]);
+  const [invoiceTarget, setInvoiceTarget] = React.useState<AdmissionInvoiceData | null>(null);
   const [isLostOpen, setIsLostOpen] = React.useState(false);
   const [lostTargetStageId, setLostTargetStageId] = React.useState("");
   const [lostTargetStatusLabel, setLostTargetStatusLabel] = React.useState("Lost");
@@ -146,7 +158,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
 
     async function fetchDetails() {
       try {
-        const [details, costs, costAudits] = await Promise.all([
+        const [details, costs, costAudits, pkgRows] = await Promise.all([
           fetchWaytoneLeadDetails(
             workspace.companyId!,
             leadId,
@@ -155,6 +167,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
           ),
           fetchLeadAcquisitionCosts(workspace.companyId!, workspace.employees, leadId),
           fetchLeadCostAuditHistory(workspace.companyId!, leadId, workspace.employees),
+          fetchCrmPackages(workspace.companyId!),
         ]);
         if (!isCancelled) {
           setInteractions(details.interactions);
@@ -162,6 +175,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
           setAssignmentHistory(details.assignmentHistory);
           setAcquisitionCost(costs[0] ?? null);
           setCostAuditLogs(costAudits);
+          setPackages(pkgRows);
         }
       } finally {
         if (!isCancelled) {
@@ -375,6 +389,11 @@ export const CrmLeadDetailsPage: React.FC = () => {
       return;
     }
 
+    if (targetStageObj?.isWonStage || targetNameLower === "admission" || targetNameLower === "admission won") {
+      setIsAdmissionOpen(true);
+      return;
+    }
+
     if (
       (lostStage && selectedValue === lostStage.id) ||
       targetNameLower === "not interested"
@@ -443,6 +462,46 @@ export const CrmLeadDetailsPage: React.FC = () => {
               >
                 <UserCheck className="h-4 w-4" aria-hidden="true" />
                 Reassign Lead
+              </Button>
+            ) : null}
+            {lead.status === "Converted" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const adm = roleOps.admissions.find((a) => a.leadId === lead.id);
+                  const meta = parseAdmissionInvoiceMeta(adm?.admissionNotes);
+                  const calc = calculateAdmissionFeeSummary({
+                    packageAmount: meta.grossPackageAmount ?? adm?.packageAmount ?? 0,
+                    discountAmount: meta.discountAmount ?? 0,
+                    feesPaid: adm?.paidAmount ?? 0,
+                  });
+                  setInvoiceTarget({
+                    invoiceNumber: formatAdmissionInvoiceNumber(
+                      adm?.id ?? lead.id,
+                      adm?.paymentDate ?? getTodayIstIso(),
+                    ),
+                    admissionId: adm?.id,
+                    studentName: adm?.studentName || lead.studentName || lead.leadName,
+                    phoneNumber: meta.phoneNumber || lead.primaryPhone,
+                    parentName: adm?.parentName || lead.parentName,
+                    packageName: adm?.packageName || lead.courseInterested || "Course Admission",
+                    packageAmount: calc.packageAmount,
+                    discountAmount: calc.discountAmount,
+                    netPayableAmount: calc.netPayableAmount,
+                    feesPaid: calc.feesPaid,
+                    balanceAmount: calc.balanceAmount,
+                    paymentDate: adm?.paymentDate || getTodayIstIso(),
+                    paymentMode: adm?.paymentMode || "UPI",
+                    transactionReference: adm?.transactionReference,
+                    notes: meta.cleanNotes,
+                    counsellorName: adm?.counsellorName || lead.assignedToName,
+                  });
+                }}
+              >
+                <Receipt className="h-4 w-4 text-primary" aria-hidden="true" />
+                Get Invoice
               </Button>
             ) : null}
             {wonStage && lead.status !== "Converted" ? (
@@ -1029,6 +1088,23 @@ export const CrmLeadDetailsPage: React.FC = () => {
           />
         </FormSection>
       </RecordFormModal>
+
+      <ConfirmAdmissionModal
+        lead={isAdmissionOpen ? lead : null}
+        companyId={workspace.companyId}
+        packages={packages}
+        onOpenChange={setIsAdmissionOpen}
+        onConfirmed={() => {
+          refresh();
+          roleOps.refresh();
+          void loadHistory();
+        }}
+      />
+
+      <AdmissionInvoiceModal
+        invoice={invoiceTarget}
+        onOpenChange={(o) => !o && setInvoiceTarget(null)}
+      />
 
       <LeadDeleteRequestModal
         lead={isDeleteOpen ? lead : null}

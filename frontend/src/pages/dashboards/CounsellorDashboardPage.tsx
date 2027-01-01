@@ -12,6 +12,7 @@ import {
   MessageSquarePlus,
   PhoneCall,
   Plus,
+  Receipt,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -48,6 +49,7 @@ import {
 } from "@/components";
 import { toast, useCounsellorData } from "@/hooks";
 import {
+  AdmissionInvoiceModal,
   CompactLeadCard,
   CompleteFollowupModal,
   ConfirmAdmissionModal,
@@ -88,7 +90,9 @@ import {
 } from "@/types";
 import {
   buildCounsellorTodayReportText,
+  calculateAdmissionFeeSummary,
   cn,
+  formatAdmissionInvoiceNumber,
   formatCurrencyINR,
   formatDate,
   formatDateTime,
@@ -99,6 +103,7 @@ import {
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   OTHER_LOSS_REASON_VALUE,
+  parseAdmissionInvoiceMeta,
   resolveLeadCanonicalStage,
   resolveLeadStageGroup,
   shouldHideNotInterestedOption,
@@ -106,6 +111,7 @@ import {
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_THREE_STAGE_GROUPS,
+  type AdmissionInvoiceData,
   type CounsellorOverviewMetricKey,
   type CounsellorOverviewPeriodKey,
 } from "@/utils";
@@ -228,6 +234,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
   const [callLead, setCallLead] = React.useState<CrmLeadRecord | null>(null);
   const [waLead, setWaLead] = React.useState<CrmLeadRecord | null>(null);
   const [deleteLeadTarget, setDeleteLeadTarget] = React.useState<CrmLeadRecord | null>(null);
+  const [invoiceTarget, setInvoiceTarget] = React.useState<AdmissionInvoiceData | null>(null);
   const [demoLeadTarget, setDemoLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [admissionLeadTarget, setAdmissionLeadTarget] = React.useState<CrmLeadRecord | null>(null);
   const [lostLeadTarget, setLostLeadTarget] = React.useState<CrmLeadRecord | null>(null);
@@ -741,15 +748,40 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     {
       key: "student",
       header: "Student & Parent",
-      cell: (r) => (
-        <div>
-          <p className="font-medium text-foreground">{r.studentName}</p>
-          <p className="text-xs text-muted-foreground">{r.parentName || "—"}</p>
-        </div>
-      ),
+      cell: (r) => {
+        const meta = parseAdmissionInvoiceMeta(r.admissionNotes);
+        const leadPhone =
+          meta.phoneNumber ||
+          data.workspace.leads.find((l) => l.id === r.leadId)?.primaryPhone ||
+          "";
+        return (
+          <div>
+            <p className="font-medium text-foreground">{r.studentName}</p>
+            <p className="text-xs text-muted-foreground">
+              {leadPhone ? formatPhoneNumber(leadPhone) : r.parentName || "—"}
+            </p>
+          </div>
+        );
+      },
     },
     { key: "package", header: "Course / Package", cell: (r) => r.packageName },
-    { key: "amount", header: "Package Fee", cell: (r) => formatCurrencyINR(r.packageAmount) },
+    {
+      key: "amount",
+      header: "Package Fee",
+      cell: (r) => {
+        const meta = parseAdmissionInvoiceMeta(r.admissionNotes);
+        const gross = meta.grossPackageAmount ?? r.packageAmount;
+        const disc = meta.discountAmount ?? 0;
+        return (
+          <div>
+            <span>{formatCurrencyINR(gross)}</span>
+            {disc > 0 ? (
+              <p className="text-[10px] text-amber-700">Disc: -{formatCurrencyINR(disc)}</p>
+            ) : null}
+          </div>
+        );
+      },
+    },
     { key: "paid", header: "Paid", cell: (r) => formatCurrencyINR(r.paidAmount) },
     {
       key: "balance",
@@ -761,6 +793,50 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
       ),
     },
     { key: "mode", header: "Payment Mode", cell: (r) => `${r.paymentMode} · ${formatDate(r.paymentDate)}` },
+    {
+      key: "invoice",
+      header: "Invoice",
+      cell: (r) => (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1 px-2 text-xs"
+          onClick={() => {
+            const meta = parseAdmissionInvoiceMeta(r.admissionNotes);
+            const matchedLead = data.workspace.leads.find((l) => l.id === r.leadId);
+            const grossPackage = meta.grossPackageAmount ?? r.packageAmount;
+            const discountAmount = meta.discountAmount ?? 0;
+            const calc = calculateAdmissionFeeSummary({
+              packageAmount: grossPackage,
+              discountAmount,
+              feesPaid: r.paidAmount,
+            });
+            setInvoiceTarget({
+              invoiceNumber: formatAdmissionInvoiceNumber(r.id, r.paymentDate),
+              admissionId: r.id,
+              studentName: r.studentName,
+              phoneNumber: meta.phoneNumber || matchedLead?.primaryPhone || "",
+              parentName: r.parentName,
+              packageName: r.packageName,
+              packageAmount: calc.packageAmount,
+              discountAmount: calc.discountAmount,
+              netPayableAmount: calc.netPayableAmount,
+              feesPaid: calc.feesPaid,
+              balanceAmount: calc.balanceAmount,
+              paymentDate: r.paymentDate,
+              paymentMode: r.paymentMode,
+              transactionReference: r.transactionReference,
+              notes: meta.cleanNotes,
+              counsellorName: r.counsellorName,
+            });
+          }}
+        >
+          <Receipt className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          Get Invoice
+        </Button>
+      ),
+    },
   ];
 
   const ledgerColumns: DataTableColumn<CrmPointTransactionRecord>[] = [
@@ -2312,6 +2388,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         packages={data.packages}
         onOpenChange={(o) => !o && setAdmissionLeadTarget(null)}
         onConfirmed={data.refreshAll}
+      />
+
+      <AdmissionInvoiceModal
+        invoice={invoiceTarget}
+        onOpenChange={(o) => !o && setInvoiceTarget(null)}
       />
 
       <ScheduleFollowupModal

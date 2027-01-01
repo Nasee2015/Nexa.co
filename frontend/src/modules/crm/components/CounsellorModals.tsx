@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Layers, PhoneCall, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Layers, PhoneCall, Receipt, Sparkles } from "lucide-react";
 import {
   Button,
   DatePickerField,
@@ -35,6 +35,7 @@ import {
 } from "@/services";
 import { CUSTOM_SOURCE_VALUE, LeadSourceSelectField } from "./LeadSourceSelectField";
 import { LostReasonSelector } from "./LostReasonSelector";
+import { AdmissionInvoiceView } from "./AdmissionInvoiceModal";
 import {
   WAYTONE_CRM_STAGE_NAMES,
   type CrmAdmissionPaymentMode,
@@ -47,6 +48,9 @@ import {
   type StaffAccountRecord,
 } from "@/types";
 import {
+  buildAdmissionNotesWithInvoiceMeta,
+  calculateAdmissionFeeSummary,
+  formatAdmissionInvoiceNumber,
   formatCurrencyINR,
   formatDateTime,
   formatLeadStatusOptionLabel,
@@ -62,6 +66,7 @@ import {
   validateAndNormalizeIndianMobile,
   validateRequired,
   WAYTONE_CALL_OUTCOME_STATUSES,
+  type AdmissionInvoiceData,
 } from "@/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -1233,13 +1238,17 @@ const ConfirmAdmissionFormBody: React.FC<{
 }> = ({ lead, companyId, packages, onClose, onConfirmed }) => {
   const firstPkg = packages[0];
   const [studentName, setStudentName] = React.useState(lead.studentName || lead.leadName);
-  const [parentName, setParentName] = React.useState(lead.parentName);
+  const [phoneNumber, setPhoneNumber] = React.useState(lead.primaryPhone || "");
+  const [parentName, setParentName] = React.useState(lead.parentName || "");
   const [selectedPkgId, setSelectedPkgId] = React.useState(firstPkg ? firstPkg.id : "custom");
-  const [customPackageName, setCustomPackageName] = React.useState(firstPkg ? firstPkg.name : "");
-  const [packageAmount, setPackageAmount] = React.useState(
-    firstPkg ? String(firstPkg.defaultAmount) : "0",
+  const [customPackageName, setCustomPackageName] = React.useState(
+    firstPkg ? firstPkg.name : lead.courseInterested || "Course Admission",
   );
-  const [paidAmount, setPaidAmount] = React.useState("0");
+  const [packageAmount, setPackageAmount] = React.useState(
+    firstPkg ? String(firstPkg.defaultAmount) : "",
+  );
+  const [paidAmount, setPaidAmount] = React.useState("");
+  const [discountAmount, setDiscountAmount] = React.useState("0");
   const [paymentDate, setPaymentDate] = React.useState(() => getTodayIstIso());
   const [paymentMode, setPaymentMode] = React.useState<CrmAdmissionPaymentMode>("UPI");
   const [txRef, setTxRef] = React.useState("");
@@ -1250,17 +1259,23 @@ const ConfirmAdmissionFormBody: React.FC<{
   const [costRecordedDate, setCostRecordedDate] = React.useState(() =>
     getTodayIstIso(),
   );
+  const [confirmedInvoice, setConfirmedInvoice] = React.useState<AdmissionInvoiceData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const numericPkgAmount = Number(packageAmount) || 0;
+  const numericDiscountAmount = Number(discountAmount) || 0;
   const numericPaidAmount = Number(paidAmount) || 0;
-  const balanceAmount = Math.max(0, numericPkgAmount - numericPaidAmount);
+  const feeSummary = calculateAdmissionFeeSummary({
+    packageAmount: numericPkgAmount,
+    discountAmount: numericDiscountAmount,
+    feesPaid: numericPaidAmount,
+  });
 
   const handlePackageSelect = (val: string) => {
     setSelectedPkgId(val);
     if (val === "custom") {
-      setCustomPackageName("");
+      setCustomPackageName(lead.courseInterested || "Course Admission");
       return;
     }
     const found = packages.find((p) => p.id === val);
@@ -1276,20 +1291,33 @@ const ConfirmAdmissionFormBody: React.FC<{
 
     const reqErr =
       validateRequired("Student Name")(studentName) ||
-      validateRequired("Parent Name")(parentName) ||
-      validateRequired("Selected Package")(customPackageName) ||
+      validateRequired("Phone Number")(phoneNumber) ||
       validateRequired("Payment Date")(paymentDate);
 
     if (reqErr) {
       setError(reqErr);
       return;
     }
-    if (numericPkgAmount <= 0) {
+    const phoneDigits = phoneNumber.replace(/\D/g, "");
+    if (phoneDigits.length < 8) {
+      setError("Please enter a valid Phone Number.");
+      return;
+    }
+    if (!Number.isFinite(numericPkgAmount) || numericPkgAmount <= 0) {
       setError("Package Amount must be greater than 0.");
       return;
     }
-    if (numericPaidAmount < 0 || numericPaidAmount > numericPkgAmount) {
-      setError("Paid Amount must be between 0 and Package Amount.");
+    if (!Number.isFinite(numericDiscountAmount) || numericDiscountAmount < 0 || numericDiscountAmount > numericPkgAmount) {
+      setError("Discount Amount must be between ₹0 and Package Amount.");
+      return;
+    }
+    if (
+      paidAmount.trim() === "" ||
+      !Number.isFinite(numericPaidAmount) ||
+      numericPaidAmount < 0 ||
+      numericPaidAmount > feeSummary.netPayableAmount
+    ) {
+      setError("Fees Paid must be between ₹0 and Net Payable Amount (Package Amount - Discount).");
       return;
     }
 
@@ -1302,31 +1330,54 @@ const ConfirmAdmissionFormBody: React.FC<{
       }
     }
 
+    const effectivePkgName = customPackageName.trim() || lead.courseInterested || "Course Admission";
+    const encodedNotes = buildAdmissionNotesWithInvoiceMeta({
+      userNotes: notes,
+      phoneNumber: phoneNumber.trim(),
+      grossPackageAmount: feeSummary.packageAmount,
+      discountAmount: feeSummary.discountAmount,
+    });
+
     setIsSubmitting(true);
     setError(null);
     try {
-      await confirmCounsellorAdmission({
+      const admissionId = await confirmCounsellorAdmission({
         companyId,
         leadId: lead.id,
         studentName: studentName.trim(),
         parentName: parentName.trim(),
         packageId: selectedPkgId !== "custom" ? selectedPkgId : null,
-        packageName: customPackageName.trim(),
-        packageAmount: numericPkgAmount,
-        paidAmount: numericPaidAmount,
+        packageName: effectivePkgName,
+        packageAmount: feeSummary.netPayableAmount,
+        paidAmount: feeSummary.feesPaid,
         paymentDate,
         paymentMode,
         transactionReference: txRef.trim(),
-        admissionNotes: notes.trim(),
+        admissionNotes: encodedNotes,
         costAmount: parsedCost,
         costCategory: parsedCost !== null ? costCategory.trim() : "",
         costDescription: parsedCost !== null ? costDescription.trim() : "",
         costRecordedDate: parsedCost !== null ? costRecordedDate : "",
       });
-      toast.success(
-        "Admission confirmed! Counsellor (+5) and Demo Mentor (+10, if demo completed) points processed.",
-      );
-      onClose();
+      toast.success("Admission confirmed! Your invoice is ready below.");
+      setConfirmedInvoice({
+        invoiceNumber: formatAdmissionInvoiceNumber(admissionId, paymentDate),
+        admissionId,
+        studentName: studentName.trim(),
+        phoneNumber: phoneNumber.trim(),
+        parentName: parentName.trim(),
+        packageName: effectivePkgName,
+        packageAmount: feeSummary.packageAmount,
+        discountAmount: feeSummary.discountAmount,
+        netPayableAmount: feeSummary.netPayableAmount,
+        feesPaid: feeSummary.feesPaid,
+        balanceAmount: feeSummary.balanceAmount,
+        paymentDate,
+        paymentMode,
+        transactionReference: txRef.trim(),
+        notes: notes.trim(),
+        counsellorName: lead.assignedToName || "",
+      });
       onConfirmed();
     } catch (err) {
       const msg = normalizeErrorMessage(err);
@@ -1337,6 +1388,30 @@ const ConfirmAdmissionFormBody: React.FC<{
     }
   };
 
+  if (confirmedInvoice) {
+    return (
+      <Modal
+        open
+        onOpenChange={(next) => {
+          if (!next) onClose();
+        }}
+      >
+        <ModalContent className="sm:max-w-lg">
+          <ModalHeader>
+            <ModalTitle className="flex items-center gap-2">
+              <Receipt className="h-4 w-4 text-primary" aria-hidden="true" />
+              Admission Invoice Ready
+            </ModalTitle>
+            <ModalDescription className="text-xs">
+              Admission saved cleanly. Review, download, or print the invoice below.
+            </ModalDescription>
+          </ModalHeader>
+          <AdmissionInvoiceView invoice={confirmedInvoice} onClose={onClose} />
+        </ModalContent>
+      </Modal>
+    );
+  }
+
   return (
     <RecordFormModal
       open
@@ -1344,20 +1419,60 @@ const ConfirmAdmissionFormBody: React.FC<{
         if (!next) onClose();
       }}
       mode="add"
-      title={`Confirm Admission Won — ${lead.studentName || lead.leadName}`}
-      description="Records package fee, actual amount paid separately, balance due, and awards conversion points transactionally."
-      submitLabel="Confirm Admission"
+      title={`Confirm Admission — ${lead.studentName || lead.leadName}`}
+      description="Fill student & fee details below and click Get Invoice to save admission and generate the fee receipt."
+      submitLabel="Get Invoice"
       isSubmitting={isSubmitting}
       errorMessage={error}
       onSubmit={handleSubmit}
       sizeClassName="sm:max-w-2xl"
     >
-      <FormSection title="Student & Package Selection" columns={2}>
+      <FormSection title="Student & Package Details" columns={2}>
         <TextInputField label="Student Name" required value={studentName} onChange={setStudentName} />
-        <TextInputField label="Parent Name" required value={parentName} onChange={setParentName} />
+        <PhoneInputField label="Phone Number" required value={phoneNumber} onChange={setPhoneNumber} />
+        <NumberInputField
+          label="Package Amount (₹)"
+          required
+          min={0}
+          value={packageAmount}
+          onChange={setPackageAmount}
+          placeholder="Enter total package fee"
+        />
+        <NumberInputField
+          label="Fees Paid (₹)"
+          required
+          min={0}
+          max={feeSummary.netPayableAmount}
+          value={paidAmount}
+          onChange={setPaidAmount}
+          placeholder="Enter fees paid"
+        />
+        <NumberInputField
+          label="Discount Amount (₹)"
+          required
+          min={0}
+          max={numericPkgAmount}
+          value={discountAmount}
+          onChange={setDiscountAmount}
+          placeholder="0"
+        />
+        <div className="rounded-lg border border-primary/30 bg-secondary/70 p-2.5 text-xs">
+          <Label className="text-[11px] text-muted-foreground">Fee Summary &amp; Balance Due</Label>
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-muted-foreground">
+              Net Payable: <strong className="text-foreground">{formatCurrencyINR(feeSummary.netPayableAmount)}</strong>
+            </span>
+            <span className="flex items-center gap-1 text-base font-bold text-primary">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Bal: {formatCurrencyINR(feeSummary.balanceAmount)}
+            </span>
+          </div>
+        </div>
+      </FormSection>
+
+      <FormSection title="Course & Payment Details" columns={2}>
         <SelectField
           label="Select Package"
-          required
           value={selectedPkgId}
           onChange={handlePackageSelect}
           options={[
@@ -1369,30 +1484,17 @@ const ConfirmAdmissionFormBody: React.FC<{
           ]}
         />
         <TextInputField
-          label="Package Name"
-          required
+          label="Package / Course Name"
           value={customPackageName}
           onChange={setCustomPackageName}
           disabled={selectedPkgId !== "custom" && packages.length > 0}
-          placeholder="Enter package name"
+          placeholder="Enter package or course name"
         />
-      </FormSection>
-
-      <FormSection title="Payment Details" columns={2}>
-        <NumberInputField
-          label="Package Amount (₹)"
-          required
-          min={0}
-          value={packageAmount}
-          onChange={setPackageAmount}
-        />
-        <NumberInputField
-          label="Paid Amount (₹)"
-          required
-          min={0}
-          max={numericPkgAmount}
-          value={paidAmount}
-          onChange={setPaidAmount}
+        <TextInputField
+          label="Parent Name (Optional)"
+          value={parentName}
+          onChange={setParentName}
+          placeholder="Parent / Guardian name"
         />
         <DatePickerField
           label="Payment Date"
@@ -1418,13 +1520,6 @@ const ConfirmAdmissionFormBody: React.FC<{
           onChange={setTxRef}
           placeholder="UTR / Receipt / Reference No."
         />
-        <div className="rounded-lg border border-primary/30 bg-secondary/70 p-3">
-          <Label className="text-xs text-muted-foreground">Calculated Balance Amount</Label>
-          <p className="mt-1 flex items-center gap-1.5 text-lg font-bold text-primary">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            {formatCurrencyINR(balanceAmount)}
-          </p>
-        </div>
       </FormSection>
 
       <TextareaField

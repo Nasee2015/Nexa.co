@@ -95,6 +95,11 @@ try {
     matchesLeadStatusFilter,
     resolveLeadCanonicalStage,
     summarizeDemoStudentOutcomes,
+    buildAdmissionInvoiceHtml,
+    buildAdmissionNotesWithInvoiceMeta,
+    calculateAdmissionFeeSummary,
+    formatAdmissionInvoiceNumber,
+    parseAdmissionInvoiceMeta,
     WAYTONE_CALL_OUTCOME_STATUSES,
     WAYTONE_LOST_REASON_PRESETS,
     WAYTONE_PIPELINE_STAGE_GROUPS,
@@ -1777,6 +1782,47 @@ try {
     assert.equal(revNov.monthAdmissionCount, 1)
     assert.equal(revNov.monthAdmissionCommission, 1000)
     assert.equal(revNov.totalMonthRevenue, 1000)
+
+    // Admission Fee Summary with Discount + Invoice Meta + Printable HTML
+    const admFeeCalc = calculateAdmissionFeeSummary({
+      packageAmount: 25000,
+      discountAmount: 3000,
+      feesPaid: 15000,
+    })
+    assert.deepEqual(admFeeCalc, {
+      packageAmount: 25000,
+      discountAmount: 3000,
+      netPayableAmount: 22000,
+      feesPaid: 15000,
+      balanceAmount: 7000,
+    })
+    const encodedAdmNotes = buildAdmissionNotesWithInvoiceMeta({
+      userNotes: "Evening batch",
+      phoneNumber: "+91 98765 43210",
+      grossPackageAmount: 25000,
+      discountAmount: 3000,
+    })
+    const parsedAdmMeta = parseAdmissionInvoiceMeta(encodedAdmNotes)
+    assert.equal(parsedAdmMeta.cleanNotes, "Evening batch")
+    assert.equal(parsedAdmMeta.phoneNumber, "9876543210")
+    assert.equal(parsedAdmMeta.grossPackageAmount, 25000)
+    assert.equal(parsedAdmMeta.discountAmount, 3000)
+
+    const invHtml = buildAdmissionInvoiceHtml({
+      invoiceNumber: formatAdmissionInvoiceNumber("abc12345", "2027-01-01"),
+      studentName: "Amina K",
+      phoneNumber: "9876543210",
+      packageName: "Web Development",
+      ...admFeeCalc,
+      paymentDate: "2027-01-01",
+      paymentMode: "UPI",
+    })
+    assert.ok(invHtml.includes("WTN-20270101-ABC123"))
+    assert.ok(invHtml.includes("Amina K"))
+    assert.ok(invHtml.includes("25,000"))
+    assert.ok(invHtml.includes("3,000"))
+    assert.ok(invHtml.includes("15,000"))
+    assert.ok(invHtml.includes("7,000"))
 
     // Today Calls strict calculation: excludes Stuck leads, ignores stale follow-up rows when lead date moved forward, includes New Enquiry & active Overdue/Today follow-ups
     const todaySets = computeCounsellorTodayCallSets({
