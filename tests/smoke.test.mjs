@@ -73,6 +73,7 @@ try {
     computeCeoStaffComparisonRows,
     computeCounsellorOverallScoreboard,
     computeCounsellorDailyStats,
+    computeCounsellorMonthlyRevenue,
     computeCounsellorOverviewMetricBuckets,
     computeCounsellorPeriodReport,
     computeCounsellorTodayCallSets,
@@ -1729,8 +1730,53 @@ try {
     assert.equal(ovToday.find((b) => b.key === "connected")?.leads.map((l) => l.id).join(","), "o2,o5")
     assert.equal(ovToday.find((b) => b.key === "processing")?.leads.map((l) => l.id).join(","), "o2")
     assert.equal(ovToday.find((b) => b.key === "stuck")?.leads.map((l) => l.id).join(","), "o3")
-    assert.equal(ovToday.find((b) => b.key === "dead")?.leads.map((l) => l.id).join(","), "o5")
+    assert.equal(ovToday.find((b) => b.key === "dead"), undefined)
+    assert.equal(ovToday.find((b) => b.key === "demo"), undefined)
     assert.equal(ovToday.find((b) => b.key === "admission")?.leads.map((l) => l.id).join(","), "o4")
+
+    // Month-based Revenue Box: 1 Call Connect = 2 points + 10% commission on Admission Paid Fees
+    const revDec = computeCounsellorMonthlyRevenue({
+      monthKey: "2026-12",
+      todayIso: "2026-12-22",
+      leads: [
+        { id: "v1", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-22T09:00:00Z" },
+        { id: "v2", stageName: "Interest", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z" },
+        { id: "v3", stageName: "Switch Off", status: "Open", lastContactedAt: "2026-12-22T11:00:00Z" }, // Stuck -> excluded
+      ],
+      callLogs: [
+        { leadId: "v1", interactionDate: "2026-12-21T09:00:00Z", outcome: "Connected" },
+        { leadId: "v1", interactionDate: "2026-12-22T09:00:00Z", outcome: "Connected" }, // 2 different days -> 2 connects
+        { leadId: "v1", interactionDate: "2026-12-22T15:00:00Z", outcome: "Connected" }, // Same day -> deduplicated
+        { leadId: "v2", interactionDate: "2026-12-21T10:00:00Z", outcome: "Interested" },
+        { leadId: "v3", interactionDate: "2026-12-22T11:00:00Z", outcome: "Switch Off" }, // Excluded
+      ],
+      admissions: [
+        { id: "a1", leadId: "v1", paidAmount: 25000, paymentDate: "2026-12-22", confirmedAt: "2026-12-22" },
+        { id: "a2", leadId: "v2", paidAmount: 10000, paymentDate: "2026-11-28", confirmedAt: "2026-11-28" }, // Previous month
+      ],
+    })
+    assert.equal(revDec.todayConnectedCalls, 1)
+    assert.equal(revDec.todayCallConnectPoints, 2)
+    assert.equal(revDec.monthConnectedCalls, 3) // v1(Dec21), v1(Dec22), v2(Dec21)
+    assert.equal(revDec.monthCallConnectPoints, 6)
+    assert.equal(revDec.monthAdmissionCount, 1)
+    assert.equal(revDec.monthAdmissionPaidFees, 25000)
+    assert.equal(revDec.monthAdmissionCommission, 2500)
+    assert.equal(revDec.totalMonthRevenue, 2506)
+
+    const revNov = computeCounsellorMonthlyRevenue({
+      monthKey: "2026-11",
+      todayIso: "2026-12-22",
+      leads: [],
+      callLogs: [],
+      admissions: [
+        { id: "a1", leadId: "v1", paidAmount: 25000, paymentDate: "2026-12-22", confirmedAt: "2026-12-22" },
+        { id: "a2", leadId: "v2", paidAmount: 10000, paymentDate: "2026-11-28", confirmedAt: "2026-11-28" },
+      ],
+    })
+    assert.equal(revNov.monthAdmissionCount, 1)
+    assert.equal(revNov.monthAdmissionCommission, 1000)
+    assert.equal(revNov.totalMonthRevenue, 1000)
 
     // Today Calls strict calculation: excludes Stuck leads, ignores stale follow-up rows when lead date moved forward, includes New Enquiry & active Overdue/Today follow-ups
     const todaySets = computeCounsellorTodayCallSets({

@@ -23,6 +23,10 @@ export {
   type CounsellorReportGraphCardProps,
 } from "./CounsellorReportGraphCard";
 export {
+  CounsellorRevenueBox,
+  type CounsellorRevenueBoxProps,
+} from "./CounsellorRevenueBox";
+export {
   ConfirmAdmissionModal,
   CounsellorAddLeadModal,
   CounsellorCallReportModal,

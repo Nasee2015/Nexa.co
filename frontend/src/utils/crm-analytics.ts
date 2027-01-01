@@ -973,6 +973,159 @@ export function buildCounsellorReportSeries(params: {
 
 export type CeoPeriodPreset = "today" | "week" | "month" | "year" | "total";
 
+export interface CounsellorMonthlyRevenueSummary {
+  readonly monthKey: string;
+  readonly monthLabel: string;
+  readonly todayConnectedCalls: number;
+  readonly todayCallConnectPoints: number;
+  readonly monthConnectedCalls: number;
+  readonly monthCallConnectPoints: number;
+  readonly monthCallConnectAmount: number;
+  readonly monthAdmissionCount: number;
+  readonly monthAdmissionPaidFees: number;
+  readonly monthAdmissionCommission: number;
+  readonly totalMonthRevenue: number;
+}
+
+const CALL_CONNECT_NON_CONNECTED_OUTCOMES = new Set([
+  "switch off",
+  "switched off",
+  "busy",
+  "call not responding",
+  "call not attending",
+  "call not connected",
+  "not connected",
+  "wrong lead",
+  "wrong data",
+]);
+
+/**
+ * Computes Counsellor Monthly Revenue / Incentive Box:
+ *   - 1 Call Connect in a Day = 2 points (counted once per lead per IST day)
+ *   - 1 Admission = 10% commission on Admission Paid Fees (paidAmount)
+ */
+export function computeCounsellorMonthlyRevenue(params: {
+  monthKey: string;
+  todayIso: string;
+  leads: ReadonlyArray<{
+    id: string;
+    stageName?: string | null;
+    status?: string | null;
+    latestCallOutcome?: string | null;
+    lastContactedAt?: string | null;
+  }>;
+  callLogs: ReadonlyArray<{
+    leadId: string;
+    interactionDate: string;
+    outcome?: string | null;
+  }>;
+  admissions: ReadonlyArray<{
+    id?: string;
+    leadId: string;
+    paidAmount?: number | null;
+    paymentDate?: string | null;
+    confirmedAt?: string | null;
+  }>;
+  pointsPerConnectedCall?: number;
+  admissionCommissionRate?: number;
+}): CounsellorMonthlyRevenueSummary {
+  const {
+    monthKey,
+    todayIso,
+    leads,
+    callLogs,
+    admissions,
+    pointsPerConnectedCall = 2,
+    admissionCommissionRate = 0.1,
+  } = params;
+  const targetMonth = /^\d{4}-\d{2}$/.test(monthKey) ? monthKey : todayIso.slice(0, 7);
+  const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
+  const leadMap = new Map(leads.map((l) => [l.id, l]));
+
+  // Today Call Connect matches "Connected Leads Today"
+  const calledTodayIds = new Set<string>();
+  for (const c of callLogs) {
+    if (toIsoDay(c.interactionDate) === todayIso) {
+      calledTodayIds.add(c.leadId);
+    }
+  }
+  for (const l of leads) {
+    if (l.lastContactedAt && toIsoDay(l.lastContactedAt) === todayIso) {
+      calledTodayIds.add(l.id);
+    }
+  }
+
+  let todayConnectedCalls = 0;
+  for (const l of leads) {
+    if (!calledTodayIds.has(l.id)) continue;
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      todayConnectedCalls += 1;
+    }
+  }
+
+  // Month Call Connect: unique (day, leadId) connected call attempts in targetMonth
+  const monthConnectedDayLeadKeys = new Set<string>();
+  for (const c of callLogs) {
+    const day = toIsoDay(c.interactionDate);
+    if (!day || day.slice(0, 7) !== targetMonth) continue;
+    const lead = leadMap.get(c.leadId);
+    if (!lead) continue;
+    const outcomeLower = (c.outcome ?? "").trim().toLowerCase();
+    if (outcomeLower && CALL_CONNECT_NON_CONNECTED_OUTCOMES.has(outcomeLower)) continue;
+    if (!outcomeLower) {
+      const canonical = resolveLeadCanonicalStage(lead);
+      if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
+    }
+    monthConnectedDayLeadKeys.add(`${day}:${lead.id}`);
+  }
+  for (const l of leads) {
+    const day = toIsoDay(l.lastContactedAt);
+    if (!day || day.slice(0, 7) !== targetMonth) continue;
+    const canonical = resolveLeadCanonicalStage(l);
+    if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
+      monthConnectedDayLeadKeys.add(`${day}:${l.id}`);
+    }
+  }
+
+  const monthConnectedCalls = monthConnectedDayLeadKeys.size;
+  const todayCallConnectPoints = todayConnectedCalls * pointsPerConnectedCall;
+  const monthCallConnectPoints = monthConnectedCalls * pointsPerConnectedCall;
+  const monthCallConnectAmount = monthCallConnectPoints;
+
+  let monthAdmissionCount = 0;
+  let monthAdmissionPaidFees = 0;
+  const seenAdmissions = new Set<string>();
+  for (const a of admissions) {
+    const admDay = toIsoDay(a.paymentDate || a.confirmedAt);
+    if (!admDay || admDay.slice(0, 7) !== targetMonth) continue;
+    const uniqueKey = a.id ? `id:${a.id}` : `lead:${a.leadId}:${admDay}`;
+    if (seenAdmissions.has(uniqueKey)) continue;
+    seenAdmissions.add(uniqueKey);
+    monthAdmissionCount += 1;
+    monthAdmissionPaidFees += Math.max(0, Number(a.paidAmount) || 0);
+  }
+
+  const monthAdmissionCommission =
+    Math.round(monthAdmissionPaidFees * admissionCommissionRate * 100) / 100;
+  const totalMonthRevenue =
+    Math.round((monthCallConnectAmount + monthAdmissionCommission) * 100) / 100;
+
+  return {
+    monthKey: targetMonth,
+    monthLabel: formatIsoMonthLabel(targetMonth),
+    todayConnectedCalls,
+    todayCallConnectPoints,
+    monthConnectedCalls,
+    monthCallConnectPoints,
+    monthCallConnectAmount,
+    monthAdmissionCount,
+    monthAdmissionPaidFees,
+    monthAdmissionCommission,
+    totalMonthRevenue,
+  };
+}
+
 export interface CeoOverviewMetrics {
   readonly totalAssignedLeads: number;
   readonly totalUnassignedLeads: number;

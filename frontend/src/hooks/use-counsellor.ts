@@ -30,12 +30,15 @@ import {
   buildCsvDocument,
   buildXlsxWorkbook,
   buildYesterdayTopPerformerSlides,
+  collectActivityMonths,
   computeCounsellorDailyStats,
+  computeCounsellorMonthlyRevenue,
   computeCounsellorOverallScoreboard,
   computeCounsellorOverviewMetricBuckets,
   computeCounsellorPeriodReport,
   computeCounsellorTodayCallSets,
   formatDate,
+  getCurrentIstMonthKey,
   getIstDateOffsetIso,
   getIstMonthStartIso,
   getLeadCardStageSortOrder,
@@ -115,8 +118,9 @@ export function useCounsellorData() {
   const [leadDateFilter, setLeadDateFilter] = useState("");
   const [hideLostLeads, setHideLostLeads] = useState(true);
 
-  // Overview period selector (Today | Week | Month | Year)
+  // Overview period selector (Today | Week | Month | Year) & monthly revenue filter
   const [overviewPeriod, setOverviewPeriod] = useState<CounsellorOverviewPeriodKey>("today");
+  const [revenueMonth, setRevenueMonth] = useState<string>(() => getCurrentIstMonthKey());
 
   // Reports state (Day | Week | Month | Total | Custom)
   const [reportPreset, setReportPreset] = useState<CounsellorReportPeriod>("day");
@@ -795,6 +799,37 @@ export function useCounsellorData() {
     todayIso,
   ]);
 
+  const revenueMonthOptions = useMemo(() => {
+    const currentMonth = getCurrentIstMonthKey();
+    const discovered = collectActivityMonths({
+      leads: myLeads,
+      followups: myFollowups,
+      callLogs: myCallLogs,
+      demos: myDemos,
+      admissions:
+        effectiveUserId && isCounsellorScoped
+          ? admissions.filter((a) => a.counsellorId === effectiveUserId)
+          : admissions,
+    });
+    return Array.from(new Set([currentMonth, ...discovered])).sort((a, b) =>
+      b.localeCompare(a),
+    );
+  }, [admissions, effectiveUserId, isCounsellorScoped, myCallLogs, myDemos, myFollowups, myLeads]);
+
+  const revenueSummary = useMemo(() => {
+    const scopedAdmissions =
+      effectiveUserId && isCounsellorScoped
+        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
+        : admissions;
+    return computeCounsellorMonthlyRevenue({
+      monthKey: revenueMonth,
+      todayIso,
+      leads: myLeads,
+      callLogs: myCallLogs,
+      admissions: scopedAdmissions,
+    });
+  }, [admissions, effectiveUserId, isCounsellorScoped, myCallLogs, myLeads, revenueMonth, todayIso]);
+
   const exportIndividualReport = useCallback(
     (format: "csv" | "xlsx") => {
       const headers = ["Metric", "Value", "Period"];
@@ -878,6 +913,10 @@ export function useCounsellorData() {
     setOverviewPeriod,
     overviewMetricBuckets,
     overviewGraphData,
+    revenueMonth,
+    setRevenueMonth,
+    revenueMonthOptions,
+    revenueSummary,
     scoreboardPeriod,
     setScoreboardPeriod,
     scoreboardEntries,

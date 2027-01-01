@@ -1282,8 +1282,6 @@ export type CounsellorOverviewMetricKey =
   | "pending_calls"
   | "processing"
   | "stuck"
-  | "dead"
-  | "demo"
   | "admission";
 
 export interface CounsellorOverviewMetricBucket<TLead = unknown> {
@@ -1330,10 +1328,10 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
   leads: readonly TLead[];
   assignments: ReadonlyArray<{ leadId: string; assignedAt: string }>;
   callLogs: ReadonlyArray<{ leadId: string; interactionDate: string }>;
-  demos: ReadonlyArray<{ leadId: string; assignedDate: string; scheduledDate?: string | null }>;
+  demos?: ReadonlyArray<{ leadId: string; assignedDate: string; scheduledDate?: string | null }>;
   admissions: ReadonlyArray<{ leadId: string; paymentDate?: string | null; confirmedAt?: string | null }>;
 }): CounsellorOverviewMetricBucket<TLead>[] {
-  const { period, todayIso, weekStartIso, monthStartIso, leads, assignments, callLogs, demos, admissions } = params;
+  const { period, todayIso, weekStartIso, monthStartIso, leads, assignments, callLogs, admissions } = params;
   const { startIso, endIso, admStartIso } = resolveCounsellorOverviewDateBounds(
     period,
     todayIso,
@@ -1371,14 +1369,6 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
     if (inRange(day)) calledInRangeLeadIds.add(l.id);
   }
 
-  const demoInRangeLeadIds = new Set<string>();
-  for (const d of demos) {
-    const day = toIstDateIso(period === "today" ? d.assignedDate : d.assignedDate || d.scheduledDate);
-    if (inRange(day)) {
-      demoInRangeLeadIds.add(d.leadId);
-    }
-  }
-
   const admInRangeLeadIds = new Set<string>();
   for (const a of admissions) {
     const day = toIstDateIso(a.paymentDate || a.confirmedAt);
@@ -1389,7 +1379,6 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
 
   const processingSet = new Set<string>(WAYTONE_PROCESSING_STAGES);
   const stuckSet = new Set<string>(WAYTONE_STUCK_STAGES);
-  const deadSet = new Set<string>(WAYTONE_DEAD_END_STAGES);
 
   const assignedLeads: TLead[] = [];
   const attemptedLeads: TLead[] = [];
@@ -1397,8 +1386,6 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
   const pendingCallLeads: TLead[] = [];
   const processingLeads: TLead[] = [];
   const stuckLeads: TLead[] = [];
-  const deadLeads: TLead[] = [];
-  const demoLeads: TLead[] = [];
   const admissionLeads: TLead[] = [];
 
   for (const l of leads) {
@@ -1430,16 +1417,6 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
     }
     if (stuckSet.has(canonical)) {
       stuckLeads.push(l);
-    }
-    if (deadSet.has(canonical) || (l.status ?? "").trim().toLowerCase() === "lost") {
-      deadLeads.push(l);
-    }
-
-    const isDemoStageToday =
-      (canonical === "Demo Booked" || canonical === "Demo Completed") &&
-      inRange(toIstDateIso(l.updatedAt));
-    if (demoInRangeLeadIds.has(l.id) || isDemoStageToday) {
-      demoLeads.push(l);
     }
 
     const isAdmStageRange =
@@ -1494,18 +1471,6 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
       label: "Stuck Stage Data",
       value: stuckLeads.length,
       leads: stuckLeads,
-    },
-    {
-      key: "dead",
-      label: "Dead Stage Data",
-      value: deadLeads.length,
-      leads: deadLeads,
-    },
-    {
-      key: "demo",
-      label: period === "today" ? "Demo Converted Today" : `Demo Converted ${periodSuffix}`,
-      value: demoLeads.length,
-      leads: demoLeads,
     },
     {
       key: "admission",
