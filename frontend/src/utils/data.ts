@@ -1678,3 +1678,70 @@ export function computePostProcessingOutcomes<
     admissionLeads,
   };
 }
+
+export interface AvailableLeadSourceBucket<
+  TLead extends { sourceName?: string | null; courseInterested?: string | null } = {
+    sourceName?: string | null;
+    courseInterested?: string | null;
+  },
+> {
+  readonly sourceName: string;
+  readonly availableCount: number;
+  readonly courseNames: readonly string[];
+  readonly leads: readonly TLead[];
+}
+
+/**
+ * Groups available unassigned leads by Lead Source (with optional Course filter)
+ * so Academic Counsellors can see available counts per source and grab 10 leads from a chosen source.
+ */
+export function summarizeAvailableLeadsBySource<
+  TLead extends { sourceName?: string | null; courseInterested?: string | null },
+>(
+  availableLeads: readonly TLead[],
+  courseFilter = "all",
+): AvailableLeadSourceBucket<TLead>[] {
+  const courseTrimLower = courseFilter.trim().toLowerCase();
+  const filterByCourse = Boolean(courseTrimLower) && courseTrimLower !== "all";
+
+  const bucketMap = new Map<
+    string,
+    {
+      sourceName: string;
+      leads: TLead[];
+      coursesSet: Set<string>;
+    }
+  >();
+
+  for (const lead of availableLeads) {
+    const courseLabel = (lead.courseInterested ?? "").trim();
+    if (filterByCourse && courseLabel.toLowerCase() !== courseTrimLower) {
+      continue;
+    }
+
+    const rawSource = (lead.sourceName ?? "").trim() || "Direct";
+    const key = rawSource.toLowerCase();
+    let entry = bucketMap.get(key);
+    if (!entry) {
+      entry = {
+        sourceName: rawSource,
+        leads: [],
+        coursesSet: new Set<string>(),
+      };
+      bucketMap.set(key, entry);
+    }
+    entry.leads.push(lead);
+    if (courseLabel) {
+      entry.coursesSet.add(courseLabel);
+    }
+  }
+
+  return Array.from(bucketMap.values())
+    .map((entry) => ({
+      sourceName: entry.sourceName,
+      availableCount: entry.leads.length,
+      courseNames: Array.from(entry.coursesSet).sort((a, b) => a.localeCompare(b)),
+      leads: entry.leads,
+    }))
+    .sort((a, b) => b.availableCount - a.availableCount || a.sourceName.localeCompare(b.sourceName));
+}

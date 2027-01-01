@@ -73,6 +73,7 @@ export {
   fetchStaffAccountAuditLogs,
   grabDemoBookedStudents,
   fetchTeamChatMessages,
+  grabAvailableLeadsBySelection,
   grabNextUnassignedLeads,
   invokeAdminStaffManagement,
   recordMarketingCampaignReportUpdate,

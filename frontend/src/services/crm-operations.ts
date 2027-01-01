@@ -1086,6 +1086,38 @@ export async function selfAssignAvailableLead(
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Assigns up to `limit` (default 10) available unassigned leads matching a chosen
+ * Lead Source / Course selection atomically via `self_assign_available_lead`.
+ * Skips any lead claimed concurrently by another counsellor cleanly.
+ */
+export async function grabAvailableLeadsBySelection(params: {
+  companyId: string;
+  candidates: ReadonlyArray<{ leadId: string; leadName: string }>;
+  limit?: number;
+}): Promise<Array<{ leadId: string; leadName: string }>> {
+  const { companyId, candidates, limit = 10 } = params;
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const targetCount = Math.min(Math.max(limit, 1), 10);
+  const assigned: Array<{ leadId: string; leadName: string }> = [];
+
+  for (const candidate of candidates) {
+    if (assigned.length >= targetCount) break;
+    try {
+      await selfAssignAvailableLead(companyId, candidate.leadId);
+      assigned.push({ leadId: candidate.leadId, leadName: candidate.leadName || "Lead" });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : "";
+      if (msg.includes("already been assigned") || msg.includes("unique_violation")) {
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  return assigned;
+}
+
 export async function fetchAvailableDemoBookedStudents(
   companyId: string,
   limit = 50,

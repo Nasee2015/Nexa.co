@@ -100,6 +100,7 @@ try {
     calculateAdmissionFeeSummary,
     formatAdmissionInvoiceNumber,
     parseAdmissionInvoiceMeta,
+    summarizeAvailableLeadsBySource,
     WAYTONE_CALL_OUTCOME_STATUSES,
     WAYTONE_LOST_REASON_PRESETS,
     WAYTONE_PIPELINE_STAGE_GROUPS,
@@ -1850,6 +1851,31 @@ try {
     assert.ok(invHtml.includes("3,000"))
     assert.ok(invHtml.includes("15,000"))
     assert.ok(invHtml.includes("7,000"))
+
+    // Grab Next 10 Leads grouped by Lead Source + optional Course filter
+    const availSample = [
+      { leadId: "a1", sourceName: "Instagram", courseInterested: "Web Coding" },
+      { leadId: "a2", sourceName: "Instagram", courseInterested: "Robotics" },
+      { leadId: "a3", sourceName: "YouTube", courseInterested: "Web Coding" },
+      { leadId: "a4", sourceName: "", courseInterested: "" },
+    ]
+    const allSourceBuckets = summarizeAvailableLeadsBySource(availSample, "all")
+    assert.deepEqual(
+      allSourceBuckets.map((b) => ({ source: b.sourceName, count: b.availableCount })),
+      [
+        { source: "Instagram", count: 2 },
+        { source: "Direct", count: 1 },
+        { source: "YouTube", count: 1 },
+      ],
+    )
+    const webCodingBuckets = summarizeAvailableLeadsBySource(availSample, "Web Coding")
+    assert.deepEqual(
+      webCodingBuckets.map((b) => ({ source: b.sourceName, count: b.availableCount })),
+      [
+        { source: "Instagram", count: 1 },
+        { source: "YouTube", count: 1 },
+      ],
+    )
 
     // Today Calls strict calculation: excludes Stuck leads, ignores stale follow-up rows when lead date moved forward, includes New Enquiry & active Overdue/Today follow-ups
     const todaySets = computeCounsellorTodayCallSets({

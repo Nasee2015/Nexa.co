@@ -14,7 +14,6 @@ import {
   ModalTitle,
   NumberInputField,
   PhoneInputField,
-  PriorityBadge,
   RecordFormModal,
   SelectField,
   TextareaField,
@@ -26,6 +25,7 @@ import {
   confirmCounsellorAdmission,
   createOrGetLeadLossReason,
   createWaytoneLead,
+  grabAvailableLeadsBySelection,
   grabNextUnassignedLeads,
   markWaytoneLeadLost,
   resolveSourceSelectionToId,
@@ -62,6 +62,7 @@ import {
   OTHER_LOSS_REASON_VALUE,
   resolveDefaultDirectContactSourceValue,
   shouldHideNotInterestedOption,
+  summarizeAvailableLeadsBySource,
   toTelHref,
   validateAndNormalizeIndianMobile,
   validateRequired,
@@ -87,24 +88,43 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
   availableLeads,
   onGrabbed,
 }) => {
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [courseFilter, setCourseFilter] = React.useState("all");
+  const [grabbingSource, setGrabbingSource] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const previewBatch = availableLeads.slice(0, 10);
 
-  const handleConfirm = async () => {
-    if (isSubmitting || !companyId) return;
-    setIsSubmitting(true);
+  const availableCourses = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const l of availableLeads) {
+      const c = (l.courseInterested ?? "").trim();
+      if (c) set.add(c);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [availableLeads]);
+
+  const sourceBuckets = React.useMemo(
+    () => summarizeAvailableLeadsBySource(availableLeads, courseFilter),
+    [availableLeads, courseFilter],
+  );
+
+  const handleGrabForSource = async (
+    sourceName: string,
+    candidates: readonly CrmAvailableUnassignedLead[],
+  ) => {
+    if (grabbingSource || !companyId) return;
+    setGrabbingSource(sourceName);
     setError(null);
     try {
-      const assigned = await grabNextUnassignedLeads(companyId, 10);
+      const assigned = await grabAvailableLeadsBySelection({
+        companyId,
+        candidates,
+        limit: 10,
+      });
       if (assigned.length === 0) {
-        toast.success("No eligible unassigned leads remain in queue.");
-      } else if (assigned.length < 10) {
-        toast.success(
-          `Grabbed ${assigned.length} available unassigned lead(s) (only ${assigned.length} existed in queue).`,
-        );
+        toast.success(`No remaining eligible leads found under ${sourceName}.`);
       } else {
-        toast.success("Grabbed 10 unassigned leads into My Leads & To Call.");
+        toast.success(
+          `Added ${assigned.length} lead${assigned.length === 1 ? "" : "s"} from ${sourceName} to My Leads & To Call.`,
+        );
       }
       onOpenChange(false);
       onGrabbed();
@@ -113,7 +133,38 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
       setError(msg);
       toast.error(msg);
     } finally {
-      setIsSubmitting(false);
+      setGrabbingSource(null);
+    }
+  };
+
+  const handleGrabOverallFifo = async () => {
+    if (grabbingSource || !companyId) return;
+    setGrabbingSource("__all__");
+    setError(null);
+    try {
+      const assigned =
+        courseFilter !== "all"
+          ? await grabAvailableLeadsBySelection({
+              companyId,
+              candidates: sourceBuckets.flatMap((b) => [...b.leads]),
+              limit: 10,
+            })
+          : await grabNextUnassignedLeads(companyId, 10);
+      if (assigned.length === 0) {
+        toast.success("No eligible unassigned leads remain in queue.");
+      } else {
+        toast.success(
+          `Grabbed ${assigned.length} unassigned lead${assigned.length === 1 ? "" : "s"} into My Leads & To Call.`,
+        );
+      }
+      onOpenChange(false);
+      onGrabbed();
+    } catch (err) {
+      const msg = normalizeErrorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setGrabbingSource(null);
     }
   };
 
@@ -123,63 +174,97 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
         <ModalHeader>
           <ModalTitle className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-primary" />
-            Grab Next 10 Unassigned Leads (FIFO)
+            Grab Next 10 Leads by Lead Source
           </ModalTitle>
           <ModalDescription>
-            Oldest unassigned eligible leads are locked atomically so two counsellors can never grab the same lead.
+            Select a Lead Source (and optional Course) below to grab up to 10 unassigned leads into your account.
           </ModalDescription>
         </ModalHeader>
 
         <div className="space-y-3 py-2">
           {error ? <ErrorMessage message={error} /> : null}
 
-          {previewBatch.length === 0 ? (
+          {availableCourses.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/30 px-3 py-2">
+              <span className="text-xs font-medium text-muted-foreground">
+                Filter by Course (Optional)
+              </span>
+              <div className="w-56">
+                <SelectField
+                  value={courseFilter}
+                  onChange={setCourseFilter}
+                  options={[
+                    { value: "all", label: `All Courses (${availableLeads.length})` },
+                    ...availableCourses.map((c) => ({ value: c, label: c })),
+                  ]}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {sourceBuckets.length === 0 ? (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary/50 p-4 text-sm text-muted-foreground">
               <AlertCircle className="h-4 w-4 text-primary" />
               <span>No unassigned leads are currently available to grab.</span>
             </div>
           ) : (
-            <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-border bg-secondary/30 p-3">
-              {previewBatch.map((lead, idx) => (
-                <div
-                  key={lead.leadId}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/80 bg-card px-3 py-2 text-xs"
-                >
-                  <div>
-                    <span className="mr-2 font-semibold text-primary">#{idx + 1}</span>
-                    <span className="font-medium text-foreground">{lead.parentName || lead.leadName}</span>
-                    <span className="ml-2 text-muted-foreground">({lead.studentName})</span>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {formatPhoneNumber(lead.phone)} · {lead.courseInterested || "General"} ·{" "}
-                      {lead.sourceName}
-                    </p>
+            <div className="max-h-80 space-y-2 overflow-y-auto rounded-lg border border-border bg-secondary/20 p-2.5">
+              {sourceBuckets.map((bucket) => {
+                const grabCount = Math.min(10, bucket.availableCount);
+                const isGrabbingThis = grabbingSource === bucket.sourceName;
+                return (
+                  <div
+                    key={bucket.sourceName}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5 shadow-2xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-foreground">
+                          {bucket.sourceName}
+                        </span>
+                        <span className="rounded-full border border-primary/25 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
+                          {bucket.availableCount} available
+                        </span>
+                      </div>
+                      {bucket.courseNames.length > 0 ? (
+                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                          Courses: {bucket.courseNames.slice(0, 4).join(" · ")}
+                          {bucket.courseNames.length > 4 ? ` +${bucket.courseNames.length - 4} more` : ""}
+                        </p>
+                      ) : null}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={Boolean(grabbingSource) || bucket.availableCount === 0}
+                      onClick={() => void handleGrabForSource(bucket.sourceName, bucket.leads)}
+                      className="h-8 gap-1.5 px-3 text-xs font-semibold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      {isGrabbingThis ? "Grabbing..." : `Grab ${grabCount} Lead${grabCount === 1 ? "" : "s"}`}
+                    </Button>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <PriorityBadge priority={lead.priority} />
-                    <span className="text-[11px] text-muted-foreground">
-                      {formatDateTime(lead.createdAt)}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
 
-        <ModalFooter>
+        <ModalFooter className="gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Cancel
+            Close
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={isSubmitting || previewBatch.length === 0}
-            onClick={() => void handleConfirm()}
-          >
-            {isSubmitting
-              ? "Assigning..."
-              : `Confirm & Grab ${previewBatch.length} Lead${previewBatch.length === 1 ? "" : "s"}`}
-          </Button>
+          {sourceBuckets.length > 1 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={Boolean(grabbingSource) || sourceBuckets.length === 0}
+              onClick={() => void handleGrabOverallFifo()}
+            >
+              {grabbingSource === "__all__" ? "Grabbing..." : "Grab Next 10 Any Source (FIFO)"}
+            </Button>
+          ) : null}
         </ModalFooter>
       </ModalContent>
     </Modal>
