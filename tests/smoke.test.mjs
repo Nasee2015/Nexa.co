@@ -1781,6 +1781,21 @@ try {
     assert.equal(revDec.dailyCallConnectBreakdown.length, 2)
     assert.equal(revDec.admissionCommissionBreakdown.length, 1)
 
+    // Already Admission Done leads never count toward Admissions or Admission Commission
+    const revWithAlreadyAdm = computeCounsellorMonthlyRevenue({
+      monthKey: "2026-12",
+      todayIso: "2026-12-22",
+      leads: [
+        { id: "v_old", stageName: "Busy", status: "Converted", latestCallOutcome: "Already Admission Done" },
+      ],
+      callLogs: [],
+      admissions: [
+        { id: "a_old", leadId: "v_old", paidAmount: 25000, paymentDate: "2026-12-22", confirmedAt: "2026-12-22" },
+      ],
+    })
+    assert.equal(revWithAlreadyAdm.monthAdmissionCount, 0)
+    assert.equal(revWithAlreadyAdm.monthAdmissionCommission, 0)
+
     const revNov = computeCounsellorMonthlyRevenue({
       monthKey: "2026-11",
       todayIso: "2026-12-22",

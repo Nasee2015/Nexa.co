@@ -39,6 +39,7 @@ import {
   isLeadEligibleForLostStage,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
+  resolveLeadCanonicalStage,
   WAYTONE_CALL_OUTCOME_STATUSES,
   WAYTONE_THREE_STAGE_GROUPS,
 } from "@/utils";
@@ -111,9 +112,18 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
 
   const presetScopedLeads = React.useMemo(() => {
     return workspace.leads.filter((lead) => {
+      const isAlreadyAdmissionDone =
+        resolveLeadCanonicalStage(lead) === "Already Admission Done";
+      const isTelecallerView =
+        presetView === "mine" || !hasCrmPermission(workspace.roleKey, "view_all_leads");
+
+      // Hide "Already Admission Done" institute students from telecaller lead lists
+      if (isTelecallerView && isAlreadyAdmissionDone) {
+        return false;
+      }
+
       if (
-        (presetView === "mine" ||
-          !hasCrmPermission(workspace.roleKey, "view_all_leads")) &&
+        isTelecallerView &&
         workspace.currentUserId &&
         lead.assignedTo !== workspace.currentUserId
       ) {
@@ -125,7 +135,12 @@ export const CrmLeadsPage: React.FC<CrmLeadsPageProps> = ({ presetView = "all" }
         return stageLower === "demo booked" || stageLower === "demo completed";
       }
       if (presetView === "converted") {
-        return lead.status === "Converted" || lead.status === "Won" || stageLower === "admission";
+        return (
+          lead.status === "Converted" ||
+          lead.status === "Won" ||
+          stageLower === "admission" ||
+          isAlreadyAdmissionDone
+        );
       }
       if (presetView === "lost") {
         return lead.status === "Lost" || stageLower === "lost";

@@ -723,9 +723,15 @@ export function computeCounsellorPeriodReport(params: {
     }
   }
 
-  // 4. Total Admissions in period (1 per unique lead)
+  // 4. Total Admissions in period (1 per unique lead, excluding Already Admission Done)
+  const alreadyAdmLeadIds = new Set(
+    params.leads
+      .filter((l) => resolveLeadCanonicalStage(l) === "Already Admission Done")
+      .map((l) => l.id),
+  );
   const admissionLeadIds = new Set<string>();
   for (const a of params.admissions) {
+    if (alreadyAdmLeadIds.has(a.leadId)) continue;
     if (inRange(toIsoDay(a.confirmedAt || a.paymentDate))) {
       admissionLeadIds.add(a.leadId);
     }
@@ -1139,7 +1145,13 @@ export function computeCounsellorMonthlyRevenue(params: {
   let monthAdmissionPaidFees = 0;
   const seenAdmissions = new Set<string>();
   const admissionCommissionBreakdown: CounsellorAdmissionCommissionRow[] = [];
+  const alreadyAdmissionLeadIds = new Set(
+    leads
+      .filter((l) => resolveLeadCanonicalStage(l) === "Already Admission Done")
+      .map((l) => l.id),
+  );
   for (const a of admissions) {
+    if (alreadyAdmissionLeadIds.has(a.leadId)) continue;
     const admDay = toIsoDay(a.paymentDate || a.confirmedAt);
     if (!admDay || admDay.slice(0, 7) !== targetMonth) continue;
     const uniqueKey = a.id ? `id:${a.id}` : `lead:${a.leadId}:${admDay}`;

@@ -279,16 +279,33 @@ export function useCounsellorData() {
     yesterdayLeadingRows,
   ]);
 
+  const alreadyAdmissionLeadIdSet = useMemo(
+    () =>
+      new Set(
+        workspace.leads
+          .filter((l) => resolveLeadCanonicalStage(l) === "Already Admission Done")
+          .map((l) => l.id),
+      ),
+    [workspace.leads],
+  );
+
   const myLeads: CrmLeadRecord[] = useMemo(() => {
     const raw =
       isCounsellorScoped && effectiveUserId
-        ? workspace.leads.filter((l) => l.assignedTo === effectiveUserId)
-        : workspace.leads;
+        ? workspace.leads.filter(
+            (l) => l.assignedTo === effectiveUserId && !alreadyAdmissionLeadIdSet.has(l.id),
+          )
+        : workspace.leads.filter((l) => !alreadyAdmissionLeadIdSet.has(l.id));
 
     return [...raw].sort((a, b) =>
       (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt),
     );
-  }, [effectiveUserId, isCounsellorScoped, workspace.leads]);
+  }, [alreadyAdmissionLeadIdSet, effectiveUserId, isCounsellorScoped, workspace.leads]);
+
+  const validAdmissions = useMemo(
+    () => admissions.filter((a) => !alreadyAdmissionLeadIdSet.has(a.leadId)),
+    [admissions, alreadyAdmissionLeadIdSet],
+  );
 
   const filteredMyLeads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -500,8 +517,8 @@ export function useCounsellorData() {
 
     const scopedTodayAdmissions =
       effectiveUserId && isCounsellorScoped
-        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
-        : admissions;
+        ? validAdmissions.filter((a) => a.counsellorId === effectiveUserId)
+        : validAdmissions;
 
     const dailyStats = computeCounsellorDailyStats({
       todayIso,
@@ -549,7 +566,6 @@ export function useCounsellorData() {
       },
     };
   }, [
-    admissions,
     closedLeadIdSet,
     dueTodayLeadIdSet.size,
     effectiveUserId,
@@ -565,6 +581,7 @@ export function useCounsellorData() {
     pointSummary.totalPoints,
     session?.fullName,
     todayIso,
+    validAdmissions,
   ]);
 
   const stageSummary = useMemo(() => {
@@ -626,10 +643,10 @@ export function useCounsellorData() {
       ? leadAssignments.filter((a) => a.assignedTo === filterUid)
       : leadAssignments;
     const scopedAdmissionsSource = filterUid
-      ? admissions.filter((a) => a.counsellorId === filterUid)
+      ? validAdmissions.filter((a) => a.counsellorId === filterUid)
       : isCeoScope
-        ? admissions
-        : admissions.filter((a) => !effectiveUserId || a.counsellorId === effectiveUserId);
+        ? validAdmissions
+        : validAdmissions.filter((a) => !effectiveUserId || a.counsellorId === effectiveUserId);
 
     const filterMembershipId = filterUid
       ? roleOps.staffDirectory.find((s) => s.userId === filterUid)?.membershipId ?? null
@@ -703,7 +720,6 @@ export function useCounsellorData() {
       },
     };
   }, [
-    admissions,
     callLogs,
     currentRole,
     effectiveUserId,
@@ -721,14 +737,15 @@ export function useCounsellorData() {
     roleOps.staffDirectory,
     selectedReportStaffId,
     todayIso,
+    validAdmissions,
     workspace.leads,
   ]);
 
   const overviewMetricBuckets = useMemo(() => {
     const scopedAdmissions =
       effectiveUserId && isCounsellorScoped
-        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
-        : admissions;
+        ? validAdmissions.filter((a) => a.counsellorId === effectiveUserId)
+        : validAdmissions;
     return computeCounsellorOverviewMetricBuckets({
       period: overviewPeriod,
       todayIso,
@@ -741,7 +758,6 @@ export function useCounsellorData() {
       admissions: scopedAdmissions,
     });
   }, [
-    admissions,
     effectiveUserId,
     isCounsellorScoped,
     leadAssignments,
@@ -750,6 +766,7 @@ export function useCounsellorData() {
     myLeads,
     overviewPeriod,
     todayIso,
+    validAdmissions,
   ]);
 
   const overviewGraphData = useMemo(() => {
@@ -769,8 +786,8 @@ export function useCounsellorData() {
             : "total";
     const scopedAdmissions =
       effectiveUserId && isCounsellorScoped
-        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
-        : admissions;
+        ? validAdmissions.filter((a) => a.counsellorId === effectiveUserId)
+        : validAdmissions;
     const series = buildCounsellorReportSeries({
       preset: chartPreset,
       startIso: bounds.startIso,
@@ -788,7 +805,6 @@ export function useCounsellorData() {
       series,
     };
   }, [
-    admissions,
     effectiveUserId,
     isCounsellorScoped,
     leadAssignments,
@@ -797,6 +813,7 @@ export function useCounsellorData() {
     myLeads,
     overviewPeriod,
     todayIso,
+    validAdmissions,
   ]);
 
   const revenueMonthOptions = useMemo(() => {
@@ -808,19 +825,19 @@ export function useCounsellorData() {
       demos: myDemos,
       admissions:
         effectiveUserId && isCounsellorScoped
-          ? admissions.filter((a) => a.counsellorId === effectiveUserId)
-          : admissions,
+          ? validAdmissions.filter((a) => a.counsellorId === effectiveUserId)
+          : validAdmissions,
     });
     return Array.from(new Set([currentMonth, ...discovered])).sort((a, b) =>
       b.localeCompare(a),
     );
-  }, [admissions, effectiveUserId, isCounsellorScoped, myCallLogs, myDemos, myFollowups, myLeads]);
+  }, [effectiveUserId, isCounsellorScoped, myCallLogs, myDemos, myFollowups, myLeads, validAdmissions]);
 
   const revenueSummary = useMemo(() => {
     const scopedAdmissions =
       effectiveUserId && isCounsellorScoped
-        ? admissions.filter((a) => a.counsellorId === effectiveUserId)
-        : admissions;
+        ? validAdmissions.filter((a) => a.counsellorId === effectiveUserId)
+        : validAdmissions;
     return computeCounsellorMonthlyRevenue({
       monthKey: revenueMonth,
       todayIso,
@@ -828,7 +845,7 @@ export function useCounsellorData() {
       callLogs: myCallLogs,
       admissions: scopedAdmissions,
     });
-  }, [admissions, effectiveUserId, isCounsellorScoped, myCallLogs, myLeads, revenueMonth, todayIso]);
+  }, [effectiveUserId, isCounsellorScoped, myCallLogs, myLeads, revenueMonth, todayIso, validAdmissions]);
 
   const exportIndividualReport = useCallback(
     (format: "csv" | "xlsx") => {
@@ -938,7 +955,7 @@ export function useCounsellorData() {
     demoReportsByDemoId,
     availableMentors,
     packages,
-    admissions,
+    admissions: validAdmissions,
     myCounsellorPointsLedger,
     pointSummary,
     faqQuestions,

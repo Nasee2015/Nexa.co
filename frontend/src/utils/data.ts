@@ -1441,7 +1441,10 @@ export function computeCounsellorOverviewMetricBuckets<TLead extends CounsellorO
 
     const isAdmStageRange =
       canonical === "Admission" && inAdmRange(toIstDateIso(l.updatedAt));
-    if (admInRangeLeadIds.has(l.id) || isAdmStageRange) {
+    if (
+      canonical !== "Already Admission Done" &&
+      (admInRangeLeadIds.has(l.id) || isAdmStageRange)
+    ) {
       admissionLeads.push(l);
     }
   }

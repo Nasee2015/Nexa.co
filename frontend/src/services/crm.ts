@@ -1217,12 +1217,31 @@ export async function addWaytoneLeadNote(
   });
   if (error) throw new Error(error.message);
 
-  if (notes.trim()) {
+  const isAlreadyAdmissionDone = outcome.trim().toLowerCase() === "already admission done";
+
+  if (notes.trim() || isAlreadyAdmissionDone) {
+    const updatePayload: Record<string, unknown> = {};
+    if (notes.trim()) {
+      updatePayload.notes = notes.trim();
+    }
+    if (isAlreadyAdmissionDone) {
+      updatePayload.next_followup_date = null;
+      updatePayload.next_followup_time = "";
+    }
     await supabase
       .from("leads")
-      .update({ notes: notes.trim() })
+      .update(updatePayload)
       .eq("id", leadId)
       .eq("company_id", companyId);
+  }
+
+  if (isAlreadyAdmissionDone) {
+    await supabase
+      .from("lead_followups")
+      .update({ status: "Cancelled" })
+      .eq("company_id", companyId)
+      .eq("lead_id", leadId)
+      .eq("status", "Scheduled");
   }
 }
 
