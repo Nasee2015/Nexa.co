@@ -89,22 +89,12 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
   availableLeads,
   onGrabbed,
 }) => {
-  const [courseFilter, setCourseFilter] = React.useState("all");
   const [grabbingSource, setGrabbingSource] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const availableCourses = React.useMemo(() => {
-    const set = new Set<string>();
-    for (const l of availableLeads) {
-      const c = (l.courseInterested ?? "").trim();
-      if (c) set.add(c);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [availableLeads]);
-
   const sourceBuckets = React.useMemo(
-    () => summarizeAvailableLeadsBySource(availableLeads, courseFilter, currentUserId),
-    [availableLeads, courseFilter, currentUserId],
+    () => summarizeAvailableLeadsBySource(availableLeads, "all", currentUserId),
+    [availableLeads, currentUserId],
   );
   const allUnlockedCandidates = React.useMemo(
     () => sourceBuckets.flatMap((b) => [...b.unlockedLeads]),
@@ -181,30 +171,12 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
             Grab Next 10 Leads by Lead Source
           </ModalTitle>
           <ModalDescription>
-            Select a Lead Source (and optional Course) below to grab up to 10 unassigned leads into your account. Protected batches reserved for other counsellors show a Lock icon.
+            Select a Lead Source below to grab up to 10 unassigned leads into your account. Protected batches reserved for other counsellors show a Lock icon.
           </ModalDescription>
         </ModalHeader>
 
         <div className="space-y-3 py-2">
           {error ? <ErrorMessage message={error} /> : null}
-
-          {availableCourses.length > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-secondary/30 px-3 py-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                Filter by Course (Optional)
-              </span>
-              <div className="w-56">
-                <SelectField
-                  value={courseFilter}
-                  onChange={setCourseFilter}
-                  options={[
-                    { value: "all", label: `All Courses (${availableLeads.length})` },
-                    ...availableCourses.map((c) => ({ value: c, label: c })),
-                  ]}
-                />
-              </div>
-            </div>
-          ) : null}
 
           {sourceBuckets.length === 0 ? (
             <div className="flex items-center gap-2 rounded-lg border border-border bg-secondary/50 p-4 text-sm text-muted-foreground">
