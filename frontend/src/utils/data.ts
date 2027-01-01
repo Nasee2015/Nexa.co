@@ -1679,27 +1679,83 @@ export function computePostProcessingOutcomes<
   };
 }
 
+const GRAB_ALLOW_META_REGEX = /\[GRAB-ALLOW:([^\]]+)\]\s*$/i;
+
+export function parseGrabAccessMeta(notes: string | null | undefined): {
+  cleanNotes: string;
+  allowedCounsellorIds: string[];
+} {
+  const raw = (notes ?? "").trim();
+  const match = raw.match(GRAB_ALLOW_META_REGEX);
+  if (!match) {
+    return { cleanNotes: raw, allowedCounsellorIds: [] };
+  }
+  const ids = (match[1] ?? "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return {
+    cleanNotes: raw.replace(GRAB_ALLOW_META_REGEX, "").trim(),
+    allowedCounsellorIds: Array.from(new Set(ids)),
+  };
+}
+
+export function buildNotesWithGrabAccessMeta(
+  notes: string | null | undefined,
+  allowedCounsellorIds?: readonly string[],
+): string {
+  const { cleanNotes } = parseGrabAccessMeta(notes);
+  const uniqueIds = Array.from(
+    new Set((allowedCounsellorIds ?? []).map((id) => id.trim()).filter(Boolean)),
+  );
+  if (uniqueIds.length === 0) {
+    return cleanNotes;
+  }
+  const tag = `[GRAB-ALLOW:${uniqueIds.join(",")}]`;
+  return cleanNotes ? `${cleanNotes}\n${tag}` : tag;
+}
+
+export function isLeadGrabLockedForUser(
+  lead: { notes?: string | null },
+  userId: string | null | undefined,
+): boolean {
+  const { allowedCounsellorIds } = parseGrabAccessMeta(lead.notes);
+  if (allowedCounsellorIds.length === 0) {
+    return false;
+  }
+  const cleanUid = (userId ?? "").trim();
+  if (!cleanUid) {
+    return true;
+  }
+  return !allowedCounsellorIds.includes(cleanUid);
+}
+
 export interface AvailableLeadSourceBucket<
-  TLead extends { sourceName?: string | null; courseInterested?: string | null } = {
+  TLead extends { sourceName?: string | null; courseInterested?: string | null; notes?: string | null } = {
     sourceName?: string | null;
     courseInterested?: string | null;
+    notes?: string | null;
   },
 > {
   readonly sourceName: string;
   readonly availableCount: number;
+  readonly lockedCount: number;
   readonly courseNames: readonly string[];
+  readonly unlockedLeads: readonly TLead[];
+  readonly lockedLeads: readonly TLead[];
   readonly leads: readonly TLead[];
 }
 
 /**
  * Groups available unassigned leads by Lead Source (with optional Course filter)
- * so Academic Counsellors can see available counts per source and grab 10 leads from a chosen source.
+ * and tracks per-counsellor Grab Access protection ([GRAB-ALLOW:...]).
  */
 export function summarizeAvailableLeadsBySource<
-  TLead extends { sourceName?: string | null; courseInterested?: string | null },
+  TLead extends { sourceName?: string | null; courseInterested?: string | null; notes?: string | null },
 >(
   availableLeads: readonly TLead[],
   courseFilter = "all",
+  currentUserId: string | null = null,
 ): AvailableLeadSourceBucket<TLead>[] {
   const courseTrimLower = courseFilter.trim().toLowerCase();
   const filterByCourse = Boolean(courseTrimLower) && courseTrimLower !== "all";
@@ -1708,6 +1764,8 @@ export function summarizeAvailableLeadsBySource<
     string,
     {
       sourceName: string;
+      unlockedLeads: TLead[];
+      lockedLeads: TLead[];
       leads: TLead[];
       coursesSet: Set<string>;
     }
@@ -1725,12 +1783,19 @@ export function summarizeAvailableLeadsBySource<
     if (!entry) {
       entry = {
         sourceName: rawSource,
+        unlockedLeads: [],
+        lockedLeads: [],
         leads: [],
         coursesSet: new Set<string>(),
       };
       bucketMap.set(key, entry);
     }
     entry.leads.push(lead);
+    if (isLeadGrabLockedForUser(lead, currentUserId)) {
+      entry.lockedLeads.push(lead);
+    } else {
+      entry.unlockedLeads.push(lead);
+    }
     if (courseLabel) {
       entry.coursesSet.add(courseLabel);
     }
@@ -1739,9 +1804,17 @@ export function summarizeAvailableLeadsBySource<
   return Array.from(bucketMap.values())
     .map((entry) => ({
       sourceName: entry.sourceName,
-      availableCount: entry.leads.length,
+      availableCount: entry.unlockedLeads.length,
+      lockedCount: entry.lockedLeads.length,
       courseNames: Array.from(entry.coursesSet).sort((a, b) => a.localeCompare(b)),
+      unlockedLeads: entry.unlockedLeads,
+      lockedLeads: entry.lockedLeads,
       leads: entry.leads,
     }))
-    .sort((a, b) => b.availableCount - a.availableCount || a.sourceName.localeCompare(b.sourceName));
+    .sort(
+      (a, b) =>
+        b.availableCount - a.availableCount ||
+        b.lockedCount - a.lockedCount ||
+        a.sourceName.localeCompare(b.sourceName),
+    );
 }

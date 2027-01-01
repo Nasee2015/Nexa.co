@@ -11,13 +11,14 @@ import {
   StatusBadge,
   type DataTableColumn,
 } from "@/components";
-import { useCrmWorkspace } from "@/hooks";
+import { useCrmRoleOperations, useCrmWorkspace } from "@/hooks";
 import { CrmHeaderBar, LeadBulkImportWizard } from "@/modules/crm";
 import type { CrmImportJobRecord } from "@/types";
 import { formatDateTime } from "@/utils";
 
 export const CrmImportPage: React.FC = () => {
   const { workspace, isLoading, error, refresh } = useCrmWorkspace();
+  const roleOps = useCrmRoleOperations(workspace.companyId, workspace.employees);
   const isInitialLoading =
     isLoading &&
     !workspace.schemaReady &&
@@ -74,6 +75,7 @@ export const CrmImportPage: React.FC = () => {
             existingLeads={workspace.leads}
             sources={workspace.sources}
             employees={workspace.employees}
+            staffDirectory={roleOps.staffDirectory}
             courses={workspace.courses}
             onImportCompleted={refresh}
           />

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Layers, PhoneCall, Receipt, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Layers, Lock, PhoneCall, Receipt, Sparkles } from "lucide-react";
 import {
   Button,
   DatePickerField,
@@ -26,7 +26,6 @@ import {
   createOrGetLeadLossReason,
   createWaytoneLead,
   grabAvailableLeadsBySelection,
-  grabNextUnassignedLeads,
   markWaytoneLeadLost,
   resolveSourceSelectionToId,
   scheduleCounsellorDemoBooking,
@@ -77,6 +76,7 @@ export interface GrabNext10ModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   companyId: string | null;
+  currentUserId?: string | null;
   availableLeads: readonly CrmAvailableUnassignedLead[];
   onGrabbed: () => void;
 }
@@ -85,6 +85,7 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
   open,
   onOpenChange,
   companyId,
+  currentUserId = null,
   availableLeads,
   onGrabbed,
 }) => {
@@ -102,8 +103,12 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
   }, [availableLeads]);
 
   const sourceBuckets = React.useMemo(
-    () => summarizeAvailableLeadsBySource(availableLeads, courseFilter),
-    [availableLeads, courseFilter],
+    () => summarizeAvailableLeadsBySource(availableLeads, courseFilter, currentUserId),
+    [availableLeads, courseFilter, currentUserId],
+  );
+  const allUnlockedCandidates = React.useMemo(
+    () => sourceBuckets.flatMap((b) => [...b.unlockedLeads]),
+    [sourceBuckets],
   );
 
   const handleGrabForSource = async (
@@ -118,9 +123,10 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
         companyId,
         candidates,
         limit: 10,
+        currentUserId,
       });
       if (assigned.length === 0) {
-        toast.success(`No remaining eligible leads found under ${sourceName}.`);
+        toast.success(`No accessible unassigned leads remain under ${sourceName}.`);
       } else {
         toast.success(
           `Added ${assigned.length} lead${assigned.length === 1 ? "" : "s"} from ${sourceName} to My Leads & To Call.`,
@@ -142,16 +148,14 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
     setGrabbingSource("__all__");
     setError(null);
     try {
-      const assigned =
-        courseFilter !== "all"
-          ? await grabAvailableLeadsBySelection({
-              companyId,
-              candidates: sourceBuckets.flatMap((b) => [...b.leads]),
-              limit: 10,
-            })
-          : await grabNextUnassignedLeads(companyId, 10);
+      const assigned = await grabAvailableLeadsBySelection({
+        companyId,
+        candidates: allUnlockedCandidates,
+        limit: 10,
+        currentUserId,
+      });
       if (assigned.length === 0) {
-        toast.success("No eligible unassigned leads remain in queue.");
+        toast.success("No unlocked unassigned leads remain in your queue.");
       } else {
         toast.success(
           `Grabbed ${assigned.length} unassigned lead${assigned.length === 1 ? "" : "s"} into My Leads & To Call.`,
@@ -177,7 +181,7 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
             Grab Next 10 Leads by Lead Source
           </ModalTitle>
           <ModalDescription>
-            Select a Lead Source (and optional Course) below to grab up to 10 unassigned leads into your account.
+            Select a Lead Source (and optional Course) below to grab up to 10 unassigned leads into your account. Protected batches reserved for other counsellors show a Lock icon.
           </ModalDescription>
         </ModalHeader>
 
@@ -212,21 +216,44 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
               {sourceBuckets.map((bucket) => {
                 const grabCount = Math.min(10, bucket.availableCount);
                 const isGrabbingThis = grabbingSource === bucket.sourceName;
+                const isFullyLocked = bucket.availableCount === 0 && bucket.lockedCount > 0;
                 return (
                   <div
                     key={bucket.sourceName}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5 shadow-2xs"
+                    className={
+                      isFullyLocked
+                        ? "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-slate-50 px-3 py-2.5 opacity-90"
+                        : "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5 shadow-2xs"
+                    }
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
+                        {isFullyLocked ? (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+                        ) : null}
                         <span className="text-sm font-bold text-foreground">
                           {bucket.sourceName}
                         </span>
-                        <span className="rounded-full border border-primary/25 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
-                          {bucket.availableCount} available
-                        </span>
+                        {bucket.availableCount > 0 ? (
+                          <span className="rounded-full border border-primary/25 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
+                            {bucket.availableCount} available
+                          </span>
+                        ) : null}
+                        {bucket.lockedCount > 0 ? (
+                          <span
+                            title="Protected data — restricted to selected Academic Counsellors"
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums"
+                          >
+                            <Lock className="h-3 w-3" aria-hidden="true" />
+                            {bucket.lockedCount} protected
+                          </span>
+                        ) : null}
                       </div>
-                      {bucket.courseNames.length > 0 ? (
+                      {isFullyLocked ? (
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Protected data — grab access is restricted to selected Academic Counsellors.
+                        </p>
+                      ) : bucket.courseNames.length > 0 ? (
                         <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                           Courses: {bucket.courseNames.slice(0, 4).join(" · ")}
                           {bucket.courseNames.length > 4 ? ` +${bucket.courseNames.length - 4} more` : ""}
@@ -236,12 +263,22 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
                     <Button
                       type="button"
                       size="sm"
+                      variant={isFullyLocked ? "outline" : "default"}
                       disabled={Boolean(grabbingSource) || bucket.availableCount === 0}
-                      onClick={() => void handleGrabForSource(bucket.sourceName, bucket.leads)}
+                      onClick={() => void handleGrabForSource(bucket.sourceName, bucket.unlockedLeads)}
                       className="h-8 gap-1.5 px-3 text-xs font-semibold"
                     >
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isGrabbingThis ? "Grabbing..." : `Grab ${grabCount} Lead${grabCount === 1 ? "" : "s"}`}
+                      {isFullyLocked ? (
+                        <>
+                          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                          Locked
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isGrabbingThis ? "Grabbing..." : `Grab ${grabCount} Lead${grabCount === 1 ? "" : "s"}`}
+                        </>
+                      )}
                     </Button>
                   </div>
                 );
@@ -254,15 +291,15 @@ export const GrabNext10Modal: React.FC<GrabNext10ModalProps> = ({
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          {sourceBuckets.length > 1 ? (
+          {sourceBuckets.length > 1 && allUnlockedCandidates.length > 0 ? (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              disabled={Boolean(grabbingSource) || sourceBuckets.length === 0}
+              disabled={Boolean(grabbingSource) || allUnlockedCandidates.length === 0}
               onClick={() => void handleGrabOverallFifo()}
             >
-              {grabbingSource === "__all__" ? "Grabbing..." : "Grab Next 10 Any Source (FIFO)"}
+              {grabbingSource === "__all__" ? "Grabbing..." : "Grab Next 10 Unlocked (FIFO)"}
             </Button>
           ) : null}
         </ModalFooter>

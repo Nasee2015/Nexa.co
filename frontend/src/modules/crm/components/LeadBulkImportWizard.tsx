@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Download, FileSpreadsheet, ShieldAlert, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Lock, ShieldAlert, Upload, Users } from "lucide-react";
 import {
   Badge,
   Button,
@@ -8,6 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   ConfirmationAlert,
   DataTable,
   ErrorMessage,
@@ -35,6 +36,7 @@ import type {
   CrmLeadSource,
   CrmMappableFieldKey,
   CrmRoleKey,
+  StaffAccountRecord,
 } from "@/types";
 import {
   autoSuggestColumnMapping,
@@ -58,6 +60,7 @@ export interface LeadBulkImportWizardProps {
   existingLeads: readonly CrmLeadRecord[];
   sources: readonly CrmLeadSource[];
   employees: readonly CrmEmployeeOption[];
+  staffDirectory?: readonly StaffAccountRecord[];
   courses: readonly string[];
   onImportCompleted: () => void;
 }
@@ -78,6 +81,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
   existingLeads,
   sources,
   employees,
+  staffDirectory,
   courses,
   onImportCompleted,
 }) => {
@@ -98,10 +102,31 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     [sources],
   );
   const effectiveDefaultSourceId = defaultSourceId || defaultDirectSource;
+  const [grabAccessMode, setGrabAccessMode] = React.useState<"all" | "selected">("all");
+  const [allowedGrabCounsellorIds, setAllowedGrabCounsellorIds] = React.useState<string[]>([]);
   const [evaluatedRows, setEvaluatedRows] = React.useState<CrmEvaluatedImportRow[]>([]);
   const [importResult, setImportResult] = React.useState<CrmBatchImportResult | null>(null);
   const [parseError, setParseError] = React.useState<string | null>(null);
   const [isImporting, setIsImporting] = React.useState(false);
+
+  const counsellorChoices = React.useMemo(() => {
+    if (staffDirectory && staffDirectory.length > 0) {
+      return staffDirectory
+        .filter((s) => s.accountStatus === "active" && s.role === "academic_counsellor")
+        .map((s) => ({ userId: s.userId, fullName: s.fullName }))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    }
+    return employees
+      .filter((e) => !e.designation.toLowerCase().includes("mentor"))
+      .map((e) => ({ userId: e.userId, fullName: e.fullName }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [employees, staffDirectory]);
+
+  const toggleAllowedCounsellor = (userId: string) => {
+    setAllowedGrabCounsellorIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
+    );
+  };
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -115,6 +140,8 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
     setShowMappingEditor(false);
     setDefaultSourceId("");
     setDefaultCustomSourceName("");
+    setGrabAccessMode("all");
+    setAllowedGrabCounsellorIds([]);
     setEvaluatedRows([]);
     setImportResult(null);
     setParseError(null);
@@ -245,6 +272,12 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
       setParseError("Please enter the custom Lead Source name or choose another source option.");
       return;
     }
+    if (grabAccessMode === "selected" && allowedGrabCounsellorIds.length === 0) {
+      setParseError(
+        "Please select at least one Academic Counsellor for Grab Data access, or switch to All Academic Counsellors.",
+      );
+      return;
+    }
     setIsImporting(true);
     setParseError(null);
     try {
@@ -260,6 +293,8 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
         employees,
         defaultSourceId: effectiveDefaultSourceId,
         defaultCustomSourceName,
+        allowedGrabCounsellorIds:
+          grabAccessMode === "selected" ? allowedGrabCounsellorIds : [],
       });
       setImportResult(result);
       if (result.duplicateRetryBlocked) {
@@ -765,6 +800,83 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                     <p className="text-xs text-muted-foreground">
                       Spreadsheet rows with their own Lead Source keep or create that source automatically; Lead Cost is not collected during import.
                     </p>
+
+                    <div className="space-y-2.5 border-t border-border pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                            <Lock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                            Grab Data Access Control
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Choose whether all Academic Counsellors can grab these leads or restrict them to selected counsellors (shows a Lock icon for others).
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setGrabAccessMode("all")}
+                            className={
+                              grabAccessMode === "all"
+                                ? "inline-flex items-center gap-1 rounded-md border border-primary bg-primary px-2.5 py-1 text-xs font-semibold text-white"
+                                : "inline-flex items-center gap-1 rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary/60"
+                            }
+                          >
+                            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                            All Academic Counsellors
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGrabAccessMode("selected")}
+                            className={
+                              grabAccessMode === "selected"
+                                ? "inline-flex items-center gap-1 rounded-md border border-primary bg-primary px-2.5 py-1 text-xs font-semibold text-white"
+                                : "inline-flex items-center gap-1 rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary/60"
+                            }
+                          >
+                            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                            Selected Counsellors Only
+                          </button>
+                        </div>
+                      </div>
+
+                      {grabAccessMode === "selected" ? (
+                        <div className="rounded-lg border border-primary/25 bg-blue-50/40 p-3">
+                          {counsellorChoices.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                              No active Academic Counsellors found in directory.
+                            </p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {counsellorChoices.map((c) => {
+                                const checked = allowedGrabCounsellorIds.includes(c.userId);
+                                return (
+                                  <label
+                                    key={c.userId}
+                                    className={
+                                      checked
+                                        ? "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-primary bg-white px-2.5 py-1 text-xs font-semibold text-primary shadow-2xs"
+                                        : "inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-white px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary/60"
+                                    }
+                                  >
+                                    <Checkbox
+                                      checked={checked}
+                                      onCheckedChange={() => toggleAllowedCounsellor(c.userId)}
+                                    />
+                                    <span>{c.fullName}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <p className="mt-2 text-[11px] font-medium text-primary">
+                            {allowedGrabCounsellorIds.length > 0
+                              ? `${allowedGrabCounsellorIds.length} counsellor(s) granted access · Other counsellors will see this batch Locked (🔒).`
+                              : "Select at least 1 Academic Counsellor above to grant grab access."}
+                          </p>
+                        </div>
+                      ) : null}
+                    </div>
                   </CardContent>
                 </Card>
 

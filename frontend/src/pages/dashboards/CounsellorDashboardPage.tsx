@@ -9,6 +9,7 @@ import {
   HelpCircle,
   LayoutGrid,
   List,
+  Lock,
   MessageSquarePlus,
   PhoneCall,
   Plus,
@@ -100,6 +101,7 @@ import {
   formatPhoneNumber,
   getLeadCardStageSortOrder,
   isLeadEligibleForLostStage,
+  isLeadGrabLockedForUser,
   matchesLeadStatusFilter,
   normalizeErrorMessage,
   OTHER_LOSS_REASON_VALUE,
@@ -493,6 +495,11 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
   const handleSelfAssign = async (leadId: string) => {
     if (!data.workspace.companyId || selfAssigningId) return;
+    const targetLead = data.availableLeads.find((l) => l.leadId === leadId);
+    if (targetLead && isLeadGrabLockedForUser(targetLead, data.effectiveUserId)) {
+      toast.error("This protected lead is restricted to selected Academic Counsellors.");
+      return;
+    }
     setSelfAssigningId(leadId);
     try {
       await selfAssignAvailableLead(data.workspace.companyId, leadId);
@@ -645,17 +652,27 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
     {
       key: "grab",
       header: "Action",
-      cell: (r) => (
-        <Button
-          type="button"
-          size="sm"
-          disabled={selfAssigningId === r.leadId}
-          onClick={() => void handleSelfAssign(r.leadId)}
-        >
-          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Self-Assign
-        </Button>
-      ),
+      cell: (r) =>
+        isLeadGrabLockedForUser(r, data.effectiveUserId) ? (
+          <Badge
+            variant="outline"
+            className="gap-1 border-slate-300 bg-slate-100 text-slate-700"
+            title="Protected data — restricted to selected Academic Counsellors"
+          >
+            <Lock className="h-3 w-3" aria-hidden="true" />
+            Protected
+          </Badge>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            disabled={selfAssigningId === r.leadId}
+            onClick={() => void handleSelfAssign(r.leadId)}
+          >
+            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Self-Assign
+          </Button>
+        ),
     },
   ];
 
@@ -2482,6 +2499,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
         open={isGrabOpen}
         onOpenChange={setIsGrabOpen}
         companyId={data.workspace.companyId}
+        currentUserId={data.effectiveUserId}
         availableLeads={data.availableLeads}
         onGrabbed={data.refreshAll}
       />

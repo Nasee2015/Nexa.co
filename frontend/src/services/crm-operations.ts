@@ -45,6 +45,7 @@ import type {
 } from "@/types";
 import {
   getTodayIstIso,
+  isLeadGrabLockedForUser,
   resolveWaytoneRoleFromDbName,
   toIstDateIso,
   WAYTONE_ROLE_DB_NAMES,
@@ -1093,16 +1094,20 @@ export async function selfAssignAvailableLead(
  */
 export async function grabAvailableLeadsBySelection(params: {
   companyId: string;
-  candidates: ReadonlyArray<{ leadId: string; leadName: string }>;
+  candidates: ReadonlyArray<{ leadId: string; leadName: string; notes?: string | null }>;
   limit?: number;
+  currentUserId?: string | null;
 }): Promise<Array<{ leadId: string; leadName: string }>> {
-  const { companyId, candidates, limit = 10 } = params;
+  const { companyId, candidates, limit = 10, currentUserId = null } = params;
   if (!supabase) throw new Error("Supabase is not configured.");
   const targetCount = Math.min(Math.max(limit, 1), 10);
   const assigned: Array<{ leadId: string; leadName: string }> = [];
 
   for (const candidate of candidates) {
     if (assigned.length >= targetCount) break;
+    if (currentUserId && isLeadGrabLockedForUser(candidate, currentUserId)) {
+      continue;
+    }
     try {
       await selfAssignAvailableLead(companyId, candidate.leadId);
       assigned.push({ leadId: candidate.leadId, leadName: candidate.leadName || "Lead" });

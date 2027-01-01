@@ -894,6 +894,7 @@ export function useCounsellorData() {
 
   return {
     session,
+    effectiveUserId,
     inspectedStaff,
     isInspectingStaff,
     workspace,

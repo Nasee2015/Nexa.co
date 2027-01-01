@@ -90,6 +90,9 @@ try {
     isLeadInVacationStage,
     isLeadLostOrNotInterested,
     hasLeadEnteredProcessingStage,
+    buildNotesWithGrabAccessMeta,
+    isLeadGrabLockedForUser,
+    parseGrabAccessMeta,
     shouldHideNotInterestedOption,
     computePostProcessingOutcomes,
     matchesLeadStatusFilter,
@@ -1852,23 +1855,47 @@ try {
     assert.ok(invHtml.includes("15,000"))
     assert.ok(invHtml.includes("7,000"))
 
-    // Grab Next 10 Leads grouped by Lead Source + optional Course filter
+    // Grab Next 10 Leads grouped by Lead Source + optional Course filter + Grab Access protection
+    const protectedNote = buildNotesWithGrabAccessMeta("VIP batch", ["u_rahmath"])
+    assert.equal(parseGrabAccessMeta(protectedNote).cleanNotes, "VIP batch")
+    assert.deepEqual(parseGrabAccessMeta(protectedNote).allowedCounsellorIds, ["u_rahmath"])
+    assert.equal(isLeadGrabLockedForUser({ notes: protectedNote }, "u_rahmath"), false)
+    assert.equal(isLeadGrabLockedForUser({ notes: protectedNote }, "u_archana"), true)
+    assert.equal(isLeadGrabLockedForUser({ notes: "Normal lead" }, "u_archana"), false)
+
     const availSample = [
-      { leadId: "a1", sourceName: "Instagram", courseInterested: "Web Coding" },
-      { leadId: "a2", sourceName: "Instagram", courseInterested: "Robotics" },
-      { leadId: "a3", sourceName: "YouTube", courseInterested: "Web Coding" },
-      { leadId: "a4", sourceName: "", courseInterested: "" },
+      { leadId: "a1", sourceName: "Instagram", courseInterested: "Web Coding", notes: "" },
+      { leadId: "a2", sourceName: "Instagram", courseInterested: "Robotics", notes: protectedNote },
+      { leadId: "a3", sourceName: "YouTube", courseInterested: "Web Coding", notes: protectedNote },
+      { leadId: "a4", sourceName: "", courseInterested: "", notes: "" },
     ]
-    const allSourceBuckets = summarizeAvailableLeadsBySource(availSample, "all")
+    const bucketsForArchana = summarizeAvailableLeadsBySource(availSample, "all", "u_archana")
     assert.deepEqual(
-      allSourceBuckets.map((b) => ({ source: b.sourceName, count: b.availableCount })),
+      bucketsForArchana.map((b) => ({
+        source: b.sourceName,
+        avail: b.availableCount,
+        locked: b.lockedCount,
+      })),
       [
-        { source: "Instagram", count: 2 },
-        { source: "Direct", count: 1 },
-        { source: "YouTube", count: 1 },
+        { source: "Instagram", avail: 1, locked: 1 },
+        { source: "Direct", avail: 1, locked: 0 },
+        { source: "YouTube", avail: 0, locked: 1 },
       ],
     )
-    const webCodingBuckets = summarizeAvailableLeadsBySource(availSample, "Web Coding")
+    const bucketsForRahmath = summarizeAvailableLeadsBySource(availSample, "all", "u_rahmath")
+    assert.deepEqual(
+      bucketsForRahmath.map((b) => ({
+        source: b.sourceName,
+        avail: b.availableCount,
+        locked: b.lockedCount,
+      })),
+      [
+        { source: "Instagram", avail: 2, locked: 0 },
+        { source: "Direct", avail: 1, locked: 0 },
+        { source: "YouTube", avail: 1, locked: 0 },
+      ],
+    )
+    const webCodingBuckets = summarizeAvailableLeadsBySource(availSample, "Web Coding", "u_rahmath")
     assert.deepEqual(
       webCodingBuckets.map((b) => ({ source: b.sourceName, count: b.availableCount })),
       [

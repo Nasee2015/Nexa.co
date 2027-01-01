@@ -22,6 +22,7 @@ import type {
 import { WAYTONE_CRM_STAGE_NAMES } from "@/types";
 import {
   buildCsvDocument,
+  buildNotesWithGrabAccessMeta,
   getTodayIstIso,
   hasCrmPermission,
   mapDatabaseRoleNameToCrmRole,
@@ -1467,6 +1468,7 @@ export async function executeWaytoneBatchImport(params: {
   employees: readonly CrmEmployeeOption[];
   defaultSourceId?: string;
   defaultCustomSourceName?: string;
+  allowedGrabCounsellorIds?: readonly string[];
 }): Promise<CrmBatchImportResult> {
   if (!hasCrmPermission(params.roleKey, "import_leads")) {
     throw new Error("Current role does not have permission to execute bulk lead imports.");
@@ -1608,7 +1610,10 @@ export async function executeWaytoneBatchImport(params: {
           stageId: "",
           nextFollowupDate: "",
           nextFollowupTime: "",
-          notes: row.mapped.notes,
+          notes: buildNotesWithGrabAccessMeta(
+            row.mapped.notes,
+            params.allowedGrabCounsellorIds,
+          ),
         });
 
         importedCount += 1;

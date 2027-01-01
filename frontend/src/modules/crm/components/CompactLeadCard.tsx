@@ -10,6 +10,7 @@ import {
   formatPhoneNumber,
   getTodayIstIso,
   isLeadEligibleForLostStage,
+  parseGrabAccessMeta,
   resolveCompactCardAppearance,
   resolveLeadCanonicalStage,
   shouldHideNotInterestedOption,
@@ -42,7 +43,7 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
   const nameDigits = displayName.replace(/\D/g, "");
   const phoneDigits = (lead.primaryPhone || "").replace(/\D/g, "");
   const isNameSameAsPhone = Boolean(nameDigits && phoneDigits && nameDigits === phoneDigits);
-  const latestNote = lead.notes?.trim() || "No note yet";
+  const latestNote = parseGrabAccessMeta(lead.notes).cleanNotes || "No note yet";
   const appearance = resolveCompactCardAppearance(lead);
   const canonicalStage = resolveLeadCanonicalStage(lead);
   const canMoveToLost = isLeadEligibleForLostStage(lead);
