@@ -115,6 +115,10 @@ export function resolveLeadCanonicalStage(lead: {
   const statusLower = (lead.status ?? "").trim().toLowerCase();
   const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
 
+  if (stageLower === "already admission done" || outcomeLower === "already admission done") {
+    return "Already Admission Done";
+  }
+
   if (
     statusLower === "converted" ||
     statusLower === "won" ||
@@ -225,6 +229,14 @@ export function resolveCompactCardAppearance(lead: {
   const stageLower = (lead.stageName ?? "").trim().toLowerCase();
   const statusLower = (lead.status ?? "").trim().toLowerCase();
   const outcomeLower = (lead.latestCallOutcome ?? "").trim().toLowerCase();
+
+  if (stageLower === "already admission done" || outcomeLower === "already admission done") {
+    return {
+      tone: "vacation",
+      containerClass: "border-teal-700 bg-teal-600 hover:bg-teal-700",
+      isDarkBg: true,
+    };
+  }
 
   if (
     statusLower === "converted" ||
@@ -775,7 +787,12 @@ export function resolveLeadStageGroup(lead: {
 }): WaytoneStageGroupName {
   const canonical = resolveLeadCanonicalStage(lead).toLowerCase();
   if (canonical === "admission") return "Won Stage";
-  if (canonical === "wrong lead" || canonical === "not interested" || canonical === "lost") {
+  if (
+    canonical === "wrong lead" ||
+    canonical === "not interested" ||
+    canonical === "lost" ||
+    canonical === "already admission done"
+  ) {
     return "Dead End Stage";
   }
   if (canonical === "call in vacation") {
@@ -927,6 +944,7 @@ export const WAYTONE_CALL_OUTCOME_STATUSES = [
   "Call Not Attending",
   "Wrong Lead",
   "Not Interested",
+  "Already Admission Done",
 ] as const;
 
 export const WAYTONE_LOST_REASON_PRESETS = [
@@ -1060,9 +1078,11 @@ export function isLeadLostOrNotInterested(lead: {
     stageLower === "not interested" ||
     stageLower === "wrong lead" ||
     stageLower === "wrong data" ||
+    stageLower === "already admission done" ||
     outcomeLower === "not interested" ||
     outcomeLower === "wrong lead" ||
-    outcomeLower === "wrong data"
+    outcomeLower === "wrong data" ||
+    outcomeLower === "already admission done"
   );
 }
 

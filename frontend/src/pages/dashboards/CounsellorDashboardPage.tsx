@@ -139,7 +139,10 @@ export interface CounsellorDashboardPageProps {
   section?: CounsellorSection;
 }
 
-const LEAD_STATUS_CHOICES: readonly string[] = WAYTONE_CRM_STAGE_NAMES;
+const LEAD_STATUS_CHOICES: readonly string[] = [
+  ...WAYTONE_CRM_STAGE_NAMES,
+  "Already Admission Done",
+];
 
 const PRIORITY_CHOICES: Array<{ value: CrmLeadPriority; label: string }> = [
   { value: "HOT", label: "Hot" },
@@ -1539,6 +1542,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       { value: "Vacation Data", label: "Vacation Data (3M Later)" },
                       { value: "Won Stage", label: "Won Stage (Admission)" },
                       { value: "Dead End Stage", label: "Dead End Stage" },
+                      { value: "Already Admission Done", label: "Already Admission Done" },
                     ]}
                   />
                   <SelectField

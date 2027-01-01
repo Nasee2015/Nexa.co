@@ -525,7 +525,8 @@ const CallReportFormBody: React.FC<{
   const isDeadStageNoFollowup =
     isNotInterestedOrLost ||
     selectedStatusLower === "wrong lead" ||
-    selectedStatusLower === "wrong data";
+    selectedStatusLower === "wrong data" ||
+    selectedStatusLower === "already admission done";
   const isNoFollowupRequired = isDeadStageNoFollowup || isVacationStage;
 
   const attemptBlockedClose = React.useCallback(() => {

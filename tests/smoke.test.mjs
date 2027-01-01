@@ -1140,7 +1140,13 @@ try {
       "Call Not Attending",
       "Wrong Lead",
       "Not Interested",
+      "Already Admission Done",
     ])
+    const leadAlreadyAdm = { stageName: "Busy", status: "Open", latestCallOutcome: "Already Admission Done" }
+    assert.equal(resolveLeadCanonicalStage(leadAlreadyAdm), "Already Admission Done")
+    assert.equal(isLeadClosedForCalling(leadAlreadyAdm), true)
+    assert.equal(matchesLeadStatusFilter(leadAlreadyAdm, ["Already Admission Done"]), true)
+    assert.ok(resolveCompactCardAppearance(leadAlreadyAdm).containerClass.includes("bg-teal-600"))
     assert.ok(WAYTONE_LOST_REASON_PRESETS.length >= 6)
     const leadSwitchOff = { stageName: "Switch Off", status: "Open", latestCallOutcome: "Switch Off" }
     const leadWrongLead = { stageName: "Wrong Lead", status: "Open", latestCallOutcome: "Wrong Lead" }

@@ -55,8 +55,8 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
 
   const hideNotInterested = shouldHideNotInterestedOption(lead);
   const stageChoices = React.useMemo(
-    () =>
-      WAYTONE_CRM_STAGE_NAMES.filter((stageName) => {
+    () => [
+      ...WAYTONE_CRM_STAGE_NAMES.filter((stageName) => {
         if (stageName === "Lost") {
           return canMoveToLost || canonicalStage === "Lost";
         }
@@ -65,6 +65,8 @@ export const CompactLeadCard: React.FC<CompactLeadCardProps> = ({
         }
         return true;
       }),
+      "Already Admission Done",
+    ],
     [canMoveToLost, canonicalStage, hideNotInterested],
   );
 
