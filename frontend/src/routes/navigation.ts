@@ -11,6 +11,7 @@ import {
   FileUp,
   GraduationCap,
   HelpCircle,
+  IndianRupee,
   LayoutDashboard,
   ListFilter,
   MessageSquarePlus,
@@ -446,6 +447,13 @@ export const COUNSELLOR_NAV_ITEMS: NavItemConfig[] = [
     path: "/counsellor/points",
     icon: Award,
     description: "Today's, weekly, monthly, total points, and point ledger.",
+  },
+  {
+    key: "ac-revenue",
+    label: "Revenue Details",
+    path: "/counsellor/revenue",
+    icon: IndianRupee,
+    description: "Month-based Call Connect (2 pts/call) and 10% Admission Paid Fees commission details.",
   },
   {
     key: "ac-scoreboard",

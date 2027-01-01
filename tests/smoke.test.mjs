@@ -592,6 +592,7 @@ try {
       "Admission Won",
       "My Reports",
       "My Points",
+      "Revenue Details",
       "Scoreboard",
       "FAQ Search",
       "Ask a Question",
@@ -1740,6 +1741,7 @@ try {
     assert.equal(ovToday.find((b) => b.key === "admission")?.leads.map((l) => l.id).join(","), "o4")
 
     // Month-based Revenue Box: 1 Call Connect = 2 points + 10% commission on Admission Paid Fees
+    // Strictly excludes Attempted/Stuck/New Enquiry leads even when a call log had an outcome string
     const revDec = computeCounsellorMonthlyRevenue({
       monthKey: "2026-12",
       todayIso: "2026-12-22",
@@ -1747,13 +1749,15 @@ try {
         { id: "v1", stageName: "Follow-up", status: "Open", lastContactedAt: "2026-12-22T09:00:00Z" },
         { id: "v2", stageName: "Interest", status: "Open", lastContactedAt: "2026-12-21T10:00:00Z" },
         { id: "v3", stageName: "Switch Off", status: "Open", lastContactedAt: "2026-12-22T11:00:00Z" }, // Stuck -> excluded
+        { id: "v4", stageName: "New Enquiry", status: "Open", lastContactedAt: "2026-12-22T12:00:00Z" }, // Raw attempt -> excluded
       ],
       callLogs: [
         { leadId: "v1", interactionDate: "2026-12-21T09:00:00Z", outcome: "Connected" },
         { leadId: "v1", interactionDate: "2026-12-22T09:00:00Z", outcome: "Connected" }, // 2 different days -> 2 connects
         { leadId: "v1", interactionDate: "2026-12-22T15:00:00Z", outcome: "Connected" }, // Same day -> deduplicated
         { leadId: "v2", interactionDate: "2026-12-21T10:00:00Z", outcome: "Interested" },
-        { leadId: "v3", interactionDate: "2026-12-22T11:00:00Z", outcome: "Switch Off" }, // Excluded
+        { leadId: "v3", interactionDate: "2026-12-22T11:00:00Z", outcome: "Call" }, // Stuck lead with generic outcome -> excluded
+        { leadId: "v4", interactionDate: "2026-12-22T12:00:00Z", outcome: "Connected" }, // New Enquiry lead -> excluded
       ],
       admissions: [
         { id: "a1", leadId: "v1", paidAmount: 25000, paymentDate: "2026-12-22", confirmedAt: "2026-12-22" },
@@ -1768,6 +1772,8 @@ try {
     assert.equal(revDec.monthAdmissionPaidFees, 25000)
     assert.equal(revDec.monthAdmissionCommission, 2500)
     assert.equal(revDec.totalMonthRevenue, 2506)
+    assert.equal(revDec.dailyCallConnectBreakdown.length, 2)
+    assert.equal(revDec.admissionCommissionBreakdown.length, 1)
 
     const revNov = computeCounsellorMonthlyRevenue({
       monthKey: "2026-11",

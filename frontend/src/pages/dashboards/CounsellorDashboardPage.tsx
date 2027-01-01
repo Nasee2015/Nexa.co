@@ -129,6 +129,7 @@ export type CounsellorSection =
   | "admissions"
   | "reports"
   | "points"
+  | "revenue"
   | "scoreboard"
   | "faq-search"
   | "ask-question"
@@ -204,6 +205,10 @@ const SECTION_META: Record<CounsellorSection, { title: string; subtitle: string 
   points: {
     title: "My Points Ledger",
     subtitle: "Milestone credits: +5 Demo Booked · +5 Closing After Demo · +10 Direct Admission.",
+  },
+  revenue: {
+    title: "Revenue Details",
+    subtitle: "Month-based earnings: Connected Calls (2 pts / ₹2 per call) + 10% Admission Paid Fees commission.",
   },
   scoreboard: {
     title: "Academic Counsellor Leading Points",
@@ -1201,7 +1206,7 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
 
                 <section
                   aria-label="Academic Counsellor Quick Stats"
-                  className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7"
+                  className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-8"
                 >
                   {data.overviewMetricBuckets.map((stat) => {
                     const isSelected = selectedMetricKey === stat.key;
@@ -1241,6 +1246,19 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                       </button>
                     );
                   })}
+
+                  <Link
+                    to="/counsellor/revenue"
+                    aria-label="Open Revenue Details"
+                    className="rounded-lg border border-emerald-200/90 bg-card px-2.5 py-1.5 text-left shadow-2xs transition-colors hover:border-primary/50 hover:bg-emerald-50/40"
+                  >
+                    <p className="truncate text-[10px] font-medium leading-tight text-muted-foreground">
+                      Revenue ({data.revenueSummary.monthLabel})
+                    </p>
+                    <p className="mt-0.5 text-base font-bold leading-tight text-emerald-700 tabular-nums">
+                      {formatCurrencyINR(data.revenueSummary.totalMonthRevenue)}
+                    </p>
+                  </Link>
                 </section>
 
                 {selectedOverviewBucket ? (
@@ -1288,13 +1306,6 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                     )}
                   </section>
                 ) : null}
-
-                <CounsellorRevenueBox
-                  summary={data.revenueSummary}
-                  selectedMonth={data.revenueMonth}
-                  monthOptions={data.revenueMonthOptions}
-                  onMonthChange={data.setRevenueMonth}
-                />
 
                 {showOverviewGraph ? (
                   <CounsellorReportGraphCard
@@ -2141,6 +2152,131 @@ export const CounsellorDashboardPage: React.FC<CounsellorDashboardPageProps> = (
                   />
                 </CardContent>
               </Card>
+            </div>
+          ) : null}
+
+          {section === "revenue" ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button asChild variant="outline" size="sm" className="gap-1.5">
+                  <Link to="/dashboard/counsellor">
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back to Dashboard
+                  </Link>
+                </Button>
+              </div>
+
+              <CounsellorRevenueBox
+                summary={data.revenueSummary}
+                selectedMonth={data.revenueMonth}
+                monthOptions={data.revenueMonthOptions}
+                onMonthChange={data.setRevenueMonth}
+              />
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card className="border-border bg-card shadow-xs">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold">
+                      Daily Connected Calls ({data.revenueSummary.monthLabel})
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      1 Connected Call = 2 points (₹2). Attempted / Stuck calls are excluded.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {data.revenueSummary.dailyCallConnectBreakdown.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-muted-foreground">
+                        No connected calls recorded for {data.revenueSummary.monthLabel}.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground">
+                              <th className="py-2 pr-3 font-medium">Date</th>
+                              <th className="py-2 px-3 text-right font-medium">Connected Calls</th>
+                              <th className="py-2 px-3 text-right font-medium">Points (×2)</th>
+                              <th className="py-2 pl-3 text-right font-medium">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {data.revenueSummary.dailyCallConnectBreakdown.map((row) => (
+                              <tr key={row.dayIso}>
+                                <td className="py-2 pr-3 font-medium text-foreground">
+                                  {row.dayLabel}
+                                </td>
+                                <td className="py-2 px-3 text-right font-semibold tabular-nums">
+                                  {row.connectedCalls}
+                                </td>
+                                <td className="py-2 px-3 text-right font-semibold text-indigo-700 tabular-nums">
+                                  {row.points} pts
+                                </td>
+                                <td className="py-2 pl-3 text-right font-bold text-primary tabular-nums">
+                                  {formatCurrencyINR(row.amount)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="border-border bg-card shadow-xs">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold">
+                      Admission Commission ({data.revenueSummary.monthLabel})
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      10% commission calculated on Admission Paid Fees recorded in {data.revenueSummary.monthLabel}.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    {data.revenueSummary.admissionCommissionBreakdown.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-muted-foreground">
+                        No admissions recorded for {data.revenueSummary.monthLabel}.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-border text-muted-foreground">
+                              <th className="py-2 pr-3 font-medium">Student</th>
+                              <th className="py-2 px-3 font-medium">Package</th>
+                              <th className="py-2 px-3 text-right font-medium">Fees Paid</th>
+                              <th className="py-2 pl-3 text-right font-medium">10% Comm.</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {data.revenueSummary.admissionCommissionBreakdown.map((row) => (
+                              <tr key={row.admissionId}>
+                                <td className="py-2 pr-3 font-medium text-foreground">
+                                  <Link
+                                    to={`/crm/leads/${row.leadId}`}
+                                    className="text-primary hover:underline"
+                                  >
+                                    {row.studentName}
+                                  </Link>
+                                </td>
+                                <td className="py-2 px-3 text-muted-foreground">
+                                  {row.packageName}
+                                </td>
+                                <td className="py-2 px-3 text-right font-semibold tabular-nums">
+                                  {formatCurrencyINR(row.paidAmount)}
+                                </td>
+                                <td className="py-2 pl-3 text-right font-bold text-emerald-700 tabular-nums">
+                                  {formatCurrencyINR(row.commissionAmount)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           ) : null}
 

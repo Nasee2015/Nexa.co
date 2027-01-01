@@ -973,6 +973,24 @@ export function buildCounsellorReportSeries(params: {
 
 export type CeoPeriodPreset = "today" | "week" | "month" | "year" | "total";
 
+export interface CounsellorDailyCallConnectRow {
+  readonly dayIso: string;
+  readonly dayLabel: string;
+  readonly connectedCalls: number;
+  readonly points: number;
+  readonly amount: number;
+}
+
+export interface CounsellorAdmissionCommissionRow {
+  readonly admissionId: string;
+  readonly leadId: string;
+  readonly studentName: string;
+  readonly packageName: string;
+  readonly paidAmount: number;
+  readonly commissionAmount: number;
+  readonly paymentDate: string;
+}
+
 export interface CounsellorMonthlyRevenueSummary {
   readonly monthKey: string;
   readonly monthLabel: string;
@@ -985,6 +1003,8 @@ export interface CounsellorMonthlyRevenueSummary {
   readonly monthAdmissionPaidFees: number;
   readonly monthAdmissionCommission: number;
   readonly totalMonthRevenue: number;
+  readonly dailyCallConnectBreakdown: readonly CounsellorDailyCallConnectRow[];
+  readonly admissionCommissionBreakdown: readonly CounsellorAdmissionCommissionRow[];
 }
 
 const CALL_CONNECT_NON_CONNECTED_OUTCOMES = new Set([
@@ -1009,6 +1029,8 @@ export function computeCounsellorMonthlyRevenue(params: {
   todayIso: string;
   leads: ReadonlyArray<{
     id: string;
+    studentName?: string | null;
+    leadName?: string | null;
     stageName?: string | null;
     status?: string | null;
     latestCallOutcome?: string | null;
@@ -1022,6 +1044,8 @@ export function computeCounsellorMonthlyRevenue(params: {
   admissions: ReadonlyArray<{
     id?: string;
     leadId: string;
+    studentName?: string;
+    packageName?: string;
     paidAmount?: number | null;
     paymentDate?: string | null;
     confirmedAt?: string | null;
@@ -1064,19 +1088,17 @@ export function computeCounsellorMonthlyRevenue(params: {
     }
   }
 
-  // Month Call Connect: unique (day, leadId) connected call attempts in targetMonth
+  // Month Call Connect: strictly connected calls (NEVER New Enquiry / Stuck / Attempted non-connected)
   const monthConnectedDayLeadKeys = new Set<string>();
   for (const c of callLogs) {
     const day = toIsoDay(c.interactionDate);
     if (!day || day.slice(0, 7) !== targetMonth) continue;
     const lead = leadMap.get(c.leadId);
     if (!lead) continue;
+    const canonical = resolveLeadCanonicalStage(lead);
+    if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
     const outcomeLower = (c.outcome ?? "").trim().toLowerCase();
     if (outcomeLower && CALL_CONNECT_NON_CONNECTED_OUTCOMES.has(outcomeLower)) continue;
-    if (!outcomeLower) {
-      const canonical = resolveLeadCanonicalStage(lead);
-      if (canonical === "New Enquiry" || stuckSet.has(canonical)) continue;
-    }
     monthConnectedDayLeadKeys.add(`${day}:${lead.id}`);
   }
   for (const l of leads) {
@@ -1088,6 +1110,26 @@ export function computeCounsellorMonthlyRevenue(params: {
     }
   }
 
+  const dailyCounts = new Map<string, number>();
+  for (const composite of monthConnectedDayLeadKeys) {
+    const dayIso = composite.slice(0, 10);
+    dailyCounts.set(dayIso, (dailyCounts.get(dayIso) ?? 0) + 1);
+  }
+  const dailyCallConnectBreakdown: CounsellorDailyCallConnectRow[] = Array.from(
+    dailyCounts.entries(),
+  )
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([dayIso, connectedCalls]) => {
+      const points = connectedCalls * pointsPerConnectedCall;
+      return {
+        dayIso,
+        dayLabel: formatIsoDayLabel(dayIso),
+        connectedCalls,
+        points,
+        amount: points,
+      };
+    });
+
   const monthConnectedCalls = monthConnectedDayLeadKeys.size;
   const todayCallConnectPoints = todayConnectedCalls * pointsPerConnectedCall;
   const monthCallConnectPoints = monthConnectedCalls * pointsPerConnectedCall;
@@ -1096,14 +1138,26 @@ export function computeCounsellorMonthlyRevenue(params: {
   let monthAdmissionCount = 0;
   let monthAdmissionPaidFees = 0;
   const seenAdmissions = new Set<string>();
+  const admissionCommissionBreakdown: CounsellorAdmissionCommissionRow[] = [];
   for (const a of admissions) {
     const admDay = toIsoDay(a.paymentDate || a.confirmedAt);
     if (!admDay || admDay.slice(0, 7) !== targetMonth) continue;
     const uniqueKey = a.id ? `id:${a.id}` : `lead:${a.leadId}:${admDay}`;
     if (seenAdmissions.has(uniqueKey)) continue;
     seenAdmissions.add(uniqueKey);
+    const paidAmount = Math.max(0, Number(a.paidAmount) || 0);
+    const commissionAmount = Math.round(paidAmount * admissionCommissionRate * 100) / 100;
     monthAdmissionCount += 1;
-    monthAdmissionPaidFees += Math.max(0, Number(a.paidAmount) || 0);
+    monthAdmissionPaidFees += paidAmount;
+    admissionCommissionBreakdown.push({
+      admissionId: a.id ?? a.leadId,
+      leadId: a.leadId,
+      studentName: a.studentName || leadMap.get(a.leadId)?.studentName || leadMap.get(a.leadId)?.leadName || "Student",
+      packageName: a.packageName || "Course Admission",
+      paidAmount,
+      commissionAmount,
+      paymentDate: admDay,
+    });
   }
 
   const monthAdmissionCommission =
@@ -1123,6 +1177,8 @@ export function computeCounsellorMonthlyRevenue(params: {
     monthAdmissionPaidFees,
     monthAdmissionCommission,
     totalMonthRevenue,
+    dailyCallConnectBreakdown,
+    admissionCommissionBreakdown,
   };
 }
 

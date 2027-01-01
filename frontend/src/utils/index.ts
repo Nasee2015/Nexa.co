@@ -52,6 +52,8 @@ export {
   type CeoStaffComparisonRow,
   type ComputedCampaignAimProgress,
   type ComputedMarketingCampaignRow,
+  type CounsellorAdmissionCommissionRow,
+  type CounsellorDailyCallConnectRow,
   type CounsellorMonthlyRevenueSummary,
   type CounsellorOverallScoreboardRow,
   type CounsellorRankingCriterion,
