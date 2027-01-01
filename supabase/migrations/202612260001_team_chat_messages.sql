@@ -12,7 +12,7 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.team_chat_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  company_id uuid NOT NULL,
   sender_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   sender_name text NOT NULL CHECK (char_length(trim(sender_name)) > 0),
   sender_role text NOT NULL DEFAULT '',
@@ -130,7 +130,7 @@ BEGIN
   END IF;
 
   SELECT COALESCE(p.full_name, '') INTO v_profile_name
-  FROM public.profiles p WHERE p.id = v_uid;
+  FROM public.user_profiles p WHERE p.id = v_uid;
 
   v_clean_name := COALESCE(NULLIF(trim(p_sender_name), ''), NULLIF(trim(v_profile_name), ''), 'Staff');
   v_role := COALESCE(public.get_user_crm_role(p_company_id), '');
