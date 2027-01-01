@@ -1423,6 +1423,7 @@ export function computeCeoOverviewMetrics(params: {
 
 export type CeoOverviewGraphMetricKey =
   | "assignedLeads"
+  | "attemptedCalls"
   | "callConnected"
   | "demoConverted"
   | "processingStageCount"
@@ -1433,6 +1434,7 @@ export interface CeoOverviewTrendBucket {
   readonly key: string;
   readonly label: string;
   readonly assignedLeads: number;
+  readonly attemptedCalls: number;
   readonly callConnected: number;
   readonly demoConverted: number;
   readonly processingStageCount: number;
@@ -1443,6 +1445,7 @@ export interface CeoOverviewTrendBucket {
       string,
       {
         readonly assignedLeads: number;
+        readonly attemptedCalls: number;
         readonly callConnected: number;
         readonly demoConverted: number;
         readonly processingStageCount: number;
@@ -1458,6 +1461,7 @@ export interface CeoOverviewCurvedSeriesResult {
   readonly granularity: "hour_slot" | "day" | "month";
   readonly totals: {
     readonly assignedLeads: number;
+    readonly attemptedCalls: number;
     readonly callConnected: number;
     readonly demoConverted: number;
     readonly processingStageCount: number;
@@ -1497,6 +1501,7 @@ export function buildCeoOverviewCurvedSeries(params: {
   type BucketSets = {
     label: string;
     assigned: Set<string>;
+    attempt: Set<string>;
     callConn: Set<string>;
     demo: Set<string>;
     proc: Set<string>;
@@ -1506,6 +1511,7 @@ export function buildCeoOverviewCurvedSeries(params: {
       string,
       {
         assigned: Set<string>;
+        attempt: Set<string>;
         callConn: Set<string>;
         demo: Set<string>;
         proc: Set<string>;
@@ -1517,6 +1523,7 @@ export function buildCeoOverviewCurvedSeries(params: {
 
   const createEmptyStaffSets = () => ({
     assigned: new Set<string>(),
+    attempt: new Set<string>(),
     callConn: new Set<string>(),
     demo: new Set<string>(),
     proc: new Set<string>(),
@@ -1535,6 +1542,7 @@ export function buildCeoOverviewCurvedSeries(params: {
     const created: BucketSets = {
       label,
       assigned: new Set(),
+      attempt: new Set(),
       callConn: new Set(),
       demo: new Set(),
       proc: new Set(),
@@ -1580,7 +1588,7 @@ export function buildCeoOverviewCurvedSeries(params: {
 
   const recordMetric = (
     rawTs: string | null | undefined,
-    metric: "assigned" | "callConn" | "demo" | "proc" | "dead" | "adm",
+    metric: "assigned" | "attempt" | "callConn" | "demo" | "proc" | "dead" | "adm",
     leadId: string,
     staffUid: string | null | undefined,
   ) => {
@@ -1608,16 +1616,18 @@ export function buildCeoOverviewCurvedSeries(params: {
     }
   }
 
-  // 2. Call connected
+  // 2. Attempted Calls & Call Connected
   for (const c of params.callLogs) {
     const lead = leadById.get(c.leadId);
     const staffUid = c.employeeId || lead?.assignedTo || null;
+    recordMetric(c.interactionDate, "attempt", c.leadId, staffUid);
     if (isConnectedMarketingCallLog(c, lead)) {
       recordMetric(c.interactionDate, "callConn", c.leadId, staffUid);
     }
   }
   for (const l of params.leads) {
     if (!l.lastContactedAt) continue;
+    recordMetric(l.lastContactedAt, "attempt", l.id, l.assignedTo);
     const canonical = resolveLeadCanonicalStage(l);
     if (canonical !== "New Enquiry" && !stuckSet.has(canonical)) {
       recordMetric(l.lastContactedAt, "callConn", l.id, l.assignedTo);
@@ -1667,6 +1677,7 @@ export function buildCeoOverviewCurvedSeries(params: {
         string,
         {
           assignedLeads: number;
+          attemptedCalls: number;
           callConnected: number;
           demoConverted: number;
           processingStageCount: number;
@@ -1678,6 +1689,7 @@ export function buildCeoOverviewCurvedSeries(params: {
         const s = item.staffSets.get(sid);
         byStaff[sid] = {
           assignedLeads: s?.assigned.size ?? 0,
+          attemptedCalls: s?.attempt.size ?? 0,
           callConnected: s?.callConn.size ?? 0,
           demoConverted: s?.demo.size ?? 0,
           processingStageCount: s?.proc.size ?? 0,
@@ -1689,6 +1701,7 @@ export function buildCeoOverviewCurvedSeries(params: {
         key,
         label: item.label,
         assignedLeads: item.assigned.size,
+        attemptedCalls: item.attempt.size,
         callConnected: item.callConn.size,
         demoConverted: item.demo.size,
         processingStageCount: item.proc.size,
@@ -1701,6 +1714,7 @@ export function buildCeoOverviewCurvedSeries(params: {
   const totals = buckets.reduce(
     (acc, b) => ({
       assignedLeads: acc.assignedLeads + b.assignedLeads,
+      attemptedCalls: acc.attemptedCalls + b.attemptedCalls,
       callConnected: acc.callConnected + b.callConnected,
       demoConverted: acc.demoConverted + b.demoConverted,
       processingStageCount: acc.processingStageCount + b.processingStageCount,
@@ -1709,6 +1723,7 @@ export function buildCeoOverviewCurvedSeries(params: {
     }),
     {
       assignedLeads: 0,
+      attemptedCalls: 0,
       callConnected: 0,
       demoConverted: 0,
       processingStageCount: 0,

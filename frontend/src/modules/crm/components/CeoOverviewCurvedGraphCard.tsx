@@ -44,6 +44,12 @@ const OVERVIEW_SERIES = [
     dotClass: "bg-[#2563EB]",
   },
   {
+    key: "attemptedCalls" as const,
+    label: "Attempted Calls",
+    color: "#9333EA",
+    dotClass: "bg-purple-600",
+  },
+  {
     key: "callConnected" as const,
     label: "Call Connected",
     color: "#0EA5E9",
@@ -155,6 +161,7 @@ export const CeoOverviewCurvedGraphCard: React.FC<CeoOverviewCurvedGraphCardProp
             if (!st) return acc;
             return {
               assignedLeads: acc.assignedLeads + st.assignedLeads,
+              attemptedCalls: acc.attemptedCalls + st.attemptedCalls,
               callConnected: acc.callConnected + st.callConnected,
               demoConverted: acc.demoConverted + st.demoConverted,
               processingStageCount: acc.processingStageCount + st.processingStageCount,
@@ -164,6 +171,7 @@ export const CeoOverviewCurvedGraphCard: React.FC<CeoOverviewCurvedGraphCardProp
           },
           {
             assignedLeads: 0,
+            attemptedCalls: 0,
             callConnected: 0,
             demoConverted: 0,
             processingStageCount: 0,
@@ -568,6 +576,7 @@ export const CeoOverviewCurvedGraphCard: React.FC<CeoOverviewCurvedGraphCardProp
                 <tr className="border-b border-border bg-secondary/40 text-[11px] font-semibold text-muted-foreground">
                   <th className="px-3 py-2">Staff</th>
                   <th className="px-2.5 py-2 text-right">Assigned</th>
+                  <th className="px-2.5 py-2 text-right">Attempted</th>
                   <th className="px-2.5 py-2 text-right">Calls Connected</th>
                   <th className="px-2.5 py-2 text-right">Demo Converted</th>
                   <th className="px-2.5 py-2 text-right">Processing</th>
@@ -595,6 +604,9 @@ export const CeoOverviewCurvedGraphCard: React.FC<CeoOverviewCurvedGraphCardProp
                     </td>
                     <td className="px-2.5 py-1.5 text-right tabular-nums">
                       {row.assignedLeads}
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right font-medium text-purple-700 tabular-nums">
+                      {row.attemptedCalls}
                     </td>
                     <td className="px-2.5 py-1.5 text-right font-medium text-primary tabular-nums">
                       {row.callConnected}

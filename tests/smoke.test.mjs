@@ -1696,10 +1696,13 @@ try {
     })
     assert.equal(ceoCurved.granularity, "hour_slot")
     assert.equal(ceoCurved.totals.assignedLeads, 2)
+    assert.ok(ceoCurved.totals.attemptedCalls >= ceoCurved.totals.callConnected)
     assert.equal(ceoCurved.totals.callConnected, 2)
     assert.equal(ceoCurved.totals.admissions, 1)
     const u1Calls = ceoCurved.buckets.reduce((s, b) => s + (b.byStaff.u1?.callConnected ?? 0), 0)
+    const u1Attempted = ceoCurved.buckets.reduce((s, b) => s + (b.byStaff.u1?.attemptedCalls ?? 0), 0)
     assert.equal(u1Calls, 2)
+    assert.ok(u1Attempted >= 2)
     assert.equal(OTHER_LOSS_REASON_VALUE, "__other__")
     const mergedReasons = buildCommonReasonOptions([
       { id: "r1", name: "Hostel Not Required" },
