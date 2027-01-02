@@ -143,6 +143,11 @@ CREATE POLICY lead_sources_select_member ON public.lead_sources FOR SELECT TO au
     )
   );
 
+DROP POLICY IF EXISTS lead_sources_write_ceo ON public.lead_sources;
+CREATE POLICY lead_sources_write_ceo ON public.lead_sources FOR ALL TO authenticated
+  USING (public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager'))
+  WITH CHECK (public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager'));
+
 DROP POLICY IF EXISTS leads_select_scoped ON public.leads;
 CREATE POLICY leads_select_scoped ON public.leads FOR SELECT TO authenticated
   USING (
