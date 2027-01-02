@@ -68,8 +68,6 @@ export const RecordFormModal: React.FC<RecordFormModalProps> = ({
             {description ? <DialogDescription>{description}</DialogDescription> : null}
           </DialogHeader>
 
-          {errorMessage ? <ErrorMessage message={errorMessage} className="shrink-0" /> : null}
-
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">{children}</div>
 
           <div className="shrink-0 space-y-2 border-t border-border pt-3">
