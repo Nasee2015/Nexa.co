@@ -90,7 +90,19 @@ export interface CrmLeadSource {
   readonly companyId: string;
   readonly name: string;
   readonly isActive: boolean;
+  readonly isLocked?: boolean;
+  readonly allowedUserIds?: readonly string[];
   readonly createdAt: string;
+}
+
+export interface CrmDataSourceSummaryRow {
+  readonly source: CrmLeadSource;
+  readonly totalLeads: number;
+  readonly assignedLeads: number;
+  readonly unassignedLeads: number;
+  readonly batchProtectedCount: number;
+  readonly isLocked: boolean;
+  readonly allowedUserIds: readonly string[];
 }
 
 export interface CrmEmployeeOption {

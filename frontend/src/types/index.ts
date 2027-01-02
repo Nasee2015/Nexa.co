@@ -55,6 +55,7 @@ export type {
   CrmBatchImportResult,
   CrmCurrentStudentRecord,
   CrmDashboardMetrics,
+  CrmDataSourceSummaryRow,
   CrmDuplicateMatch,
   CrmEmployeeOption,
   CrmEvaluatedAdmissionImportRow,

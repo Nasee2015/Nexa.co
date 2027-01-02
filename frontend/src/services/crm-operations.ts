@@ -2629,3 +2629,61 @@ export async function executeBulkCurrentStudentUpload(params: {
     errorRows,
   };
 }
+
+export async function saveDataSourceAccess(params: {
+  companyId: string;
+  sourceId: string;
+  isLocked: boolean;
+  allowedUserIds: readonly string[];
+}): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const uniqueUserIds = Array.from(
+    new Set(params.allowedUserIds.map((id) => id.trim()).filter(Boolean)),
+  );
+
+  const { error } = await supabase.rpc("save_data_source_access", {
+    p_company_id: params.companyId,
+    p_source_id: params.sourceId,
+    p_is_locked: params.isLocked,
+    p_allowed_user_ids: uniqueUserIds,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
+export async function bulkUpdateDataSourceAccess(params: {
+  companyId: string;
+  sourceIds: readonly string[];
+  isLocked: boolean;
+  allowedUserIds?: readonly string[] | null;
+}): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase client is not configured.");
+  }
+
+  const uniqueSourceIds = Array.from(
+    new Set(params.sourceIds.map((id) => id.trim()).filter(Boolean)),
+  );
+  if (uniqueSourceIds.length === 0) return;
+
+  const uniqueUserIds =
+    params.allowedUserIds === undefined || params.allowedUserIds === null
+      ? null
+      : Array.from(new Set(params.allowedUserIds.map((id) => id.trim()).filter(Boolean)));
+
+  const { error } = await supabase.rpc("bulk_update_data_source_access", {
+    p_company_id: params.companyId,
+    p_source_ids: uniqueSourceIds,
+    p_is_locked: params.isLocked,
+    p_allowed_user_ids: uniqueUserIds,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}

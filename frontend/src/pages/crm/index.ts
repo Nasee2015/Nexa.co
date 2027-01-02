@@ -1,4 +1,5 @@
 export { CrmDashboardPage } from "./CrmDashboardPage";
+export { CrmDataSourcesPage } from "./CrmDataSourcesPage";
 export { CrmFollowupsPage } from "./CrmFollowupsPage";
 export { CrmImportPage } from "./CrmImportPage";
 export { CrmLeadDetailsPage } from "./CrmLeadDetailsPage";

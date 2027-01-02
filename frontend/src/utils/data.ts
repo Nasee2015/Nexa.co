@@ -1,7 +1,9 @@
 import type {
   CrmAdmissionRecord,
   CrmCurrentStudentRecord,
+  CrmDataSourceSummaryRow,
   CrmLeadRecord,
+  CrmLeadSource,
   CrmUnifiedStudentEntry,
 } from "@/types";
 import { formatAdmissionInvoiceNumber, parseAdmissionInvoiceMeta } from "./admission-invoice";
@@ -1979,4 +1981,90 @@ export function buildUnifiedStudentDirectory(params: {
   }
 
   return entries.sort((a, b) => b.admissionDate.localeCompare(a.admissionDate));
+}
+
+/**
+ * Checks whether a CRM Data Source is accessible to a caller.
+ * CEO, Super Admin, Marketing Head, and Demo Mentors always retain access;
+ * telecallers (`academic_counsellor`) can access unlocked sources or locked
+ * sources explicitly assigned to them.
+ */
+export function isDataSourceAccessibleToUser(
+  source: Pick<CrmLeadSource, "isLocked" | "allowedUserIds"> | null | undefined,
+  userId: string | null | undefined,
+  roleKey?: string | null,
+): boolean {
+  const normalizedRole = (roleKey ?? "").trim().toLowerCase();
+  if (
+    normalizedRole === "ceo" ||
+    normalizedRole === "super_admin" ||
+    normalizedRole === "admin" ||
+    normalizedRole === "marketing_manager" ||
+    normalizedRole === "crm_manager" ||
+    normalizedRole === "demo_mentor"
+  ) {
+    return true;
+  }
+  if (!source || !source.isLocked) {
+    return true;
+  }
+  const cleanUid = (userId ?? "").trim();
+  if (!cleanUid) {
+    return false;
+  }
+  return Array.isArray(source.allowedUserIds) && source.allowedUserIds.includes(cleanUid);
+}
+
+/**
+ * Aggregates Data Source rows for the CEO Data Sources panel cleanly without
+ * mutating or dropping existing lead assignments.
+ */
+export function summarizeDataSourcesForCeo(params: {
+  sources: readonly CrmLeadSource[];
+  leads: readonly Pick<CrmLeadRecord, "sourceId" | "assignedTo" | "notes">[];
+}): CrmDataSourceSummaryRow[] {
+  const countsBySource = new Map<
+    string,
+    { total: number; assigned: number; unassigned: number; batchProtected: number }
+  >();
+
+  for (const l of params.leads) {
+    if (!l.sourceId) continue;
+    const entry = countsBySource.get(l.sourceId) ?? {
+      total: 0,
+      assigned: 0,
+      unassigned: 0,
+      batchProtected: 0,
+    };
+    entry.total += 1;
+    if (l.assignedTo) {
+      entry.assigned += 1;
+    } else {
+      entry.unassigned += 1;
+    }
+    if (parseGrabAccessMeta(l.notes).allowedCounsellorIds.length > 0) {
+      entry.batchProtected += 1;
+    }
+    countsBySource.set(l.sourceId, entry);
+  }
+
+  return params.sources
+    .map((source) => {
+      const counts = countsBySource.get(source.id) ?? {
+        total: 0,
+        assigned: 0,
+        unassigned: 0,
+        batchProtected: 0,
+      };
+      return {
+        source,
+        totalLeads: counts.total,
+        assignedLeads: counts.assigned,
+        unassignedLeads: counts.unassigned,
+        batchProtectedCount: counts.batchProtected,
+        isLocked: Boolean(source.isLocked),
+        allowedUserIds: source.allowedUserIds ?? [],
+      };
+    })
+    .sort((a, b) => b.totalLeads - a.totalLeads || a.source.name.localeCompare(b.source.name));
 }

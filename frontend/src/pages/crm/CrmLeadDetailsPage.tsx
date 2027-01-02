@@ -76,6 +76,7 @@ import {
   formatPhoneNumber,
   getTodayIstIso,
   hasCrmPermission,
+  isDataSourceAccessibleToUser,
   isLeadEligibleForLostStage,
   normalizeErrorMessage,
   parseAdmissionInvoiceMeta,
@@ -106,6 +107,12 @@ export const CrmLeadDetailsPage: React.FC = () => {
     () => workspace.leads.find((item) => item.id === leadId) ?? null,
     [leadId, workspace.leads],
   );
+
+  const isSourceRestrictedForCaller = React.useMemo(() => {
+    if (!lead || !lead.sourceId) return false;
+    const src = workspace.sources.find((s) => s.id === lead.sourceId) ?? null;
+    return !isDataSourceAccessibleToUser(src, workspace.currentUserId, session?.role);
+  }, [lead, session?.role, workspace.currentUserId, workspace.sources]);
 
   const [interactions, setInteractions] = React.useState<CrmInteractionItem[]>([]);
   const [stageHistory, setStageHistory] = React.useState<CrmStageHistoryItem[]>([]);
@@ -319,7 +326,7 @@ export const CrmLeadDetailsPage: React.FC = () => {
     return <LoadingState label="Loading lead record..." rows={5} />;
   }
 
-  if (!lead) {
+  if (!lead || isSourceRestrictedForCaller) {
     return (
       <div className="space-y-4">
         <PageHeader
@@ -331,8 +338,16 @@ export const CrmLeadDetailsPage: React.FC = () => {
           ]}
         />
         <EmptyState
-          title="Lead Record Not Found"
-          description="This enquiry was not found in the active CRM workspace or database migrations are not yet applied."
+          title={
+            isSourceRestrictedForCaller
+              ? "Data Source Access Restricted"
+              : "Lead Record Not Found"
+          }
+          description={
+            isSourceRestrictedForCaller
+              ? "This lead belongs to a locked Data Source. Ask the CEO to grant you access under CRM -> Data Sources."
+              : "This enquiry was not found in the active CRM workspace or you do not have access to its Data Source."
+          }
           action={
             <Button asChild variant="outline" size="sm">
               <Link to="/crm/leads">

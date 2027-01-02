@@ -90,11 +90,13 @@ try {
     computeSourcePieBreakdown,
     extractAvailableLeadSources,
     computeCounsellorAdmissionLeaderboard,
+    isDataSourceAccessibleToUser,
     isLeadClosedForCalling,
     isLeadEligibleForLostStage,
     isLeadInVacationStage,
     isLeadLostOrNotInterested,
     hasLeadEnteredProcessingStage,
+    summarizeDataSourcesForCeo,
     buildNotesWithGrabAccessMeta,
     isLeadGrabLockedForUser,
     parseGrabAccessMeta,
@@ -205,10 +207,11 @@ try {
       assert.equal(allPaths.includes(removedPath), false, `Removed path ${removedPath} must not exist`)
     }
     assert.equal(DESIGN_SYSTEM_NAV_META.path, "/design-system")
-    assert.equal(WAYTONE_CRM_SUBMENUS.length, 11)
+    assert.equal(WAYTONE_CRM_SUBMENUS.length, 12)
     assert.equal(resolveRouteMeta("/crm").title, "CRM Dashboard")
     assert.equal(resolveRouteMeta("/crm/leads").title, "All Leads")
     assert.equal(resolveRouteMeta("/crm/students").title, "Students")
+    assert.equal(resolveRouteMeta("/crm/data-sources").title, "Data Sources")
     assert.equal(resolveRouteMeta("/crm/faqs").title, "FAQ Management")
     assert.equal(resolveRouteMeta("/admin/users").title, "User & Role Management")
     assert.equal(resolveRouteMeta("/crm/import").title, "Import Leads")
@@ -2117,6 +2120,57 @@ try {
     assert.equal(bulkAdmEval[3].bucket, "invalid")
     assert.ok(buildAdmissionImportTemplateCsv({ includeSampleRow: true }).includes("Course / Batch"))
     assert.ok(buildAdmissionImportTemplateXlsx({ includeSampleRow: false }).byteLength > 100)
+
+    // CEO Data Sources & Custom Per-Source Telecaller Access Locking
+    const srcA = {
+      id: "src-a",
+      companyId: "c1",
+      name: "Source A",
+      isActive: true,
+      isLocked: true,
+      allowedUserIds: ["t1", "t2"],
+      createdAt: "2027-01-01T00:00:00Z",
+    }
+    const srcB = {
+      id: "src-b",
+      companyId: "c1",
+      name: "Source B",
+      isActive: true,
+      isLocked: true,
+      allowedUserIds: ["t2", "t3"],
+      createdAt: "2027-01-01T00:00:00Z",
+    }
+    const srcOpen = {
+      id: "src-open",
+      companyId: "c1",
+      name: "Open Source",
+      isActive: true,
+      isLocked: false,
+      allowedUserIds: [],
+      createdAt: "2027-01-01T00:00:00Z",
+    }
+    assert.equal(isDataSourceAccessibleToUser(srcA, "t1", "academic_counsellor"), true)
+    assert.equal(isDataSourceAccessibleToUser(srcA, "t2", "academic_counsellor"), true)
+    assert.equal(isDataSourceAccessibleToUser(srcA, "t3", "academic_counsellor"), false)
+    assert.equal(isDataSourceAccessibleToUser(srcB, "t1", "academic_counsellor"), false)
+    assert.equal(isDataSourceAccessibleToUser(srcB, "t2", "academic_counsellor"), true)
+    assert.equal(isDataSourceAccessibleToUser(srcB, "t3", "academic_counsellor"), true)
+    assert.equal(isDataSourceAccessibleToUser(srcOpen, "t3", "academic_counsellor"), true)
+    assert.equal(isDataSourceAccessibleToUser(srcA, "u_ceo", "ceo"), true)
+
+    const dsSummary = summarizeDataSourcesForCeo({
+      sources: [srcA, srcB, srcOpen],
+      leads: [
+        { sourceId: "src-a", assignedTo: null, notes: "" },
+        { sourceId: "src-a", assignedTo: "t1", notes: "[GRAB-ALLOW:t1]" },
+        { sourceId: "src-b", assignedTo: null, notes: "" },
+      ],
+    })
+    assert.equal(dsSummary.find((r) => r.source.id === "src-a")?.totalLeads, 2)
+    assert.equal(dsSummary.find((r) => r.source.id === "src-a")?.assignedLeads, 1)
+    assert.equal(dsSummary.find((r) => r.source.id === "src-a")?.unassignedLeads, 1)
+    assert.equal(dsSummary.find((r) => r.source.id === "src-a")?.batchProtectedCount, 1)
+    assert.equal(dsSummary.find((r) => r.source.id === "src-open")?.totalLeads, 0)
   })
 
   console.log(`\nALL ${passed} WAYTONE ERP SMOKE TESTS PASSED.`)

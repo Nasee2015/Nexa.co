@@ -25,6 +25,7 @@ import {
   buildNotesWithGrabAccessMeta,
   getTodayIstIso,
   hasCrmPermission,
+  isDataSourceAccessibleToUser,
   mapDatabaseRoleNameToCrmRole,
   normalizePhoneNumber,
   resolveLeadCanonicalStage,
@@ -293,7 +294,8 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
 
   const [
     stagesRes,
-    sourcesRes,
+    sourcesWithLockRes,
+    sourceAccessRes,
     employeesRes,
     profilesRes,
     lossReasonsRes,
@@ -311,9 +313,13 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
       .order("sort_order", { ascending: true }),
     supabase
       .from("lead_sources")
-      .select("id, company_id, name, is_active, created_at")
+      .select("id, company_id, name, is_active, is_locked, created_at")
       .eq("company_id", companyId)
       .order("name", { ascending: true }),
+    supabase
+      .from("lead_source_access")
+      .select("source_id, user_id")
+      .eq("company_id", companyId),
     supabase
       .from("company_memberships")
       .select("id, user_id, designation")
@@ -389,13 +395,51 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     isLostStage: Boolean(row.is_lost_stage),
   }));
 
-  const sources: CrmLeadSource[] = (sourcesRes.data ?? []).map((row) => ({
-    id: row.id,
-    companyId: row.company_id,
-    name: row.name,
-    isActive: Boolean(row.is_active),
-    createdAt: row.created_at,
-  }));
+  let sourcesData: Array<Record<string, unknown>> = (sourcesWithLockRes.data ?? []) as Array<
+    Record<string, unknown>
+  >;
+  if (sourcesWithLockRes.error) {
+    const fallbackSourcesRes = await supabase
+      .from("lead_sources")
+      .select("id, company_id, name, is_active, created_at")
+      .eq("company_id", companyId)
+      .order("name", { ascending: true });
+    sourcesData = (fallbackSourcesRes.data ?? []) as Array<Record<string, unknown>>;
+  }
+
+  const allowedUserIdsBySource = new Map<string, string[]>();
+  if (!sourceAccessRes.error && Array.isArray(sourceAccessRes.data)) {
+    for (const acc of sourceAccessRes.data as Array<Record<string, unknown>>) {
+      const sid = asString(acc.source_id);
+      const uid = asString(acc.user_id);
+      if (!sid || !uid) continue;
+      const list = allowedUserIdsBySource.get(sid) ?? [];
+      if (!list.includes(uid)) {
+        list.push(uid);
+      }
+      allowedUserIdsBySource.set(sid, list);
+    }
+  }
+
+  const allSources: CrmLeadSource[] = sourcesData.map((row) => {
+    const sourceId = asString(row.id);
+    return {
+      id: sourceId,
+      companyId: asString(row.company_id),
+      name: asString(row.name),
+      isActive: Boolean(row.is_active),
+      isLocked: Boolean(row.is_locked),
+      allowedUserIds: allowedUserIdsBySource.get(sourceId) ?? [],
+      createdAt: asString(row.created_at),
+    };
+  });
+
+  const callerDbRole = roleRelation?.name ?? "";
+  const isTelecallerScope = roleKey === "crm_employee";
+  const sources: CrmLeadSource[] = isTelecallerScope
+    ? allSources.filter((src) => isDataSourceAccessibleToUser(src, user.id, callerDbRole))
+    : allSources;
+  const sourceObjById = new Map(allSources.map((src) => [src.id, src]));
 
   const profileNameByUserId = new Map(
     (profilesRes.data ?? []).map((p) => [
@@ -412,7 +456,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
   }));
 
   const stageById = new Map(stages.map((stage) => [stage.id, stage.name]));
-  const sourceById = new Map(sources.map((src) => [src.id, src.name]));
+  const sourceById = new Map(allSources.map((src) => [src.id, src.name]));
   const empByUserId = new Map(employees.map((emp) => [emp.userId, emp.fullName]));
   const reasonById = new Map((lossReasonsRes.data ?? []).map((r) => [r.id, r.name]));
   const latestCallOutcomeByLeadId = new Map<string, string>();
@@ -455,7 +499,7 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     }
   }
 
-  const leads: CrmLeadRecord[] = (leadsRes.data ?? []).map((rawRow) => {
+  const rawLeads: CrmLeadRecord[] = (leadsRes.data ?? []).map((rawRow) => {
     const row = rawRow as RawRelationRecord;
     const contact = (row.contacts as RawRelationRecord | null) ?? null;
     const student = (row.students as RawRelationRecord | null) ?? null;
@@ -506,9 +550,23 @@ export async function fetchCrmWorkspaceSnapshot(): Promise<CrmWorkspaceSnapshot>
     };
   });
 
-  const leadById = new Map(leads.map((lead) => [lead.id, lead]));
+  const leads: CrmLeadRecord[] = isTelecallerScope
+    ? rawLeads.filter((l) => {
+        if (!l.sourceId) return true;
+        return isDataSourceAccessibleToUser(
+          sourceObjById.get(l.sourceId) ?? null,
+          user.id,
+          callerDbRole,
+        );
+      })
+    : rawLeads;
 
-  const followups: CrmFollowupItem[] = (followupsRes.data ?? []).map((row) => {
+  const leadById = new Map(leads.map((lead) => [lead.id, lead]));
+  const visibleFollowupRaw = isTelecallerScope
+    ? (followupsRes.data ?? []).filter((row) => leadById.has(row.lead_id))
+    : (followupsRes.data ?? []);
+
+  const followups: CrmFollowupItem[] = visibleFollowupRaw.map((row) => {
     const parentLead = leadById.get(row.lead_id);
     return {
       id: row.id,

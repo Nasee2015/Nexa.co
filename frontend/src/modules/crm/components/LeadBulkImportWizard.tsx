@@ -837,7 +837,7 @@ export const LeadBulkImportWizard: React.FC<LeadBulkImportWizardProps> = ({
                             Grab Data Access Control
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            Choose whether all Academic Counsellors can grab these leads or restrict them to selected counsellors (shows a Lock icon for others).
+                            Choose whether all Academic Counsellors can grab these leads or restrict them to selected counsellors. You can also lock sources or update permissions anytime under CRM → Data Sources.
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">

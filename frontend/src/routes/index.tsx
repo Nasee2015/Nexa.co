@@ -6,6 +6,7 @@ import {
   CeoDashboardPage,
   CounsellorDashboardPage,
   CrmDashboardPage,
+  CrmDataSourcesPage,
   CrmFollowupsPage,
   CrmImportPage,
   CrmLeadDetailsPage,
@@ -474,6 +475,14 @@ export const AppRoutes: React.FC = () => {
             element={
               <ProtectedRoute allowedRoles={["ceo", "marketing_manager"]}>
                 <CrmStudentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/crm/data-sources"
+            element={
+              <ProtectedRoute allowedRoles={["ceo"]}>
+                <CrmDataSourcesPage />
               </ProtectedRoute>
             }
           />

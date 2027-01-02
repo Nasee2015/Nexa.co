@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock,
+  Database,
   FileUp,
   GraduationCap,
   HelpCircle,
@@ -126,6 +127,15 @@ export const WAYTONE_CRM_SUBMENUS: NavSubItemConfig[] = [
     description:
       "Already Admission Done students, New Admission Won students, Current Students Data, and Bulk Admission upload.",
     allowedRoles: ["ceo", "marketing_manager"],
+  },
+  {
+    key: "crm-data-sources",
+    label: "Data Sources",
+    path: "/crm/data-sources",
+    icon: Database,
+    description:
+      "Control Data Source status, Lock/Unlock access, and assign specific telecallers per source.",
+    allowedRoles: ["ceo"],
   },
   {
     key: "crm-faqs",

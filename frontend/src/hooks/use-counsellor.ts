@@ -43,6 +43,7 @@ import {
   getIstMonthStartIso,
   getLeadCardStageSortOrder,
   getTodayIstIso,
+  isDataSourceAccessibleToUser,
   isLeadClosedForCalling,
   isLeadInVacationStage,
   isLeadLostOrNotInterested,
@@ -892,6 +893,22 @@ export function useCounsellorData() {
     [reportBounds.label, reportData.metrics, reportPreset, todayIso],
   );
 
+  const sourceByNameLower = useMemo(() => {
+    const map = new Map<string, (typeof workspace.sources)[number]>();
+    for (const s of workspace.sources) {
+      map.set(s.name.trim().toLowerCase(), s);
+    }
+    return map;
+  }, [workspace.sources]);
+
+  const accessibleAvailableLeads = useMemo(() => {
+    if (!isCounsellorScoped) return availableLeads;
+    return availableLeads.filter((l) => {
+      const matchedSource = sourceByNameLower.get((l.sourceName ?? "").trim().toLowerCase());
+      return isDataSourceAccessibleToUser(matchedSource, effectiveUserId, "academic_counsellor");
+    });
+  }, [availableLeads, effectiveUserId, isCounsellorScoped, sourceByNameLower]);
+
   return {
     session,
     effectiveUserId,
@@ -940,7 +957,7 @@ export function useCounsellorData() {
     scoreboardEntries,
     scoreboardLoading,
     yesterdayTopSlides,
-    availableLeads,
+    availableLeads: accessibleAvailableLeads,
     myLeads,
     myVacationLeads,
     filteredMyLeads,
