@@ -21,7 +21,8 @@ ALTER TABLE public.lead_sources
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_lead_sources_updated_at') THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_lead_sources_updated_at')
+     AND EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proname = 'set_updated_at') THEN
     CREATE TRIGGER trg_lead_sources_updated_at
       BEFORE UPDATE ON public.lead_sources
       FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
@@ -56,23 +57,14 @@ ALTER TABLE public.lead_source_access ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS lead_source_access_select_member ON public.lead_source_access;
 CREATE POLICY lead_source_access_select_member ON public.lead_source_access FOR SELECT TO authenticated
   USING (
-    public.is_platform_admin()
-    OR public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager')
+    public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager')
     OR user_id = auth.uid()
   );
 
 DROP POLICY IF EXISTS lead_source_access_manage_ceo ON public.lead_source_access;
 CREATE POLICY lead_source_access_manage_ceo ON public.lead_source_access FOR ALL TO authenticated
-  USING (
-    public.is_platform_admin()
-    OR public.get_user_crm_role(company_id) = 'ceo'
-    OR public.has_company_permission(company_id, 'settings', 'general', 'Manage')
-  )
-  WITH CHECK (
-    public.is_platform_admin()
-    OR public.get_user_crm_role(company_id) = 'ceo'
-    OR public.has_company_permission(company_id, 'settings', 'general', 'Manage')
-  );
+  USING (public.get_user_crm_role(company_id) = 'ceo')
+  WITH CHECK (public.get_user_crm_role(company_id) = 'ceo');
 
 -- -----------------------------------------------------------------------------
 -- 3. Access Control Helper Function
@@ -91,10 +83,6 @@ DECLARE
   v_role text;
   v_is_locked boolean;
 BEGIN
-  IF public.is_platform_admin() THEN
-    RETURN true;
-  END IF;
-
   v_role := public.get_user_crm_role(p_company_id);
   IF v_role IN ('ceo', 'marketing_manager', 'demo_mentor') THEN
     RETURN true;
@@ -135,20 +123,22 @@ GRANT EXECUTE ON FUNCTION public.is_data_source_accessible_to_user(uuid, uuid, u
 DROP POLICY IF EXISTS lead_sources_select_member ON public.lead_sources;
 CREATE POLICY lead_sources_select_member ON public.lead_sources FOR SELECT TO authenticated
   USING (
-    public.is_platform_admin()
-    OR (
-      public.is_active_company_member(company_id)
-      AND public.is_company_module_enabled(company_id, 'crm')
-      AND (
-        public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager', 'demo_mentor')
-        OR NOT is_locked
-        OR EXISTS (
-          SELECT 1
-          FROM public.lead_source_access lsa
-          WHERE lsa.company_id = lead_sources.company_id
-            AND lsa.source_id = lead_sources.id
-            AND lsa.user_id = auth.uid()
-        )
+    EXISTS (
+      SELECT 1
+      FROM public.company_memberships cm
+      WHERE cm.company_id = lead_sources.company_id
+        AND cm.user_id = auth.uid()
+        AND cm.status = 'active'
+    )
+    AND (
+      public.get_user_crm_role(lead_sources.company_id) IN ('ceo', 'marketing_manager', 'demo_mentor')
+      OR NOT lead_sources.is_locked
+      OR EXISTS (
+        SELECT 1
+        FROM public.lead_source_access lsa
+        WHERE lsa.company_id = lead_sources.company_id
+          AND lsa.source_id = lead_sources.id
+          AND lsa.user_id = auth.uid()
       )
     )
   );
@@ -158,8 +148,7 @@ CREATE POLICY leads_select_scoped ON public.leads FOR SELECT TO authenticated
   USING (
     public.is_lead_accessible_to_caller(company_id, id, assigned_to, created_by)
     AND (
-      public.is_platform_admin()
-      OR public.get_user_crm_role(company_id) <> 'academic_counsellor'
+      public.get_user_crm_role(company_id) <> 'academic_counsellor'
       OR public.is_data_source_accessible_to_user(company_id, source_id, auth.uid())
     )
   );
@@ -169,16 +158,14 @@ CREATE POLICY leads_update_scoped ON public.leads FOR UPDATE TO authenticated
   USING (
     public.is_lead_accessible_to_caller(company_id, id, assigned_to, created_by)
     AND (
-      public.is_platform_admin()
-      OR public.get_user_crm_role(company_id) <> 'academic_counsellor'
+      public.get_user_crm_role(company_id) <> 'academic_counsellor'
       OR public.is_data_source_accessible_to_user(company_id, source_id, auth.uid())
     )
   )
   WITH CHECK (
     public.get_user_crm_role(company_id) IN ('ceo', 'marketing_manager', 'academic_counsellor')
     AND (
-      public.is_platform_admin()
-      OR public.get_user_crm_role(company_id) <> 'academic_counsellor'
+      public.get_user_crm_role(company_id) <> 'academic_counsellor'
       OR public.is_data_source_accessible_to_user(company_id, source_id, auth.uid())
     )
   );
@@ -429,12 +416,8 @@ DECLARE
   v_uid uuid := auth.uid();
   v_role text := public.get_user_crm_role(p_company_id);
 BEGIN
-  IF v_uid IS NULL OR NOT (
-    public.is_platform_admin()
-    OR v_role = 'ceo'
-    OR public.has_company_permission(p_company_id, 'settings', 'general', 'Manage')
-  ) THEN
-    RAISE EXCEPTION 'Only CEO or authorized administrators can manage Data Source permissions'
+  IF v_uid IS NULL OR v_role <> 'ceo' THEN
+    RAISE EXCEPTION 'Only CEO can manage Data Source permissions'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
@@ -491,12 +474,8 @@ DECLARE
   v_role text := public.get_user_crm_role(p_company_id);
   v_src_id uuid;
 BEGIN
-  IF v_uid IS NULL OR NOT (
-    public.is_platform_admin()
-    OR v_role = 'ceo'
-    OR public.has_company_permission(p_company_id, 'settings', 'general', 'Manage')
-  ) THEN
-    RAISE EXCEPTION 'Only CEO or authorized administrators can manage Data Source permissions'
+  IF v_uid IS NULL OR v_role <> 'ceo' THEN
+    RAISE EXCEPTION 'Only CEO can manage Data Source permissions'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
